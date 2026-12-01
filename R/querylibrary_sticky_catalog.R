@@ -87,6 +87,7 @@
       order_by_required = rep(
         identical(group$order_by_required, TRUE), length(ids)
       ),
+      redesign_scope = rep(group$redesign_scope %||% "bounded_aggregate", length(ids)),
       stringsAsFactors = FALSE
     )
   })
@@ -105,10 +106,20 @@
   missing <- setdiff(result$upstream_id, names(audited))
   invalid <- result$upstream_id[vapply(result$upstream_id, function(id) {
     query <- audited[[id]]
-    is.null(query) || !identical(query$dp_candidate, TRUE) ||
-      query$triage_class %in% c(
-        "patient_rows_assignment_only", "unsafe_as_written"
-      )
+    if (is.null(query)) return(TRUE)
+    scope <- result$redesign_scope[result$upstream_id == id]
+    reviewed_alternative <- switch(scope,
+      public_domain_aggregate = id %in% c("CO20", "DEX17", "DEX38", "PP02"),
+      coarse_public_geography = identical(id, "PE08"),
+      aggregate_of_private_rows = id %in% c(
+        "CO16", "COC07", "COC08", "DER14", "DER16", "DEX30", "DEX32",
+        "DEX43", "OP09"),
+      FALSE
+    )
+    if (isTRUE(reviewed_alternative)) return(FALSE)
+    !identical(scope, "bounded_aggregate") ||
+      !identical(query$dp_candidate, TRUE) ||
+      query$triage_class %in% c("patient_rows_assignment_only", "unsafe_as_written")
   }, logical(1L))]
   if (length(missing) > 0L || length(invalid) > 0L) {
     stop("The executable catalog references an unaudited or blocked query.",

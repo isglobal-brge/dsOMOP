@@ -1,7 +1,7 @@
 test_that("executable QueryLibrary redesign catalog is pinned and complete", {
   catalog <- dsOMOP:::.omopQueryLibraryStickyCatalog()
   expect_s3_class(catalog, "data.frame")
-  expect_equal(nrow(catalog), 129L)
+  expect_equal(nrow(catalog), 143L)
   expect_identical(anyDuplicated(catalog$upstream_id), 0L)
   expect_setequal(
     unique(catalog$statistic),
@@ -27,7 +27,7 @@ test_that("executable QueryLibrary redesign catalog is pinned and complete", {
     registry$redesigns, `[[`, character(1L), "upstream_id"
   )
   expect_true(all(documented_ids %in% catalog$upstream_id))
-  expect_equal(length(setdiff(catalog$upstream_id, documented_ids)), 115L)
+  expect_equal(length(setdiff(catalog$upstream_id, documented_ids)), 129L)
 })
 
 test_that("executable catalog rejects unsupported metadata contracts", {
@@ -49,7 +49,7 @@ test_that("executable catalog rejects unsupported metadata contracts", {
       value
     },
     redesign_count = function(value) {
-      value$scope$typed_redesigns_enabled <- 128L
+      value$scope$typed_redesigns_enabled <- 142L
       value
     },
     literal_sql = function(value) {
@@ -113,7 +113,8 @@ test_that("all bounded aggregate shapes are mapped and unsafe shapes stay out", 
   expect_length(intersect(catalog$upstream_id, held), 0L)
   expect_length(intersect(catalog$upstream_id, blocked), 0L)
   expect_true(all(c("DEX06", "CE09", "DEX39") %in% catalog$upstream_id))
-  expect_true(all(c("PE08", "CO20", "DER02") %in% blocked))
+  expect_true("DER02" %in% blocked)
+  expect_true(all(c("PE08", "CO20") %in% catalog$upstream_id))
 
   aggregate_backlog <- vapply(Filter(function(query) {
     query$triage_class %in% c(
@@ -121,7 +122,7 @@ test_that("all bounded aggregate shapes are mapped and unsafe shapes stay out", 
     )
   }, audit$queries), `[[`, character(1L), "upstream_id")
   expect_equal(length(aggregate_backlog), 129L)
-  expect_setequal(catalog$upstream_id, aggregate_backlog)
+  expect_true(all(aggregate_backlog %in% catalog$upstream_id))
 })
 
 test_that("record and distinct mappings advertise explicit person caps", {
@@ -132,7 +133,8 @@ test_that("record and distinct mappings advertise explicit person caps", {
     c("CE05", "CO09", "CO19", "CO23", "DER17", "DEX33",
       "OP10", "OP17", "OP18", "CO10", "CO18", "DER08", "DEX25",
       "CE04", "CE09", "CO03", "CO04", "CO14", "CO22", "DER12",
-      "DER21", "DEX05", "DEX13", "DEX18", "DEX28", "DEX39", "DEX06")
+      "DER21", "DEX05", "DEX13", "DEX18", "DEX28", "DEX39", "DEX06",
+      "CO20", "DEX17", "DEX38", "PP02")
   )
   expect_setequal(
     records$statistic,
@@ -152,7 +154,7 @@ test_that("record and distinct mappings advertise explicit person caps", {
 
 test_that("public catalog endpoint never exposes or authorizes SQL", {
   value <- omopQueryLibraryStickyCatalogDS()
-  expect_equal(nrow(value), 129L)
+  expect_equal(nrow(value), 143L)
   expect_false("sql" %in% tolower(names(value)))
   expect_true(all(!value$literal_sql_authorized))
 })
@@ -160,8 +162,8 @@ test_that("public catalog endpoint never exposes or authorizes SQL", {
 test_that("DP status advertises the complete executable QueryLibrary catalog", {
   value <- dsOMOP:::.dsomopDpQueryLibraryStatus()
   expect_true(value$available)
-  expect_identical(value$mapped_query_count, 129L)
-  expect_length(value$mapped_to_bounded_sticky_primitive, 129L)
+  expect_identical(value$mapped_query_count, 143L)
+  expect_length(value$mapped_to_bounded_sticky_primitive, 143L)
   expect_true(all(c("DEX06", "CE09", "DEX39") %in%
                     value$mapped_to_bounded_sticky_primitive))
   expect_false(value$literal_sql_authorized)

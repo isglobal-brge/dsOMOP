@@ -1,0 +1,1684 @@
+{
+  "schema_version": 1,
+  "source_commit": "df8a21074b08519e581ca1afb7510468538117a4",
+  "ports": [
+    {
+      "upstream_id": "C01",
+      "source_sha256": "9aea06d35ca843479a73e282bee86987cd058a6fa03eea5d3696386dffaad166",
+      "sql": "SELECT c.concept_id AS condition_concept_id, c.concept_name AS condition_concept_name, c.concept_code AS condition_concept_code, c.concept_class_id AS condition_concept_class, c.vocabulary_id AS condition_concept_vocab_id, CASE c.vocabulary_id WHEN 'SNOMED' THEN CASE lower(c.concept_class_id) WHEN 'clinical finding' THEN 'Yes' ELSE 'No' END WHEN 'MedDRA' THEN 'Yes' ELSE 'No' END AS is_disease_concept_flag FROM @vocab.concept AS c WHERE c.concept_id = @concept_id AND c.invalid_reason IS NULL ",
+      "sql_sha256": "ccd7964543dda576c7578550edd6ff48b932fd3a812098bf2526fae7d764e8dd",
+      "tables": [
+        "concept"
+      ],
+      "output_fields": [
+        "condition_concept_id",
+        "condition_concept_name",
+        "condition_concept_code",
+        "condition_concept_class",
+        "condition_concept_vocab_id",
+        "is_disease_concept_flag"
+      ],
+      "params": [
+        {
+          "name": "concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 192671,
+          "min": 0
+        }
+      ],
+      "corrections": []
+    },
+    {
+      "upstream_id": "C02",
+      "source_sha256": "f0228b7970cb37a33349e71889515028933cb847b363622699d911bc94671387",
+      "sql": "SELECT t.entity_concept_id, t.entity_name, t.entity_code, t.entity_concept_class, t.entity_vocabulary_id FROM ( SELECT c.concept_id AS entity_concept_id, c.concept_name AS entity_name, c.concept_code AS entity_code, c.concept_class_id AS entity_concept_class, c.vocabulary_id AS entity_vocabulary_id FROM @vocab.concept AS c LEFT JOIN @vocab.concept_synonym AS s ON c.concept_id = s.concept_id WHERE c.invalid_reason IS NULL AND (c.vocabulary_id IN ('SNOMED', 'MedDRA') OR lower(c.concept_class_id) = 'clinical finding') AND c.concept_class_id IS NOT NULL AND (lower(c.concept_name) LIKE @keyword OR lower(s.concept_synonym_name) LIKE @keyword) ) t ORDER BY t.entity_vocabulary_id, t.entity_name ",
+      "sql_sha256": "d858a0efaa3abe9817d0ee7474fc8b30d1e47d20c946c79c0d98c08354e06650",
+      "tables": [
+        "concept",
+        "concept_synonym"
+      ],
+      "output_fields": [
+        "entity_concept_id",
+        "entity_name",
+        "entity_code",
+        "entity_concept_class",
+        "entity_vocabulary_id"
+      ],
+      "params": [
+        {
+          "name": "keyword",
+          "type": "reference_text",
+          "required": false,
+          "default": "%myocardial infarction%"
+        }
+      ],
+      "corrections": []
+    },
+    {
+      "upstream_id": "C03",
+      "source_sha256": "0866e870a01d3fe1db3af053c1ae475bf4e3fdcbe5727a4245f099646b9148af",
+      "sql": "SELECT d.concept_id AS snomed_concept_id, d.concept_name AS snomed_concept_name, d.concept_code AS snomed_concept_code, d.concept_class_id AS snomed_concept_class, cr.relationship_id AS relationship_id, r.relationship_name AS relationship_name, a.concept_id AS meddra_concept_id, a.concept_name AS meddra_concept_name, a.concept_code AS meddra_concept_code, a.concept_class_id AS meddra_concept_class FROM @vocab.concept_relationship AS cr JOIN @vocab.concept AS d ON cr.concept_id_1 = d.concept_id JOIN @vocab.concept AS a ON cr.concept_id_2 = a.concept_id JOIN @vocab.relationship AS r ON cr.relationship_id = r.relationship_id WHERE cr.relationship_id = 'SNOMED - MedDRA eq' AND cr.concept_id_1 = @concept_id AND cr.invalid_reason IS NULL ",
+      "sql_sha256": "53cfbf868ef5049f54359bb0528b4694ba1a3859937c3b5b2fa776230022ffc9",
+      "tables": [
+        "concept",
+        "concept_relationship",
+        "relationship"
+      ],
+      "output_fields": [
+        "snomed_concept_id",
+        "snomed_concept_name",
+        "snomed_concept_code",
+        "snomed_concept_class",
+        "relationship_id",
+        "relationship_name",
+        "meddra_concept_id",
+        "meddra_concept_name",
+        "meddra_concept_code",
+        "meddra_concept_class"
+      ],
+      "params": [
+        {
+          "name": "concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 312327,
+          "min": 0
+        }
+      ],
+      "corrections": []
+    },
+    {
+      "upstream_id": "C04",
+      "source_sha256": "625ca08b3037cdee3eb90852549f52ecaaaf4c0d1bd03486c8a5ed1418761665",
+      "sql": "SELECT d.concept_id AS meddra_concept_id, d.concept_name AS meddra_concept_name, d.concept_code AS meddra_concept_code, d.concept_class_id AS meddra_concept_class, cr.relationship_id AS relationship_id, r.relationship_name AS relationship_name, a.concept_id AS snomed_concept_id, a.concept_name AS snomed_concept_name, a.concept_code AS snomed_concept_code, a.concept_class_id AS snomed_concept_class FROM @vocab.concept_relationship AS cr JOIN @vocab.concept AS d ON cr.concept_id_1 = d.concept_id JOIN @vocab.concept AS a ON cr.concept_id_2 = a.concept_id JOIN @vocab.relationship AS r ON cr.relationship_id = r.relationship_id WHERE cr.relationship_id = 'MedDRA - SNOMED eq' AND cr.concept_id_1 = @concept_id AND cr.invalid_reason IS NULL ",
+      "sql_sha256": "132f138660cc9d3ad2f7b0efe2696902ecfd882bf56cc6463ce9d94cf28657bb",
+      "tables": [
+        "concept",
+        "concept_relationship",
+        "relationship"
+      ],
+      "output_fields": [
+        "meddra_concept_id",
+        "meddra_concept_name",
+        "meddra_concept_code",
+        "meddra_concept_class",
+        "relationship_id",
+        "relationship_name",
+        "snomed_concept_id",
+        "snomed_concept_name",
+        "snomed_concept_code",
+        "snomed_concept_class"
+      ],
+      "params": [
+        {
+          "name": "concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 35205180,
+          "min": 0
+        }
+      ],
+      "corrections": []
+    },
+    {
+      "upstream_id": "C05",
+      "source_sha256": "1dfc1af9d9e2b61a0aecec2ba1991965070073c8a6136052f44511730aeecc4e",
+      "sql": "SELECT DISTINCT c1.concept_code AS source_code, c1.concept_name AS source_name, c1.vocabulary_id AS source_vocabulary_id, c2.concept_id AS target_concept_id, c2.concept_name AS target_concept_name, c2.concept_code AS target_concept_code, c2.concept_class_id AS target_concept_class, c2.vocabulary_id AS target_concept_vocab_id FROM @vocab.concept_relationship AS cr JOIN @vocab.concept AS c1 ON cr.concept_id_1 = c1.concept_id JOIN @vocab.concept AS c2 ON cr.concept_id_2 = c2.concept_id WHERE cr.relationship_id = 'Maps to' AND c1.concept_code IN (@source_code) AND c1.vocabulary_id = @vocabulary_id AND c1.invalid_reason IS NULL ",
+      "sql_sha256": "9735c92cd1df59481dc91b6bc95c3a04ce64945674ffc4d8c453d05926e023e5",
+      "tables": [
+        "concept",
+        "concept_relationship"
+      ],
+      "output_fields": [
+        "source_code",
+        "source_name",
+        "source_vocabulary_id",
+        "target_concept_id",
+        "target_concept_name",
+        "target_concept_code",
+        "target_concept_class",
+        "target_concept_vocab_id"
+      ],
+      "params": [
+        {
+          "name": "source_code",
+          "type": "reference_text",
+          "required": false,
+          "default": "070.0"
+        },
+        {
+          "name": "vocabulary_id",
+          "type": "reference_text",
+          "required": false,
+          "default": "ICD9CM"
+        }
+      ],
+      "corrections": []
+    },
+    {
+      "upstream_id": "C06",
+      "source_sha256": "423f91113aaf6b0b4c3565069a82e9b1f3b59ea3f904fb3fe1050169c0838801",
+      "sql": "SELECT DISTINCT c1.concept_code AS source_code, c1.concept_name AS source_name, c1.vocabulary_id AS source_vocabulary_id, c1.domain_id AS source_domain_id, c2.concept_id AS target_concept_id, c2.concept_name AS target_concept_name, c2.concept_code AS target_concept_code, c2.concept_class_id AS target_concept_class, c2.vocabulary_id AS target_concept_vocab_id FROM @vocab.concept_relationship AS cr JOIN @vocab.concept AS c1 ON cr.concept_id_1 = c1.concept_id JOIN @vocab.concept AS c2 ON cr.concept_id_2 = c2.concept_id WHERE cr.relationship_id = 'Mapped from' AND c1.concept_id = @concept_id AND c2.invalid_reason IS NULL ",
+      "sql_sha256": "b6c50cd7d0736d03cb9dc1b298555f7854836f6e0fb9600e5a7abc925c91b958",
+      "tables": [
+        "concept",
+        "concept_relationship"
+      ],
+      "output_fields": [
+        "source_code",
+        "source_name",
+        "source_vocabulary_id",
+        "source_domain_id",
+        "target_concept_id",
+        "target_concept_name",
+        "target_concept_code",
+        "target_concept_class",
+        "target_concept_vocab_id"
+      ],
+      "params": [
+        {
+          "name": "concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 312327,
+          "min": 0
+        }
+      ],
+      "corrections": []
+    },
+    {
+      "upstream_id": "C07",
+      "source_sha256": "7c33f4a3150674a61c0c6d11b8a47df95b2889ccbbe2e4622ff656f14591b673",
+      "sql": "SELECT c.concept_id AS pathogen_concept_id, c.concept_name AS pathogen_concept_name, c.concept_code AS pathogen_concept_code, c.concept_class_id AS pathogen_concept_class, c.standard_concept AS pathogen_standard_concept, c.vocabulary_id AS pathogen_concept_vocab_id FROM @vocab.concept AS c WHERE lower(c.concept_class_id) = 'organism' AND lower(c.concept_name) LIKE @keyword AND c.invalid_reason IS NULL ",
+      "sql_sha256": "bedfc22da737902d8c92d1fc95cf6c5b9057af61af90e044fad2f21e3587be9f",
+      "tables": [
+        "concept"
+      ],
+      "output_fields": [
+        "pathogen_concept_id",
+        "pathogen_concept_name",
+        "pathogen_concept_code",
+        "pathogen_concept_class",
+        "pathogen_standard_concept",
+        "pathogen_concept_vocab_id"
+      ],
+      "params": [
+        {
+          "name": "keyword",
+          "type": "reference_text",
+          "required": false,
+          "default": "%trypanosoma%"
+        }
+      ],
+      "corrections": []
+    },
+    {
+      "upstream_id": "C08",
+      "source_sha256": "26aa5591e1ff701f35ae5a5151e6b173a9f67afe367f528e42ea1c19c0af71c9",
+      "sql": "SELECT c.concept_id AS agent_concept_id, c.concept_name AS agent_concept_name, c.concept_code AS agent_concept_code, c.concept_class_id AS agent_concept_class, c.standard_concept AS agent_standard_concept, c.vocabulary_id AS agent_concept_vocab_id FROM @vocab.concept AS c WHERE lower(c.concept_class_id) IN ('pharmaceutical / biologic product', 'physical object', 'special concept', 'event', 'physical force', 'substance') AND lower(c.concept_name) LIKE @keyword AND c.invalid_reason IS NULL ",
+      "sql_sha256": "d97ebd7a6743235c5f1e220c491fb82426e5e491a21856006703f58cdd1f472d",
+      "tables": [
+        "concept"
+      ],
+      "output_fields": [
+        "agent_concept_id",
+        "agent_concept_name",
+        "agent_concept_code",
+        "agent_concept_class",
+        "agent_standard_concept",
+        "agent_concept_vocab_id"
+      ],
+      "params": [
+        {
+          "name": "keyword",
+          "type": "reference_text",
+          "required": false,
+          "default": "%radiation%"
+        }
+      ],
+      "corrections": []
+    },
+    {
+      "upstream_id": "C09",
+      "source_sha256": "a2044de0ddcc0e9eef050ce32c623db3a593a5d8b128669f73b3594b44ec2b25",
+      "sql": "SELECT a.concept_id AS condition_id, a.concept_name AS condition_name, a.concept_code AS condition_code, a.concept_class_id AS condition_class, a.vocabulary_id AS condition_vocab_id, d.concept_id AS causative_agent_id, d.concept_name AS causative_agent_name, d.concept_code AS causative_agent_code, d.concept_class_id AS causative_agent_class, d.vocabulary_id AS causative_agent_vocab_id FROM @vocab.concept_relationship AS cr JOIN @vocab.concept AS a ON cr.concept_id_1 = a.concept_id JOIN @vocab.concept AS d ON cr.concept_id_2 = d.concept_id WHERE cr.relationship_id = 'Has causative agent' AND d.concept_id = @concept_id AND cr.invalid_reason IS NULL ",
+      "sql_sha256": "f3e5a5f02047f312123f0ce16493735271beaa437535375eb7aaedd4f495832a",
+      "tables": [
+        "concept",
+        "concept_relationship"
+      ],
+      "output_fields": [
+        "condition_id",
+        "condition_name",
+        "condition_code",
+        "condition_class",
+        "condition_vocab_id",
+        "causative_agent_id",
+        "causative_agent_name",
+        "causative_agent_code",
+        "causative_agent_class",
+        "causative_agent_vocab_id"
+      ],
+      "params": [
+        {
+          "name": "concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 4248851,
+          "min": 0
+        }
+      ],
+      "corrections": []
+    },
+    {
+      "upstream_id": "C10",
+      "source_sha256": "5ba791c7452ac47490aaf560679049e6fb7bd8cfc2479517bc07562b95072704",
+      "sql": "SELECT c.concept_id AS anatomical_site_id, c.concept_name AS anatomical_site_name, c.concept_code AS anatomical_site_code, c.concept_class_id AS anatomical_site_class, c.standard_concept AS anatomical_standard_concept, c.vocabulary_id AS anatomical_site_vocab_id FROM @vocab.concept AS c WHERE lower(c.concept_class_id) = 'body structure' AND lower(c.concept_name) LIKE @keyword AND c.invalid_reason IS NULL ",
+      "sql_sha256": "7ad1e796b901738608108b0251588c6f152bf468bd51983de81955e4516f2ae6",
+      "tables": [
+        "concept"
+      ],
+      "output_fields": [
+        "anatomical_site_id",
+        "anatomical_site_name",
+        "anatomical_site_code",
+        "anatomical_site_class",
+        "anatomical_standard_concept",
+        "anatomical_site_vocab_id"
+      ],
+      "params": [
+        {
+          "name": "keyword",
+          "type": "reference_text",
+          "required": false,
+          "default": "%epiglottis%"
+        }
+      ],
+      "corrections": []
+    },
+    {
+      "upstream_id": "C11",
+      "source_sha256": "f72a0041d8cbe79aa99c17a0045165d1e35c0d067c5ce7e9b5eb309b61129cdd",
+      "sql": "SELECT a.concept_id AS condition_id, a.concept_name AS condition_name, a.concept_code AS condition_code, a.concept_class_id AS condition_class, a.vocabulary_id AS condition_vocab_id, d.concept_id AS anatomical_site_id, d.concept_name AS anatomical_site_name, d.concept_code AS anatomical_site_code, d.concept_class_id AS anatomical_site_class, d.vocabulary_id AS anatomical_site_vocab_id FROM @vocab.concept_relationship AS cr JOIN @vocab.concept AS a ON cr.concept_id_1 = a.concept_id JOIN @vocab.concept AS d ON cr.concept_id_2 = d.concept_id WHERE cr.relationship_id = 'Has finding site' AND d.concept_id = @concept_id AND cr.invalid_reason IS NULL ",
+      "sql_sha256": "db319a23b9dc7d0d29c80638594361c06ad47c230de72bf67ccd04915ed1c4c3",
+      "tables": [
+        "concept",
+        "concept_relationship"
+      ],
+      "output_fields": [
+        "condition_id",
+        "condition_name",
+        "condition_code",
+        "condition_class",
+        "condition_vocab_id",
+        "anatomical_site_id",
+        "anatomical_site_name",
+        "anatomical_site_code",
+        "anatomical_site_class",
+        "anatomical_site_vocab_id"
+      ],
+      "params": [
+        {
+          "name": "concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 4103720,
+          "min": 0
+        }
+      ],
+      "corrections": []
+    },
+    {
+      "upstream_id": "D01",
+      "source_sha256": "4f8cdeec4a6cc0cd0390cec6a0628700911491ae29bccf9d6c2cc71e82d2ef13",
+      "sql": "SELECT c.concept_id AS drug_concept_id, c.concept_name AS drug_concept_name, c.concept_code AS drug_concept_code, c.concept_class_id AS drug_concept_class, c.standard_concept AS drug_standard_concept, c.vocabulary_id AS drug_concept_vocab_id, (CASE c.domain_id WHEN 'Drug' THEN 'Yes' ELSE 'No' END) AS is_drug_concept_flag FROM @vocab.concept AS c WHERE @as_of_date >= c.valid_start_date AND @as_of_date <= c.valid_end_date AND c.concept_id = @concept_id ",
+      "sql_sha256": "286f122fb02faf014d31935f94b3bfd946440b534c97f2c83e8278df7b693313",
+      "tables": [
+        "concept"
+      ],
+      "output_fields": [
+        "drug_concept_id",
+        "drug_concept_name",
+        "drug_concept_code",
+        "drug_concept_class",
+        "drug_standard_concept",
+        "drug_concept_vocab_id",
+        "is_drug_concept_flag"
+      ],
+      "params": [
+        {
+          "name": "concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 1545999,
+          "min": 0
+        },
+        {
+          "name": "as_of_date",
+          "type": "reference_text",
+          "format": "date",
+          "required": false,
+          "default": "2026-12-01"
+        }
+      ],
+      "corrections": []
+    },
+    {
+      "upstream_id": "D02",
+      "source_sha256": "2da796ad1bc908c883223083539c2033ae251eb8de60a7ed3869a9773554c1c2",
+      "sql": "SELECT c.concept_id Entity_Concept_Id, c.concept_name Entity_Name, c.concept_code Entity_Code, 'Concept' Entity_Type, c.concept_class_id Entity_concept_class_id, c.vocabulary_id Entity_vocabulary_id FROM @vocab.concept c WHERE c.concept_class_id IS NOT NULL AND c.vocabulary_id in ('NDFRT','RxNorm','Indication','ETC','ATC','VA Class','GCN_SEQNO') AND LOWER(REPLACE(REPLACE(c.concept_name, ' ', ''), '-', '')) LIKE @keyword AND @as_of_date >= c.valid_start_date AND @as_of_date <= c.valid_end_date UNION ALL SELECT c.concept_id Entity_Concept_Id, c.concept_name Entity_Name, c.concept_code Entity_Code, 'Mapped Code' Entity_Type, c.concept_class_id Entity_concept_class_id, c.vocabulary_id Entity_vocabulary_id FROM @vocab.concept_relationship cr JOIN @vocab.concept c ON c.concept_id = cr.concept_id_1 AND cr.relationship_id = 'Maps to' AND c.vocabulary_id IN ('NDC', 'GPI', 'Multum', 'Multilex', 'VA Product', 'MeSH', 'SPL') AND LOWER(REPLACE(REPLACE(c.concept_name, ' ', ''), '-', '')) LIKE @keyword AND @as_of_date >= c.valid_start_date AND @as_of_date <= c.valid_end_date UNION ALL SELECT c.concept_id Entity_Concept_Id, s.concept_synonym_name Entity_Name, c.concept_code Entity_Code, 'Concept Synonym' Entity_Type, c.concept_class_id Entity_concept_class_id, c.vocabulary_id Entity_vocabulary_id FROM @vocab.concept c, @vocab.concept_synonym s WHERE S.concept_id = c.concept_id AND c.vocabulary_id in ('NDFRT','RxNorm','Indication','ETC','ATC','VA Class','GCN_SEQNO') AND c.concept_class_id IS NOT NULL AND LOWER(REPLACE(REPLACE(s.concept_synonym_name, ' ', ''), '-', '')) LIKE @keyword AND @as_of_date >= c.valid_start_date AND @as_of_date <= c.valid_end_date",
+      "sql_sha256": "0de4655a78ddbfb47fc1f7356c79e3c70a024f607ecf244d3b8f1292364a6cb3",
+      "tables": [
+        "concept",
+        "concept_relationship",
+        "concept_synonym"
+      ],
+      "output_fields": [
+        "entity_concept_id",
+        "entity_name",
+        "entity_code",
+        "entity_type",
+        "entity_concept_class_id",
+        "entity_vocabulary_id"
+      ],
+      "params": [
+        {
+          "name": "keyword",
+          "type": "reference_text",
+          "required": false,
+          "default": "lipitor"
+        },
+        {
+          "name": "as_of_date",
+          "type": "reference_text",
+          "format": "date",
+          "required": false,
+          "default": "2026-12-01"
+        }
+      ],
+      "corrections": [
+        "Vocabulary synonym table uses the vocabulary schema."
+      ]
+    },
+    {
+      "upstream_id": "D03",
+      "source_sha256": "d364ea5222d0633533011aa64b7e8fe4f410b45329fad3b38e46a5588644da24",
+      "sql": "SELECT D.Concept_Id drug_concept_id, D.Concept_Name drug_name, D.Concept_Code drug_concept_code, D.Concept_Class_id drug_concept_class, A.Concept_Id ingredient_concept_id, A.Concept_Name ingredient_name, A.Concept_Code ingredient_concept_code, A.Concept_Class_id ingredient_concept_class FROM @vocab.concept_ancestor CA, @vocab.concept A, @vocab.concept D WHERE CA.descendant_concept_id = D.concept_id AND CA.ancestor_concept_id = A.concept_id AND LOWER(A.concept_class_id) = 'ingredient' AND @as_of_date >= A.VALID_START_DATE AND @as_of_date <= A.VALID_END_DATE AND @as_of_date >= D.VALID_START_DATE AND @as_of_date <= D.VALID_END_DATE AND CA.descendant_concept_id IN (@concept_id_1, @concept_id_2, @concept_id_3)",
+      "sql_sha256": "af92c97ba93b09edec15966dee38b88d90f374a709bf0f7aab58cb77eb30820a",
+      "tables": [
+        "concept",
+        "concept_ancestor"
+      ],
+      "output_fields": [
+        "drug_concept_id",
+        "drug_name",
+        "drug_concept_code",
+        "drug_concept_class",
+        "ingredient_concept_id",
+        "ingredient_name",
+        "ingredient_concept_code",
+        "ingredient_concept_class"
+      ],
+      "params": [
+        {
+          "name": "concept_id_1",
+          "type": "concept_id",
+          "required": false,
+          "default": 939355,
+          "min": 0
+        },
+        {
+          "name": "concept_id_2",
+          "type": "concept_id",
+          "required": false,
+          "default": 19102189,
+          "min": 0
+        },
+        {
+          "name": "concept_id_3",
+          "type": "concept_id",
+          "required": false,
+          "default": 19033566,
+          "min": 0
+        },
+        {
+          "name": "as_of_date",
+          "type": "reference_text",
+          "format": "date",
+          "required": false,
+          "default": "2026-12-01"
+        }
+      ],
+      "corrections": []
+    },
+    {
+      "upstream_id": "D04",
+      "source_sha256": "9f930762c70e3bfadcac7308985f134014b7276b6648e4493dae4011f0892390",
+      "sql": "SELECT A.concept_id Ingredient_concept_id, A.concept_Name Ingredient_name, A.concept_Code Ingredient_concept_code, A.concept_Class_id Ingredient_concept_class, D.concept_id Drug_concept_id, D.concept_Name Drug_name, D.concept_Code Drug_concept_code, D.concept_Class_id Drug_concept_class FROM @vocab.concept_ancestor CA, @vocab.concept A, @vocab.concept D WHERE CA.ancestor_concept_id = A.concept_id AND CA.descendant_concept_id = D.concept_id AND @as_of_date >= A.valid_start_date AND @as_of_date <= A.valid_end_date AND @as_of_date >= D.valid_start_date AND @as_of_date <= D.valid_end_date AND CA.ancestor_concept_id = @concept_id",
+      "sql_sha256": "9668c1b1f077e9c53d2a701e2083d7d1bb81be1f7aa834cdd9f0f95767ccf562",
+      "tables": [
+        "concept",
+        "concept_ancestor"
+      ],
+      "output_fields": [
+        "ingredient_concept_id",
+        "ingredient_name",
+        "ingredient_concept_code",
+        "ingredient_concept_class",
+        "drug_concept_id",
+        "drug_name",
+        "drug_concept_code",
+        "drug_concept_class"
+      ],
+      "params": [
+        {
+          "name": "concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 966991,
+          "min": 0
+        },
+        {
+          "name": "as_of_date",
+          "type": "reference_text",
+          "format": "date",
+          "required": false,
+          "default": "2026-12-01"
+        }
+      ],
+      "corrections": []
+    },
+    {
+      "upstream_id": "D05",
+      "source_sha256": "8827260755f20b364f8f161d54adbe39433c322f7f92dfd467b79a447b5244fd",
+      "sql": "SELECT A.concept_id Ingredient_concept_id, A.concept_Name Ingredient_name, A.concept_Code Ingredient_concept_code, A.concept_Class_id Ingredient_concept_class, D.concept_id Generic_concept_id, D.concept_Name Generic_name, D.concept_Code Generic_concept_code, D.concept_class_id Generic_concept_class FROM @vocab.concept_ancestor CA, @vocab.concept A, @vocab.concept D WHERE CA.ancestor_concept_id = @concept_id AND CA.ancestor_concept_id = A.concept_id AND CA.descendant_concept_id = D.concept_id AND D.concept_class_id = 'Clinical Drug' AND (@as_of_date >= A.valid_start_date) AND (@as_of_date <= A.valid_end_date) AND (@as_of_date >= D.valid_start_date) AND (@as_of_date <= D.valid_end_date)",
+      "sql_sha256": "962a1fdc4e98ab13679c4135cfdbe398eb2690bf1935a2c6d34818a9b4e8875e",
+      "tables": [
+        "concept",
+        "concept_ancestor"
+      ],
+      "output_fields": [
+        "ingredient_concept_id",
+        "ingredient_name",
+        "ingredient_concept_code",
+        "ingredient_concept_class",
+        "generic_concept_id",
+        "generic_name",
+        "generic_concept_code",
+        "generic_concept_class"
+      ],
+      "params": [
+        {
+          "name": "concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 966991,
+          "min": 0
+        },
+        {
+          "name": "as_of_date",
+          "type": "reference_text",
+          "format": "date",
+          "required": false,
+          "default": "2026-12-01"
+        }
+      ],
+      "corrections": []
+    },
+    {
+      "upstream_id": "D06",
+      "source_sha256": "0689b2a2be311d9a129ba2bdb0c55eb6a6c65727312d8fbc4856fc570fe16520",
+      "sql": "SELECT A.concept_id Ingredient_concept_id, A.concept_name Ingredient_concept_name, A.concept_code Ingredient_concept_code, A.concept_class_id Ingredient_concept_class, D.concept_id branded_drug_id, D.concept_name branded_drug_name, D.concept_code branded_drug_concept_code, D.concept_class_id branded_drug_concept_class FROM @vocab.concept_ancestor CA, @vocab.concept A, @vocab.concept D WHERE CA.ancestor_concept_id = @concept_id AND CA.ancestor_concept_id = A.concept_id AND CA.descendant_concept_id = D.concept_id AND D.concept_class_id = 'Branded Drug' AND (@as_of_date >= A.valid_start_date) AND (@as_of_date <= A.valid_end_date) AND (@as_of_date >= D.valid_start_date) AND (@as_of_date <= D.valid_end_date)",
+      "sql_sha256": "1949d6b6b9d97e4020060740ed262c20ecda7abf8a88a4379eb4aca3cfce25c0",
+      "tables": [
+        "concept",
+        "concept_ancestor"
+      ],
+      "output_fields": [
+        "ingredient_concept_id",
+        "ingredient_concept_name",
+        "ingredient_concept_code",
+        "ingredient_concept_class",
+        "branded_drug_id",
+        "branded_drug_name",
+        "branded_drug_concept_code",
+        "branded_drug_concept_class"
+      ],
+      "params": [
+        {
+          "name": "concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 966991,
+          "min": 0
+        },
+        {
+          "name": "as_of_date",
+          "type": "reference_text",
+          "format": "date",
+          "required": false,
+          "default": "2026-12-01"
+        }
+      ],
+      "corrections": []
+    },
+    {
+      "upstream_id": "D07",
+      "source_sha256": "cde756ebeb17d496cdc223368bb72181711933ed1f1f59d0d6d195a199bc55e7",
+      "sql": "SELECT c.concept_id AS drug_concept_id, c.concept_name AS drug_concept_name, c.concept_class_id AS drug_concept_class_id FROM @vocab.concept c INNER JOIN ( SELECT drug.cid FROM ( SELECT a.descendant_concept_id cid, count(*) cnt FROM @vocab.concept_ancestor a INNER JOIN ( SELECT c.concept_id FROM @vocab.concept c, @vocab.concept_ancestor a WHERE a.ancestor_concept_id = @concept_id AND a.descendant_concept_id = c.concept_id AND c.domain_id = 'Drug' ) cd ON cd.concept_id = a.descendant_concept_id INNER JOIN @vocab.concept c ON c.concept_id=a.ancestor_concept_id WHERE c.concept_class_id = 'Ingredient' GROUP BY a.descendant_concept_id ) drug WHERE drug.cnt = 1 ) onesie ON onesie.cid = c.concept_id WHERE (@as_of_date >= valid_start_date) AND (@as_of_date <= valid_end_date) ",
+      "sql_sha256": "f85c24f621ae06e63ae34c3d86ce856c811bd6ab545de053d304bd589ea55d4c",
+      "tables": [
+        "concept",
+        "concept_ancestor"
+      ],
+      "output_fields": [
+        "drug_concept_id",
+        "drug_concept_name",
+        "drug_concept_class_id"
+      ],
+      "params": [
+        {
+          "name": "concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 1000560,
+          "min": 0
+        },
+        {
+          "name": "as_of_date",
+          "type": "reference_text",
+          "format": "date",
+          "required": false,
+          "default": "2026-12-01"
+        }
+      ],
+      "corrections": []
+    },
+    {
+      "upstream_id": "D08",
+      "source_sha256": "e1b84cc24f30e86a0200c3213cff1f93581ee485906137cac378741cff32ec92",
+      "sql": "SELECT c1.concept_id Class_Concept_Id, c1.concept_name Class_Name, c1.concept_code Class_Code, c1.concept_class_id Classification, c1.vocabulary_id Class_vocabulary_id, v1.vocabulary_name Class_vocabulary_name, ca.min_levels_of_separation Levels_of_Separation FROM @vocab.concept_ancestor ca, @vocab.concept c1, @vocab.vocabulary v1 WHERE ca.ancestor_concept_id = c1.concept_id AND c1.vocabulary_id IN ('NDFRT', 'ETC', 'ATC', 'VA Class') AND c1.concept_class_id IN ('ATC','VA Class','Mechanism of Action','Chemical Structure','ETC','Physiologic Effect') AND c1.vocabulary_id = v1.vocabulary_id AND ca.descendant_concept_id = @concept_id AND (@as_of_date >= c1.valid_start_date) AND (@as_of_date <= c1.valid_end_date)",
+      "sql_sha256": "c35cfaa20b9c4249f837df9e36901449eef5d401a162c0d65cc93d39a3e67e28",
+      "tables": [
+        "concept",
+        "concept_ancestor",
+        "vocabulary"
+      ],
+      "output_fields": [
+        "class_concept_id",
+        "class_name",
+        "class_code",
+        "classification",
+        "class_vocabulary_id",
+        "class_vocabulary_name",
+        "levels_of_separation"
+      ],
+      "params": [
+        {
+          "name": "concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 1545999,
+          "min": 0
+        },
+        {
+          "name": "as_of_date",
+          "type": "reference_text",
+          "format": "date",
+          "required": false,
+          "default": "2026-12-01"
+        }
+      ],
+      "corrections": []
+    },
+    {
+      "upstream_id": "D09",
+      "source_sha256": "82a6c6f1bc4c6f5c5939204e46b08b80937f562b68a4b77199e2c1e3b9806360",
+      "sql": "SELECT c.concept_id AS drug_concept_id, c.concept_name AS drug_concept_name, c.concept_class_id AS drug_concept_class, c.concept_code AS drug_concept_code FROM @vocab.concept AS c JOIN @vocab.concept_ancestor AS ca ON c.concept_id = ca.descendant_concept_id WHERE ca.ancestor_concept_id = @concept_id AND c.domain_id = 'Drug' AND c.standard_concept = 'S' AND @as_of_date >= c.valid_start_date AND @as_of_date <= c.valid_end_date ",
+      "sql_sha256": "923b4656bf8eb88af23f6c6459c127ace178c3c1c637a30882a4564a2e16aeba",
+      "tables": [
+        "concept",
+        "concept_ancestor"
+      ],
+      "output_fields": [
+        "drug_concept_id",
+        "drug_concept_name",
+        "drug_concept_class",
+        "drug_concept_code"
+      ],
+      "params": [
+        {
+          "name": "concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 21506108,
+          "min": 0
+        },
+        {
+          "name": "as_of_date",
+          "type": "reference_text",
+          "format": "date",
+          "required": false,
+          "default": "2026-12-01"
+        }
+      ],
+      "corrections": []
+    },
+    {
+      "upstream_id": "D10",
+      "source_sha256": "500b9fd7604db007af047be60a406855e8de8d4a8330ef155126c4a86d6b4541",
+      "sql": "SELECT c.concept_id ingredient_concept_id, c.concept_name ingredient_concept_name, c.concept_class_id ingredient_concept_class, c.concept_code ingredient_concept_code FROM @vocab.concept c, @vocab.concept_ancestor ca WHERE ca.ancestor_concept_id = @concept_id AND c.concept_id = ca.descendant_concept_id AND c.vocabulary_id = 'RxNorm' AND c.concept_class_id = 'Ingredient' AND (@as_of_date >= c.valid_start_date) AND (@as_of_date <= c.valid_end_date)",
+      "sql_sha256": "4a94aaac8ec4c20842a81f5237629b9624f7bd0c23e57b20076eeb9981ffaba5",
+      "tables": [
+        "concept",
+        "concept_ancestor"
+      ],
+      "output_fields": [
+        "ingredient_concept_id",
+        "ingredient_concept_name",
+        "ingredient_concept_class",
+        "ingredient_concept_code"
+      ],
+      "params": [
+        {
+          "name": "concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 21506108,
+          "min": 0
+        },
+        {
+          "name": "as_of_date",
+          "type": "reference_text",
+          "format": "date",
+          "required": false,
+          "default": "2026-12-01"
+        }
+      ],
+      "corrections": []
+    },
+    {
+      "upstream_id": "D11",
+      "source_sha256": "4b6033b48b2908d501f4d342dacc1ce7a5f44d40c19f651cbb1681a6ac5c1ced",
+      "sql": "SELECT d.concept_code, d.vocabulary_id, v.vocabulary_name FROM @vocab.concept_ancestor ca JOIN @vocab.concept d on d.concept_id = ca.descendant_concept_id JOIN @vocab.concept a on a.concept_id = ca.ancestor_concept_id JOIN @vocab.vocabulary v on d.vocabulary_id = v.vocabulary_id WHERE ca.ancestor_concept_id = @concept_id AND d.vocabulary_id = 'NDC' AND d.domain_id = 'Drug' AND (@as_of_date >= d.valid_start_date) AND (@as_of_date <= d.valid_end_date)",
+      "sql_sha256": "af033037bf359c755e0d3b43d43c37d57f1ca219fd474572c63b6d52f2b17833",
+      "tables": [
+        "concept",
+        "concept_ancestor",
+        "vocabulary"
+      ],
+      "output_fields": [
+        "concept_code",
+        "vocabulary_id",
+        "vocabulary_name"
+      ],
+      "params": [
+        {
+          "name": "concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 21506108,
+          "min": 0
+        },
+        {
+          "name": "as_of_date",
+          "type": "reference_text",
+          "format": "date",
+          "required": false,
+          "default": "2026-12-01"
+        }
+      ],
+      "corrections": [
+        "Apply source-code vocabulary constraint to the descendant source code."
+      ]
+    },
+    {
+      "upstream_id": "D14",
+      "source_sha256": "03879b7feda1918f6c5ff87ff310aa553ea62ba69f2a340ea082de917a231a07",
+      "sql": "SELECT drug.concept_id AS drug_concept_id, drug.concept_name AS drug_concept_name, drug.concept_code AS drug_concept_code FROM @vocab.concept AS drug JOIN @vocab.concept_ancestor AS a ON a.descendant_concept_id = drug.concept_id WHERE a.ancestor_concept_id = @concept_id AND drug.standard_concept = 'S' AND drug.domain_id = 'Drug' AND @as_of_date >= drug.valid_start_date AND @as_of_date <= drug.valid_end_date ",
+      "sql_sha256": "0d024dbac6d69ecfc6a6ee97285df625661c76f6b963fe2ee68503c757024b61",
+      "tables": [
+        "concept",
+        "concept_ancestor"
+      ],
+      "output_fields": [
+        "drug_concept_id",
+        "drug_concept_name",
+        "drug_concept_code"
+      ],
+      "params": [
+        {
+          "name": "concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 1710446,
+          "min": 0
+        },
+        {
+          "name": "as_of_date",
+          "type": "reference_text",
+          "format": "date",
+          "required": false,
+          "default": "2026-12-01"
+        }
+      ],
+      "corrections": []
+    },
+    {
+      "upstream_id": "D15",
+      "source_sha256": "baa40a65c96ff65008578a208f673e9d68cf3744501543cd0155a0016a2bf8f1",
+      "sql": "SELECT DISTINCT drug.concept_id as drug_concept_id, drug.concept_name as drug_concept_name, drug.concept_code as drug_concept_code FROM @vocab.concept drug, @vocab.concept_ancestor snomed, @vocab.concept_ancestor ind, @vocab.concept_relationship r WHERE snomed.ancestor_concept_id = @concept_id AND snomed.descendant_concept_id = r.concept_id_1 AND concept_id_2 = ind.ancestor_concept_id AND ind.descendant_concept_id = drug.concept_id AND (@as_of_date >= drug.valid_start_date) AND (@as_of_date <= drug.valid_end_date)",
+      "sql_sha256": "0d67f993c2a823088db11e9626eae130f72ff57fb37e41733581263f547abf0e",
+      "tables": [
+        "concept",
+        "concept_ancestor",
+        "concept_relationship"
+      ],
+      "output_fields": [
+        "drug_concept_id",
+        "drug_concept_name",
+        "drug_concept_code"
+      ],
+      "params": [
+        {
+          "name": "concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 253954,
+          "min": 0
+        },
+        {
+          "name": "as_of_date",
+          "type": "reference_text",
+          "format": "date",
+          "required": false,
+          "default": "2026-12-01"
+        }
+      ],
+      "corrections": []
+    },
+    {
+      "upstream_id": "D16",
+      "source_sha256": "1235c05c58e938a05dbbcd374d6b8eb93111a420c1f7b938f4afc3095168c39d",
+      "sql": "SELECT DISTINCT drug.concept_id as drug_concept_id, drug.concept_name as drug_concept_name, drug.concept_code as drug_concept_code, rn.relationship_name as indication_type, indication_relation.relationship_id FROM @vocab.concept_relationship indication_relation INNER JOIN @vocab.concept_ancestor a ON a.ancestor_concept_id=indication_relation.concept_id_2 INNER JOIN @vocab.concept drug ON drug.concept_id=a.descendant_concept_id INNER JOIN @vocab.relationship rn ON rn.relationship_id=indication_relation.relationship_id WHERE indication_relation.concept_id_1 = @concept_id AND drug.domain_id = 'Drug' AND drug.standard_concept = 'S' AND indication_relation.relationship_id in ( 'May treat', 'Is off-label ind of', 'Is FDA-appr ind of', 'Inferred class of', 'May be prevented by', 'May prevent', 'Has FDA-appr ind', 'Has off-label ind', 'May be treated by', 'Has inferred class') AND (@as_of_date >= drug.valid_start_date) AND (@as_of_date <= drug.valid_end_date)",
+      "sql_sha256": "ef4991a53e0b486d5ce93eaa0cc0cbe7f929890952e4f9be5bb3943d7b2b54fa",
+      "tables": [
+        "concept",
+        "concept_ancestor",
+        "concept_relationship",
+        "relationship"
+      ],
+      "output_fields": [
+        "drug_concept_id",
+        "drug_concept_name",
+        "drug_concept_code",
+        "indication_type",
+        "relationship_id"
+      ],
+      "params": [
+        {
+          "name": "concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 4345991,
+          "min": 0
+        },
+        {
+          "name": "as_of_date",
+          "type": "reference_text",
+          "format": "date",
+          "required": false,
+          "default": "2026-12-01"
+        }
+      ],
+      "corrections": []
+    },
+    {
+      "upstream_id": "D17",
+      "source_sha256": "397a4f86bc5878226f4fd58d3f05f37a812fb570ee83419f70890e2d2a5db81e",
+      "sql": "SELECT ingredient.concept_id AS ingredient_concept_id, ingredient.concept_name AS ingredient_concept_name, ingredient.concept_code AS ingredient_concept_code FROM @vocab.concept AS ingredient JOIN @vocab.concept_ancestor AS a on a.descendant_concept_id = ingredient.concept_id WHERE a.ancestor_concept_id = @concept_id AND ingredient.domain_id = 'Drug' AND ingredient.standard_concept = 'S' AND (@as_of_date >= ingredient.valid_start_date) AND (@as_of_date <= ingredient.valid_end_date)  AND ingredient.concept_class_id = 'Ingredient'",
+      "sql_sha256": "0ea27461fa67eced1c0156e645d136ea37934fe09b50c2631b5522e113c178f2",
+      "tables": [
+        "concept",
+        "concept_ancestor"
+      ],
+      "output_fields": [
+        "ingredient_concept_id",
+        "ingredient_concept_name",
+        "ingredient_concept_code"
+      ],
+      "params": [
+        {
+          "name": "concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 4345991,
+          "min": 0
+        },
+        {
+          "name": "as_of_date",
+          "type": "reference_text",
+          "format": "date",
+          "required": false,
+          "default": "2026-12-01"
+        }
+      ],
+      "corrections": [
+        "Enforce the ingredient concept class promised by the query definition."
+      ]
+    },
+    {
+      "upstream_id": "D18",
+      "source_sha256": "4b1328e12b23b815f0b3c2bb4f4f93a000248e399b12b518d2c68445ffadc73a",
+      "sql": "SELECT DISTINCT ingredient.concept_id as ingredient_concept_id, ingredient.concept_name as ingredient_concept_name, ingredient.concept_code as ingredient_concept_code FROM @vocab.concept ingredient, @vocab.concept_ancestor snomed, @vocab.concept_ancestor ind, @vocab.concept_relationship r WHERE snomed.ancestor_concept_id = @concept_id AND snomed.descendant_concept_id = r.concept_id_1 AND concept_id_2 = ind.ancestor_concept_id AND ind.descendant_concept_id = ingredient.concept_id AND (@as_of_date >= ingredient.valid_start_date) AND (@as_of_date <= ingredient.valid_end_date) AND ingredient.concept_class_id = 'Ingredient'",
+      "sql_sha256": "bbb162e9b1b2ba7ea165b6a489a1ec475fa62fd6abebe3ef439e22e0ebaa469a",
+      "tables": [
+        "concept",
+        "concept_ancestor",
+        "concept_relationship"
+      ],
+      "output_fields": [
+        "ingredient_concept_id",
+        "ingredient_concept_name",
+        "ingredient_concept_code"
+      ],
+      "params": [
+        {
+          "name": "concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 253954,
+          "min": 0
+        },
+        {
+          "name": "as_of_date",
+          "type": "reference_text",
+          "format": "date",
+          "required": false,
+          "default": "2026-12-01"
+        }
+      ],
+      "corrections": [
+        "Enforce the ingredient concept class promised by the query definition."
+      ]
+    },
+    {
+      "upstream_id": "D19",
+      "source_sha256": "87d61498a71538d755ccbbda88a054a56384c5e54b11733f594d956a6a4aea37",
+      "sql": "SELECT DISTINCT ingredient.concept_id as ingredient_concept_id, ingredient.concept_name as ingredient_concept_name, ingredient.concept_code as ingredient_concept_code, rn.relationship_name as indication_type, indication_relation.relationship_id FROM @vocab.concept_relationship indication_relation INNER JOIN @vocab.concept_ancestor a ON a.ancestor_concept_id=indication_relation.concept_id_2 INNER JOIN @vocab.concept ingredient ON ingredient.concept_id=a.descendant_concept_id INNER JOIN @vocab.relationship rn ON rn.relationship_id = indication_relation.relationship_id WHERE indication_relation.concept_id_1 = @concept_id AND ingredient.domain_id = 'Drug' AND ingredient.standard_concept = 'S' AND indication_relation.relationship_id IN ( 'May treat', 'May prevent', 'May be treated by', 'May be prevented by', 'Has FDA-appr ind', 'Has off-label ind', 'Is FDA-appr ind of', 'Is off-label ind of', 'Inferred class of', 'Has inferred class') AND (@as_of_date >= ingredient.valid_start_date) AND (@as_of_date <= ingredient.valid_end_date) AND ingredient.concept_class_id = 'Ingredient'",
+      "sql_sha256": "3dd8e1c90f1d34bef4483c195fc65223a2c404099aae21f6b23576db18a22c79",
+      "tables": [
+        "concept",
+        "concept_ancestor",
+        "concept_relationship",
+        "relationship"
+      ],
+      "output_fields": [
+        "ingredient_concept_id",
+        "ingredient_concept_name",
+        "ingredient_concept_code",
+        "indication_type",
+        "relationship_id"
+      ],
+      "params": [
+        {
+          "name": "concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 4345991,
+          "min": 0
+        },
+        {
+          "name": "as_of_date",
+          "type": "reference_text",
+          "format": "date",
+          "required": false,
+          "default": "2026-12-01"
+        }
+      ],
+      "corrections": [
+        "Enforce the ingredient concept class promised by the query definition."
+      ]
+    },
+    {
+      "upstream_id": "D20",
+      "source_sha256": "78351392eb6dd681689b054be7cc8d2b6ff08d5f27c9c50bc5ac46f35cbde213",
+      "sql": "SELECT A.concept_id drug_concept_id, A.concept_name drug_name, A.concept_code drug_concept_code, D.concept_id dose_form_concept_id, D.concept_name dose_form_concept_name, D.concept_code dose_form_concept_code FROM @vocab.concept_relationship CR, @vocab.concept A, @vocab.concept D WHERE (@as_of_date >= CR.valid_start_date) AND (@as_of_date <= CR.valid_end_date) AND CR.concept_id_1 = A.concept_id AND CR.concept_id_2 = D.concept_id AND CR.concept_id_1 = @concept_id AND CR.relationship_id = 'RxNorm has dose form' ",
+      "sql_sha256": "c5b89b7437a85bdd45ec33a573f487f47ac306a30c083521b352fe89571b2665",
+      "tables": [
+        "concept",
+        "concept_relationship"
+      ],
+      "output_fields": [
+        "drug_concept_id",
+        "drug_name",
+        "drug_concept_code",
+        "dose_form_concept_id",
+        "dose_form_concept_name",
+        "dose_form_concept_code"
+      ],
+      "params": [
+        {
+          "name": "concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 19060647,
+          "min": 0
+        },
+        {
+          "name": "as_of_date",
+          "type": "reference_text",
+          "format": "date",
+          "required": false,
+          "default": "2026-12-01"
+        }
+      ],
+      "corrections": []
+    },
+    {
+      "upstream_id": "D22",
+      "source_sha256": "d94cf561e80253da3920d0429962062569e4a1fa7ec6378f7303a549596b81ef",
+      "sql": "SELECT C.concept_id drug_concept_id, C.concept_name drug_concept_name, C.concept_code drug_concept_code FROM @vocab.concept C, @vocab.concept_ancestor CA, @vocab.concept_relationship CRF, @vocab.concept F WHERE CA.ancestor_concept_id = @concept_id AND C.concept_id = CA.descendant_concept_id AND C.domain_id = 'Drug' AND C.standard_concept = 'S' AND CRF.concept_id_1 = C.concept_id AND CRF.relationship_ID = 'RxNorm has dose form' AND CRF.concept_id_2 = F.concept_id AND LOWER(REPLACE(REPLACE(F.concept_name, ' ', ''), '-', '')) = LOWER(REPLACE(REPLACE(@dose_form, ' ', ''), '-', '')) AND (@as_of_date >= CRF.valid_start_date) AND (@as_of_date <= CRF.valid_end_date)",
+      "sql_sha256": "bd68b5fc1ad8e23e08daee3472ba1ce2b76179e98dd2973d860e6d967cd5152c",
+      "tables": [
+        "concept",
+        "concept_ancestor",
+        "concept_relationship"
+      ],
+      "output_fields": [
+        "drug_concept_id",
+        "drug_concept_name",
+        "drug_concept_code"
+      ],
+      "params": [
+        {
+          "name": "concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 4318008,
+          "min": 0
+        },
+        {
+          "name": "dose_form",
+          "type": "reference_text",
+          "required": false,
+          "default": "Nasal spray"
+        },
+        {
+          "name": "as_of_date",
+          "type": "reference_text",
+          "format": "date",
+          "required": false,
+          "default": "2026-12-01"
+        }
+      ],
+      "corrections": [
+        "Dose form is a normalized exact name match; remove reversed substring comparison."
+      ]
+    },
+    {
+      "upstream_id": "D24",
+      "source_sha256": "2fae04190db2c39ec0b33b7e68c6435cdef43ab65b2f1827181b18f6d4769aee",
+      "sql": "SELECT C.concept_id AS drug_concept_id, C.concept_name AS drug_name, C.concept_code AS drug_concept_code, C.concept_class_id AS drug_concept_class, C.standard_concept AS drug_standard_concept, C.vocabulary_id AS drug_vocabulary_id FROM @vocab.concept AS C WHERE C.domain_id = 'Drug' AND C.concept_id IN (@concept_id_1, @concept_id_2) AND C.concept_class_id = 'Branded Drug' AND (@as_of_date >= C.valid_start_date) AND (@as_of_date <= C.valid_end_date)",
+      "sql_sha256": "c089c72c4dfd742c2b1dc29ab021776ff2d5fd0fe85cefee39cae83cbe252af6",
+      "tables": [
+        "concept"
+      ],
+      "output_fields": [
+        "drug_concept_id",
+        "drug_name",
+        "drug_concept_code",
+        "drug_concept_class",
+        "drug_standard_concept",
+        "drug_vocabulary_id"
+      ],
+      "params": [
+        {
+          "name": "concept_id_1",
+          "type": "concept_id",
+          "required": false,
+          "default": 1516830,
+          "min": 0
+        },
+        {
+          "name": "concept_id_2",
+          "type": "concept_id",
+          "required": false,
+          "default": 19046168,
+          "min": 0
+        },
+        {
+          "name": "as_of_date",
+          "type": "reference_text",
+          "format": "date",
+          "required": false,
+          "default": "2026-12-01"
+        }
+      ],
+      "corrections": []
+    },
+    {
+      "upstream_id": "D25",
+      "source_sha256": "82c9d21215ca0a0e4378345c81b4e548b7e28477395747b50631c83e86539aa3",
+      "sql": "SELECT C.concept_id AS drug_concept_id, C.concept_name AS drug_name, C.concept_code AS drug_concept_code, C.concept_class_id AS drug_concept_class, C.standard_concept AS drug_standard_concept, C.vocabulary_id AS drug_vocabulary_id FROM @vocab.concept AS C WHERE C.domain_id = 'Drug' AND C.concept_id IN (@concept_id_1, @concept_id_2) AND C.concept_class_id = 'Clinical Drug' AND (@as_of_date >= C.valid_start_date) AND (@as_of_date <= C.valid_end_date)",
+      "sql_sha256": "a6b0c3cf298f66c0baf0c31e087198ca44e340fd9f6a3ae35a712a1dc8a47895",
+      "tables": [
+        "concept"
+      ],
+      "output_fields": [
+        "drug_concept_id",
+        "drug_name",
+        "drug_concept_code",
+        "drug_concept_class",
+        "drug_standard_concept",
+        "drug_vocabulary_id"
+      ],
+      "params": [
+        {
+          "name": "concept_id_1",
+          "type": "concept_id",
+          "required": false,
+          "default": 1396833,
+          "min": 0
+        },
+        {
+          "name": "concept_id_2",
+          "type": "concept_id",
+          "required": false,
+          "default": 19060643,
+          "min": 0
+        },
+        {
+          "name": "as_of_date",
+          "type": "reference_text",
+          "format": "date",
+          "required": false,
+          "default": "2026-12-01"
+        }
+      ],
+      "corrections": []
+    },
+    {
+      "upstream_id": "D26",
+      "source_sha256": "214eccd97bddcbc4b2f327830854e0de4014f8e3b6526d8f79ddcbeeba59cbc2",
+      "sql": "SELECT A.Concept_Id drug_concept_id, A.Concept_Name drug_name, A.Concept_Code drug_concept_code, A.concept_class_id drug_concept_class_id, D.Concept_Id brand_concept_id, D.Concept_Name brand_name, D.Concept_Code brand_concept_code, D.concept_class_id brand_concept_class_id FROM @vocab.concept_relationship CR003, @vocab.concept A, @vocab.concept_relationship CR007, @vocab.concept_relationship CR006, @vocab.concept D WHERE CR003.relationship_ID = 'Has tradename' AND CR003.concept_id_1 = A.concept_id AND lower(A.concept_class_id) = 'clinical drug' AND CR007.concept_id_2 = CR003.concept_id_2 AND CR007.relationship_ID = 'Constitutes' AND CR007.concept_id_1 = CR006.concept_id_1 AND CR006.relationship_ID = 'RxNorm has ing' AND CR006.concept_id_2 = D.concept_id AND lower(D.concept_class_id) = 'brand name' AND A.concept_Id = @concept_id AND (@as_of_date >= CR006.VALID_START_DATE) AND (@as_of_date <= CR006.VALID_END_DATE) UNION ALL SELECT A.Concept_Id drug_concept_id, A.Concept_Name drug_name, A.Concept_Code drug_concept_code, A.concept_class_id drug_concept_class_id, D.Concept_Id brand_concept_id, D.Concept_Name brand_name, D.Concept_Code brand_concept_code, D.concept_class_id brand_concept_class_id FROM @vocab.concept A, @vocab.concept_relationship CR007, @vocab.concept_relationship CR006, @vocab.concept D WHERE lower(A.concept_class_id) = 'branded drug' AND CR007.concept_id_2 = A.concept_id AND CR007.relationship_ID = 'Constitutes' AND CR007.concept_id_1 = CR006.concept_id_1 AND CR006.relationship_ID = 'RxNorm has ing' AND CR006.concept_id_2 = D.concept_id AND lower(D.concept_class_id) = 'brand name' AND A.concept_Id = @concept_id AND (@as_of_date >= CR006.VALID_START_DATE) AND (@as_of_date <= CR006.VALID_END_DATE)",
+      "sql_sha256": "c364db7d141dfae13713aa4bda1860b5eb912f1b74c2a1569d1eebe45805c1f0",
+      "tables": [
+        "concept",
+        "concept_relationship"
+      ],
+      "output_fields": [
+        "drug_concept_id",
+        "drug_name",
+        "drug_concept_code",
+        "drug_concept_class_id",
+        "brand_concept_id",
+        "brand_name",
+        "brand_concept_code",
+        "brand_concept_class_id"
+      ],
+      "params": [
+        {
+          "name": "concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 939355,
+          "min": 0
+        },
+        {
+          "name": "as_of_date",
+          "type": "reference_text",
+          "format": "date",
+          "required": false,
+          "default": "2026-12-01"
+        }
+      ],
+      "corrections": [
+        "Correct Brand Name concept class spelling."
+      ]
+    },
+    {
+      "upstream_id": "D27",
+      "source_sha256": "6eb0a154a7f138270fbe012e25a663eb92761255423a6d1d16cd3564e7eabad6",
+      "sql": "SELECT A.Concept_Id drug_concept_id, A.Concept_Name drug_name, A.Concept_Code drug_concept_code, A.Concept_Class_id drug_concept_class, D.Concept_Id brand_concept_id, D.Concept_Name brand_name, D.Concept_Code brand_concept_code, D.Concept_Class_id brand_concept_class FROM @vocab.concept_relationship CR003, @vocab.concept A, @vocab.concept_relationship CR007, @vocab.concept_relationship CR006, @vocab.concept D WHERE CR003.relationship_ID = 'Constitutes' AND CR003.concept_id_1 = A.concept_id AND lower(A.concept_class_id) = 'clinical drug' AND CR007.concept_id_2 = CR003.concept_id_2 AND CR007.relationship_id = 'Has tradename' AND CR007.concept_id_1 = CR006.concept_id_1 AND CR006.relationship_id = 'RxNorm has ing' AND CR006.concept_id_2 = D.concept_id AND lower(D.concept_class_id) = 'brand name' AND D.concept_id = @concept_id AND (@as_of_date >= CR006.valid_start_date) AND (@as_of_date <= CR006.valid_end_date) AND (@as_of_date >= CR007.valid_start_date) AND (@as_of_date <= CR007.valid_end_date) UNION ALL SELECT A.Concept_Id drug_concept_id, A.Concept_Name drug_name, A.Concept_Code drug_concept_code, A.Concept_Class_id drug_concept_class, D.Concept_Id brand_concept_id, D.Concept_Name brand_name, D.Concept_Code brand_concept_code, D.Concept_Class_id brand_concept_class FROM @vocab.concept A, @vocab.concept_relationship CR007, @vocab.concept_relationship CR006, @vocab.concept D WHERE lower(A.concept_class_id) = 'branded drug' AND CR007.concept_id_2 = A.concept_id AND CR007.relationship_ID = 'Has tradename' AND CR007.concept_id_1 = CR006.concept_id_1 AND CR006.relationship_ID = 'RxNorm has ing' AND CR006.concept_id_2 = D.concept_id AND lower(D.concept_class_id) = 'brand name' AND D.concept_id = @concept_id AND (@as_of_date >= CR006.valid_start_date) AND (@as_of_date <= CR006.valid_end_date) AND (@as_of_date >= CR007.valid_start_date) AND (@as_of_date <= CR007.valid_end_date)",
+      "sql_sha256": "b6f543fabec2c3405b3e7ebf4dd5ddca93372fd85a5e47a5113b610774a0c364",
+      "tables": [
+        "concept",
+        "concept_relationship"
+      ],
+      "output_fields": [
+        "drug_concept_id",
+        "drug_name",
+        "drug_concept_code",
+        "drug_concept_class",
+        "brand_concept_id",
+        "brand_name",
+        "brand_concept_code",
+        "brand_concept_class"
+      ],
+      "params": [
+        {
+          "name": "concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 19011505,
+          "min": 0
+        },
+        {
+          "name": "as_of_date",
+          "type": "reference_text",
+          "format": "date",
+          "required": false,
+          "default": "2026-12-01"
+        }
+      ],
+      "corrections": []
+    },
+    {
+      "upstream_id": "DEX12",
+      "source_sha256": "80dcd29d1860c5653680c5ec8c10b503a661ebf124974db2b6030139feb7dc9c",
+      "sql": "SELECT form_name, 100.00 * cn / SUM(cn) OVER() AS percent_forms FROM ( SELECT drugform.concept_name AS form_name, COUNT(*) AS cn FROM @vocab.concept ingredient JOIN @vocab.concept_ancestor a ON ingredient.concept_id = a.ancestor_concept_id JOIN @vocab.concept drug ON a.descendant_concept_id = drug.concept_id JOIN @vocab.concept_relationship r ON drug.concept_id = r.concept_id_1 JOIN @vocab.concept drugform ON r.concept_id_2 = drugform.concept_id WHERE ingredient.concept_id = @concept_id AND ingredient.concept_class_id = 'Ingredient' AND drug.standard_concept = 'S' AND drugform.concept_class_id = 'Dose Form' GROUP BY drugform.concept_name HAVING COUNT(*) > 0 ) TMP ORDER BY percent_forms desc",
+      "sql_sha256": "b5173e884b9bf7781384f07b9827025eaa008df8736440386da7649fc6203a60",
+      "tables": [
+        "concept",
+        "concept_ancestor",
+        "concept_relationship"
+      ],
+      "output_fields": [
+        "form_name",
+        "percent_forms"
+      ],
+      "params": [
+        {
+          "name": "concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 1125315,
+          "min": 0
+        }
+      ],
+      "corrections": []
+    },
+    {
+      "upstream_id": "G01",
+      "source_sha256": "48a58e69ece4cc35c7607be5a96c30c4ceba50a61f7d1cb2f868776dc2ac37df",
+      "sql": "SELECT c.concept_id, c.concept_name, c.concept_code, c.concept_class_id, c.standard_concept, c.vocabulary_id FROM @vocab.concept AS c WHERE c.concept_id = @concept_id ",
+      "sql_sha256": "212bf071b0b9862caf569046372c5800e7d3d064ab177194ccae965ffa36aa5a",
+      "tables": [
+        "concept"
+      ],
+      "output_fields": [
+        "concept_id",
+        "concept_name",
+        "concept_code",
+        "concept_class_id",
+        "standard_concept",
+        "vocabulary_id"
+      ],
+      "params": [
+        {
+          "name": "concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 192671,
+          "min": 0
+        }
+      ],
+      "corrections": []
+    },
+    {
+      "upstream_id": "G02",
+      "source_sha256": "3f17b9be869bd03402799e10080562084b8c59e23480a0f6392dad81faf6617a",
+      "sql": "SELECT c.concept_id, c.concept_name, c.concept_code, c.concept_class_id, c.vocabulary_id FROM @vocab.concept AS c WHERE c.concept_code = @source_code AND c.vocabulary_id = @vocabulary_id AND c.invalid_reason IS NULL ",
+      "sql_sha256": "749425b93c3ef0264502e6a60d6402039061e31ef1eb2deb089b1e3049d8de4a",
+      "tables": [
+        "concept"
+      ],
+      "output_fields": [
+        "concept_id",
+        "concept_name",
+        "concept_code",
+        "concept_class_id",
+        "vocabulary_id"
+      ],
+      "params": [
+        {
+          "name": "source_code",
+          "type": "reference_text",
+          "required": false,
+          "default": "74474003"
+        },
+        {
+          "name": "vocabulary_id",
+          "type": "reference_text",
+          "required": false,
+          "default": "SNOMED"
+        }
+      ],
+      "corrections": []
+    },
+    {
+      "upstream_id": "G04",
+      "source_sha256": "7c29b83b4518ad5d1dffdc04ff05b602cd2ab00a6fbb7cba3115ccf961dde0c1",
+      "sql": "SELECT c.concept_id, s.concept_synonym_name FROM @vocab.concept AS c JOIN @vocab.concept_synonym AS s ON c.concept_id = s.concept_id WHERE c.concept_id = @concept_id ",
+      "sql_sha256": "6f263ae033cc1c3fcbe1a9a899156da23ea8be81e401788b7a30486c8d454f93",
+      "tables": [
+        "concept",
+        "concept_synonym"
+      ],
+      "output_fields": [
+        "concept_id",
+        "concept_synonym_name"
+      ],
+      "params": [
+        {
+          "name": "concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 192671,
+          "min": 0
+        }
+      ],
+      "corrections": []
+    },
+    {
+      "upstream_id": "G05",
+      "source_sha256": "451b3129e4554af33a716f544ad6ae0fbbb702eee161d713fe5822f7b4b4c7f7",
+      "sql": "SELECT DISTINCT c1.domain_id AS source_domain_id, c2.concept_id AS concept_id, c2.concept_name AS concept_name, c2.concept_code AS concept_code, c2.concept_class_id AS concept_class_id, c2.vocabulary_id AS concept_vocabulary_id, c2.domain_id AS concept_domain_id FROM @vocab.concept_relationship AS cr JOIN @vocab.concept AS c1 ON c1.concept_id = cr.concept_id_1 JOIN @vocab.concept AS c2 ON c2.concept_id = cr.concept_id_2 WHERE cr.relationship_id = 'Maps to' AND c1.concept_code IN (@source_code) AND c1.vocabulary_id = @vocabulary_id AND cr.invalid_reason IS NULL ",
+      "sql_sha256": "3490d3db4bec08cb355c3d5711028e63f5580b9edb182f2fe09d1259a8b896fc",
+      "tables": [
+        "concept",
+        "concept_relationship"
+      ],
+      "output_fields": [
+        "source_domain_id",
+        "concept_id",
+        "concept_name",
+        "concept_code",
+        "concept_class_id",
+        "concept_vocabulary_id",
+        "concept_domain_id"
+      ],
+      "params": [
+        {
+          "name": "source_code",
+          "type": "reference_text",
+          "required": false,
+          "default": "070.0"
+        },
+        {
+          "name": "vocabulary_id",
+          "type": "reference_text",
+          "required": false,
+          "default": "ICD9CM"
+        }
+      ],
+      "corrections": []
+    },
+    {
+      "upstream_id": "G06",
+      "source_sha256": "482ddca86de2b7568d749df7d5b2801ca9b7c6d6eee530c4bf7e3ef2e874d97a",
+      "sql": "WITH dm AS ( SELECT c1.concept_code AS source_code, c1.vocabulary_id AS source_vocabulary_id, c1.domain_id AS source_domain_id, c2.concept_id AS target_concept_id, c2.concept_name AS target_concept_name, c2.concept_code AS target_concept_code, c2.concept_class_id AS target_concept_class_id, c2.vocabulary_id AS target_concept_vocab_id FROM @vocab.concept_relationship AS cr JOIN @vocab.concept AS c1 ON cr.concept_id_1 = c1.concept_id JOIN @vocab.concept AS c2 ON cr.concept_id_2 = c2.concept_id WHERE cr.relationship_id = 'Maps to' AND c1.concept_code IN (@source_code) AND c1.vocabulary_id = @vocabulary_id AND cr.invalid_reason IS NULL ) SELECT dm.source_code, dm.source_vocabulary_id, dm.source_domain_id, dc.concept_id AS target_concept_id, dc.concept_name AS target_concept_name, dc.concept_code AS target_concept_code, dc.concept_class_id AS target_concept_class_id, dc.vocabulary_id AS target_concept_vocab_id FROM @vocab.concept_ancestor AS ca JOIN dm ON ca.ancestor_concept_id = dm.target_concept_id JOIN @vocab.concept AS dc ON ca.descendant_concept_id = dc.concept_id WHERE dc.standard_concept = 'S' ",
+      "sql_sha256": "cb49e92ebe800b6976bdd68e0e4e39c02585a3ec1a7cffd38bb5a3228cdf45fd",
+      "tables": [
+        "concept",
+        "concept_ancestor",
+        "concept_relationship"
+      ],
+      "output_fields": [
+        "source_code",
+        "source_vocabulary_id",
+        "source_domain_id",
+        "target_concept_id",
+        "target_concept_name",
+        "target_concept_code",
+        "target_concept_class_id",
+        "target_concept_vocab_id"
+      ],
+      "params": [
+        {
+          "name": "source_code",
+          "type": "reference_text",
+          "required": false,
+          "default": "410.0"
+        },
+        {
+          "name": "vocabulary_id",
+          "type": "reference_text",
+          "required": false,
+          "default": "ICD9CM"
+        }
+      ],
+      "corrections": []
+    },
+    {
+      "upstream_id": "G07",
+      "source_sha256": "d699466c5fad87707a4697a69942020ff0f9c2a4a3c3b77104de23479b33a978",
+      "sql": "SELECT 'Relates to' AS relationship_polarity, cr.relationship_id AS relationship_id, d.concept_id AS concept_id, d.concept_name AS concept_name, d.concept_code AS concept_code, d.concept_class_id AS concept_class_id, d.vocabulary_id AS concept_vocab_id FROM @vocab.concept_relationship AS cr JOIN @vocab.concept AS a ON cr.concept_id_1 = a.concept_id JOIN @vocab.concept AS d ON cr.concept_id_2 = d.concept_id WHERE a.concept_id = @concept_id AND cr.invalid_reason IS NULL UNION ALL SELECT 'Is related by' AS relationship_polarity, cr.relationship_id AS relationship_id, a.concept_id AS concept_id, a.concept_name AS concept_name, a.concept_code AS concept_code, a.concept_class_id AS concept_class_id, a.vocabulary_id AS concept_vocab_id FROM @vocab.concept_relationship AS cr JOIN @vocab.concept AS a ON cr.concept_id_1 = a.concept_id JOIN @vocab.concept AS d ON cr.concept_id_2 = d.concept_id WHERE d.concept_id = @concept_id AND cr.invalid_reason IS NULL ",
+      "sql_sha256": "0a79fd1500d60422168c7694943e45d0188717e6d08a70637d409211b8d61184",
+      "tables": [
+        "concept",
+        "concept_relationship"
+      ],
+      "output_fields": [
+        "relationship_polarity",
+        "relationship_id",
+        "concept_id",
+        "concept_name",
+        "concept_code",
+        "concept_class_id",
+        "concept_vocab_id"
+      ],
+      "params": [
+        {
+          "name": "concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 192671,
+          "min": 0
+        }
+      ],
+      "corrections": []
+    },
+    {
+      "upstream_id": "G08",
+      "source_sha256": "b14a2039e2c81e4e514e518556711ab281da2d282c1ceb4b1b740d2c039ac44e",
+      "sql": "SELECT c.concept_id AS ancestor_concept_id, c.concept_name AS ancestor_concept_name, c.concept_code AS ancestor_concept_code, c.concept_class_id AS ancestor_concept_class_id, c.vocabulary_id AS vocabulary_id, a.min_levels_of_separation AS min_separation, a.max_levels_of_separation AS max_separation FROM @vocab.concept_ancestor AS a JOIN @vocab.concept AS c ON a.ancestor_concept_id = c.concept_id WHERE a.ancestor_concept_id != a.descendant_concept_id AND a.descendant_concept_id = @concept_id AND c.invalid_reason IS NULL ORDER BY vocabulary_id, min_separation ",
+      "sql_sha256": "bcf1660c080ef14a6861b9c6243b3331db2cc9fdec17ad2fa5d3237424248fda",
+      "tables": [
+        "concept",
+        "concept_ancestor"
+      ],
+      "output_fields": [
+        "ancestor_concept_id",
+        "ancestor_concept_name",
+        "ancestor_concept_code",
+        "ancestor_concept_class_id",
+        "vocabulary_id",
+        "min_separation",
+        "max_separation"
+      ],
+      "params": [
+        {
+          "name": "concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 192671,
+          "min": 0
+        }
+      ],
+      "corrections": []
+    },
+    {
+      "upstream_id": "G09",
+      "source_sha256": "aacc26b41d63d9ca9d9d005e8acea5b8d7659aec4da8d1671184a149304c66bb",
+      "sql": "SELECT c.concept_id AS descendant_concept_id, c.concept_name AS descendant_concept_name, c.concept_code AS descendant_concept_code, c.concept_class_id AS descendant_concept_class_id, c.vocabulary_id AS vocabulary_id, a.min_levels_of_separation AS min_separation, a.max_levels_of_separation AS max_separation FROM @vocab.concept_ancestor AS a JOIN @vocab.concept AS c ON a.descendant_concept_id = c.concept_id WHERE a.ancestor_concept_id != a.descendant_concept_id AND a.ancestor_concept_id = @concept_id AND c.invalid_reason IS NULL ORDER BY vocabulary_id, min_separation ",
+      "sql_sha256": "fa66ca950a91daa157255936e894f9e612c7e99e8754c1b2035a87686a0819c7",
+      "tables": [
+        "concept",
+        "concept_ancestor"
+      ],
+      "output_fields": [
+        "descendant_concept_id",
+        "descendant_concept_name",
+        "descendant_concept_code",
+        "descendant_concept_class_id",
+        "vocabulary_id",
+        "min_separation",
+        "max_separation"
+      ],
+      "params": [
+        {
+          "name": "concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 192671,
+          "min": 0
+        }
+      ],
+      "corrections": []
+    },
+    {
+      "upstream_id": "G10",
+      "source_sha256": "b19291a9b6a520ace741294bc5d47aae87bf43cdc2358a7348906a6dd902cae2",
+      "sql": "SELECT a.concept_id AS parent_concept_id, a.concept_name AS parent_concept_name, a.concept_code AS parent_concept_code, a.concept_class_id AS parent_concept_class_id, a.vocabulary_id AS parent_concept_vocab_id FROM @vocab.concept_ancestor ca JOIN @vocab.concept a ON ca.ancestor_concept_id = a.concept_id JOIN @vocab.concept d ON ca.descendant_concept_id = d.concept_id WHERE ca.min_levels_of_separation = 1 AND ca.descendant_concept_id = @concept_id AND a.invalid_reason IS NULL ",
+      "sql_sha256": "8cebb5655d102a2c142647fa2857c7315f025c68f1e50d137060fca4ab533861",
+      "tables": [
+        "concept",
+        "concept_ancestor"
+      ],
+      "output_fields": [
+        "parent_concept_id",
+        "parent_concept_name",
+        "parent_concept_code",
+        "parent_concept_class_id",
+        "parent_concept_vocab_id"
+      ],
+      "params": [
+        {
+          "name": "concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 192671,
+          "min": 0
+        }
+      ],
+      "corrections": []
+    },
+    {
+      "upstream_id": "G11",
+      "source_sha256": "05937af7b5621587b3a0d7a671bdf52408a62ddfdba9580faea6885563741fd3",
+      "sql": "SELECT d.concept_id AS child_concept_id, d.concept_name AS child_concept_name, d.concept_code AS child_concept_code, d.concept_class_id AS child_concept_class_id, d.vocabulary_id AS child_concept_vocab_id FROM @vocab.concept_ancestor AS ca JOIN @vocab.concept AS d ON ca.descendant_concept_id = d.concept_id WHERE ca.min_levels_of_separation = 1 AND ca.ancestor_concept_id = @concept_id AND d.invalid_reason IS NULL ",
+      "sql_sha256": "17d01f0cc6987ef1b5b6b71e73386f0e7b8bd1c1bc9ce0702a6b07b89fca575c",
+      "tables": [
+        "concept",
+        "concept_ancestor"
+      ],
+      "output_fields": [
+        "child_concept_id",
+        "child_concept_name",
+        "child_concept_code",
+        "child_concept_class_id",
+        "child_concept_vocab_id"
+      ],
+      "params": [
+        {
+          "name": "concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 192671,
+          "min": 0
+        }
+      ],
+      "corrections": []
+    },
+    {
+      "upstream_id": "G12",
+      "source_sha256": "72c2aadc85e0d72f302f64e9ee251457b13c5f2d14f0a724d1b039cb07f0cf7a",
+      "sql": "SELECT vocabulary_version FROM @vocab.vocabulary WHERE vocabulary_id = 'None' ",
+      "sql_sha256": "dc1141fc0b8b0f116637ef7b8c56f0cf023cb399cb42ce71540094345dfbdc1d",
+      "tables": [
+        "vocabulary"
+      ],
+      "output_fields": [
+        "vocabulary_version"
+      ],
+      "params": [],
+      "corrections": []
+    },
+    {
+      "upstream_id": "G13",
+      "source_sha256": "6f5d416335abeddae19cbffcb1fbae4e6ac17c2875c9a226dc0e8276c22e17b9",
+      "sql": "SELECT vocabulary_id, vocabulary_name, vocabulary_version FROM @vocab.vocabulary ",
+      "sql_sha256": "02d5c21cb38df40909f2c421a4a92d47c94b2a4541d5867b7d026bfc3c0dfd2a",
+      "tables": [
+        "vocabulary"
+      ],
+      "output_fields": [
+        "vocabulary_id",
+        "vocabulary_name",
+        "vocabulary_version"
+      ],
+      "params": [],
+      "corrections": []
+    },
+    {
+      "upstream_id": "G14",
+      "source_sha256": "07e7e9c8d1fd385a218c02bbc5fe2b9b7684d31df5fa2e551592f6e5f97bfc84",
+      "sql": "SELECT cr.relationship_id AS relationship_id, c1.vocabulary_id AS from_vocabulary_id, c1.concept_class_id AS from_concept_class_id, c2.vocabulary_id AS to_vocabulary_id, c2.concept_class_id AS to_concept_class_id, COUNT(*) AS num_records FROM @vocab.concept_relationship AS cr JOIN @vocab.concept AS c1 ON cr.concept_id_1 = c1.concept_id JOIN @vocab.concept AS c2 ON cr.concept_id_2 = c2.concept_id GROUP BY cr.relationship_id, c1.vocabulary_id, c1.concept_class_id, c2.vocabulary_id, c2.concept_class_id ORDER BY cr.relationship_id, c1.concept_class_id ",
+      "sql_sha256": "07d0eceeac5a63fd4b85db7901be7af4a218deb0e4feeca0420adab1adc69820",
+      "tables": [
+        "concept",
+        "concept_relationship"
+      ],
+      "output_fields": [
+        "relationship_id",
+        "from_vocabulary_id",
+        "from_concept_class_id",
+        "to_vocabulary_id",
+        "to_concept_class_id",
+        "num_records"
+      ],
+      "params": [],
+      "corrections": []
+    },
+    {
+      "upstream_id": "G15",
+      "source_sha256": "3ca54706d50acf74b103c9e98eb93012a08a488eeafbac64007e1b30ada3628c",
+      "sql": "SELECT vocabulary_id AS vocabulary_id, concept_class_id AS concept_class_id, standard_concept AS standard_concept, COUNT(*) AS num_records FROM @vocab.concept GROUP BY vocabulary_id, concept_class_id, standard_concept ORDER BY vocabulary_id, concept_class_id, standard_concept ",
+      "sql_sha256": "c4c5c74775dddd7d1cbf24c6b6e3584727ea76ba943c5ef719957dde1fabe818",
+      "tables": [
+        "concept"
+      ],
+      "output_fields": [
+        "vocabulary_id",
+        "concept_class_id",
+        "standard_concept",
+        "num_records"
+      ],
+      "params": [],
+      "corrections": []
+    },
+    {
+      "upstream_id": "G16",
+      "source_sha256": "10366e3bfef1143468c1c326fb6c12c831486b377527e756c539979545e79a89",
+      "sql": "SELECT mapped.vocabulary_id AS vocabulary_id, COALESCE(mapped.standard_concept, 'Not mapped') AS standard_concept, mapped.mapped_codes AS mapped_codes, sum(mapped.mapped_codes) OVER (PARTITION BY vocabulary_id) AS total_mapped_codes, CAST(mapped.mapped_codes*100.0/sum(mapped.mapped_codes) OVER (PARTITION BY vocabulary_id) AS varchar) AS pct_mapped_codes, mapped.mapped_concepts AS mapped_concepts, ( SELECT COUNT(*) FROM @vocab.concept WHERE vocabulary_id='SNOMED' AND standard_concept=mapped.standard_concept AND lower(concept_class_id)='clinical finding' AND invalid_reason IS NULL ) AS standard_concepts, CAST(mapped.mapped_concepts*100.0/ ( SELECT CASE COUNT(*) WHEN 0 THEN 1e16 ELSE COUNT(*) END FROM @vocab.concept WHERE vocabulary_id='SNOMED' AND standard_concept=mapped.standard_concept AND lower(concept_class_id)='clinical finding' AND invalid_reason IS NULL ) AS VARCHAR) AS pct_mapped_concepts FROM ( SELECT c1.vocabulary_id AS vocabulary_id, c2.standard_concept AS standard_concept, COUNT(*) AS mapped_codes, COUNT(DISTINCT c2.concept_id) AS mapped_concepts FROM @vocab.concept_relationship AS m JOIN @vocab.concept AS c1 ON m.concept_id_1=c1.concept_id AND m.relationship_id='Maps to' AND m.invalid_reason IS NULL JOIN @vocab.concept AS c2 ON c2.concept_id=m.concept_id_2 WHERE c2.vocabulary_id='SNOMED' AND LOWER(c2.domain_id)='condition' GROUP BY c1.vocabulary_id, c2.standard_concept ) AS mapped",
+      "sql_sha256": "2da3d034e2a4266d6d8aeadae13dbd910256b5989700a2eb86756cfb3981a45f",
+      "tables": [
+        "concept",
+        "concept_relationship"
+      ],
+      "output_fields": [
+        "vocabulary_id",
+        "standard_concept",
+        "mapped_codes",
+        "total_mapped_codes",
+        "pct_mapped_codes",
+        "mapped_concepts",
+        "standard_concepts",
+        "pct_mapped_concepts"
+      ],
+      "params": [],
+      "corrections": [
+        "Use SQL NULL-aware label and non-integer percentage arithmetic."
+      ]
+    },
+    {
+      "upstream_id": "G17",
+      "source_sha256": "3c1afdaa38c5863467ebef999a1d8dbae259ab2890adc616e61ed4ea65db8b97",
+      "sql": "SELECT mapped.vocabulary_id AS vocabulary_id, mapped.standard_concept AS standard_concept, mapped.mapped_codes AS mapped_codes, sum(mapped.mapped_codes) OVER (PARTITION BY vocabulary_id) AS total_mapped_codes, CAST(mapped.mapped_codes*100.0/sum(mapped.mapped_codes) OVER (PARTITION BY vocabulary_id) AS VARCHAR) AS pct_mapped_codes, mapped.mapped_concepts AS mapped_concepts, (SELECT COUNT(*) FROM @vocab.concept WHERE vocabulary_id='RxNorm' AND standard_concept=mapped.standard_concept AND invalid_reason IS NULL ) AS standard_concepts, ROUND( mapped.mapped_concepts*100.0/ ( SELECT CASE COUNT(*) WHEN 0 THEN 1e16 ELSE COUNT(*) END FROM @vocab.concept WHERE vocabulary_id='RxNorm' AND standard_concept=mapped.standard_concept AND invalid_reason IS NULL ) ,1) AS pct_mapped_concepts FROM ( SELECT c1.vocabulary_id AS vocabulary_id, c2.standard_concept, COUNT(*) AS mapped_codes, COUNT(DISTINCT c2.concept_id) AS mapped_concepts FROM @vocab.concept_relationship AS m JOIN @vocab.concept AS c1 ON m.concept_id_1=c1.concept_id AND m.relationship_id='Maps to' AND m.invalid_reason IS NULL JOIN @vocab.concept AS c2 ON c2.concept_id=m.concept_id_2 WHERE c2.vocabulary_id IN ('ICD9CM','RxNorm') AND c2.domain_id='Drug' GROUP BY c1.vocabulary_id, c2.standard_concept ) AS mapped",
+      "sql_sha256": "fe5e79832c97c561cd1e41f206e06a5fc2b4cba45fef2ffbf0ba84edd267e025",
+      "tables": [
+        "concept",
+        "concept_relationship"
+      ],
+      "output_fields": [
+        "vocabulary_id",
+        "standard_concept",
+        "mapped_codes",
+        "total_mapped_codes",
+        "pct_mapped_codes",
+        "mapped_concepts",
+        "standard_concepts",
+        "pct_mapped_concepts"
+      ],
+      "params": [],
+      "corrections": [
+        "Correct duplicate mapped_codes alias and non-integer percentage arithmetic."
+      ]
+    },
+    {
+      "upstream_id": "O01",
+      "source_sha256": "eba1ac31016297ffa08f41451ab73ea47751a3d1513fd02bc12bc7e6d127ac6b",
+      "sql": "SELECT DISTINCT C.concept_id AS Entity_Concept_Id, C.concept_name AS Entity_Name, C.concept_code AS Entity_Code, 'Concept' AS Entity_Type, C.concept_class_id AS Entity_concept_class_id, C.vocabulary_id AS Entity_vocabulary_id FROM @vocab.concept C LEFT JOIN @vocab.concept_synonym S ON C.concept_id = S.concept_id WHERE C.vocabulary_id IN ('LOINC', 'UCUM') AND C.concept_class_id IS NOT NULL AND C.standard_concept = 'S' AND LOWER(C.concept_name) LIKE LOWER(@keyword) AND @as_of_date >= C.valid_start_date AND @as_of_date <= C.valid_end_date",
+      "sql_sha256": "272a5c28ff577ce219becbf8da0821b17ae7646012745f326130076813591dd8",
+      "tables": [
+        "concept",
+        "concept_synonym"
+      ],
+      "output_fields": [
+        "entity_concept_id",
+        "entity_name",
+        "entity_code",
+        "entity_type",
+        "entity_concept_class_id",
+        "entity_vocabulary_id"
+      ],
+      "params": [
+        {
+          "name": "keyword",
+          "type": "reference_text",
+          "required": false,
+          "default": "%Ability to%"
+        },
+        {
+          "name": "as_of_date",
+          "type": "reference_text",
+          "format": "date",
+          "required": false,
+          "default": "2026-12-01"
+        }
+      ],
+      "corrections": [
+        "Replace undefined my_date with the declared as-of date."
+      ]
+    },
+    {
+      "upstream_id": "P02",
+      "source_sha256": "4beb9009d21cf541f81e523ed67bdce9c7d3b51e09fdac65f517a76a4bc43992",
+      "sql": "SELECT DISTINCT C.concept_id AS Entity_Concept_Id, C.concept_name AS Entity_Name, C.concept_code AS Entity_Code, 'Concept' AS Entity_Type, C.concept_class_id AS Entity_concept_class_id, C.vocabulary_id AS Entity_vocabulary_id FROM @vocab.concept C LEFT JOIN @vocab.concept_synonym S ON C.concept_id = S.concept_id WHERE C.vocabulary_id IN ('SNOMED','ICD9Proc','ICD10PCS','CPT4','CDT','HCPCS','SNOMED Veterinary','OPCS4') AND C.domain_id = 'Procedure' AND C.standard_concept = 'S' AND (LOWER(C.concept_name) LIKE LOWER(@keyword) OR LOWER(S.concept_synonym_name) LIKE LOWER(@keyword)) AND @as_of_date >= C.valid_start_date AND @as_of_date <= C.valid_end_date",
+      "sql_sha256": "09ef9fa6de9107a2880533b61e6aad20ea44e751dd7166c197086c856e00f22e",
+      "tables": [
+        "concept",
+        "concept_synonym"
+      ],
+      "output_fields": [
+        "entity_concept_id",
+        "entity_name",
+        "entity_code",
+        "entity_type",
+        "entity_concept_class_id",
+        "entity_vocabulary_id"
+      ],
+      "params": [
+        {
+          "name": "keyword",
+          "type": "reference_text",
+          "required": false,
+          "default": "%Fixation of fracture%"
+        },
+        {
+          "name": "as_of_date",
+          "type": "reference_text",
+          "format": "date",
+          "required": false,
+          "default": "2026-12-01"
+        }
+      ],
+      "corrections": [
+        "Fix duplicated WHERE and group both keyword alternatives under domain/validity filters."
+      ]
+    }
+  ]
+}

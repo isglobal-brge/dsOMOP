@@ -8,7 +8,7 @@
   },
   "scope": {
     "registry_role": "typed_algorithm_allowlist",
-    "typed_redesigns_enabled": 129,
+    "typed_redesigns_enabled": 143,
     "literal_upstream_sql_enabled": 0,
     "runtime_allowlist": "inst/queries/query_allowlist.json",
     "mapping_meaning": "mapped_to_bounded_sticky_primitive means that the upstream question may be re-expressed through the named person-bounded sticky-noise primitive. It never authorizes the literal upstream SQL, its output schema, or direct execution."
@@ -237,7 +237,7 @@
     "literal_upstream_sql_authorized": false,
     "input_contract": "Each mapping operates only on a server-created person-local omop.table prepared through the typed Recipe/Plan path. The mapping fixes the sticky primitive and longitudinal reducer; the analyst must supply every public domain, bound, bin, concept set, time window and record cap before data access.",
     "output_contract": "Only the sticky primitive output and deterministic post-processing may leave the server. Exact support branches, observed categories, data-dependent top-N values, raw extrema and intermediate rows are forbidden.",
-    "mapped_query_count": 129,
+    "mapped_query_count": 143,
     "mapping_groups": [
       {
         "id": "distinct_person_count",
@@ -245,7 +245,14 @@
         "reducer": "any",
         "contribution_mode": "one_boolean_per_person",
         "upstream_ids": [
-          "CO11", "DER09", "DEX21", "DEX22", "OP01", "OP03", "OP04", "PE02"
+          "CO11",
+          "DER09",
+          "DEX21",
+          "DEX22",
+          "OP01",
+          "OP03",
+          "OP04",
+          "PE02"
         ]
       },
       {
@@ -254,9 +261,23 @@
         "reducer": "presence",
         "contribution_mode": "deduplicated_person_category_pairs",
         "upstream_ids": [
-          "CS02", "CE06", "CE07", "CE10", "CO24", "COC11",
-          "DER26", "DEX01", "DEX04", "DEX10", "DEX19", "DEX40", "DEX42",
-          "OP16", "PE03", "PE07", "PE11"
+          "CS02",
+          "CE06",
+          "CE07",
+          "CE10",
+          "CO24",
+          "COC11",
+          "DER26",
+          "DEX01",
+          "DEX04",
+          "DEX10",
+          "DEX19",
+          "DEX40",
+          "DEX42",
+          "OP16",
+          "PE03",
+          "PE07",
+          "PE11"
         ]
       },
       {
@@ -265,7 +286,9 @@
         "reducer": "first",
         "contribution_mode": "one_chronologically_first_category_per_person",
         "order_by_required": true,
-        "upstream_ids": ["COC01"]
+        "upstream_ids": [
+          "COC01"
+        ]
       },
       {
         "id": "bounded_binary_rate",
@@ -273,7 +296,13 @@
         "reducer": "any",
         "contribution_mode": "one_denominator_and_one_numerator_boolean_per_person",
         "upstream_ids": [
-          "COC05", "COC09", "DER05", "DER06", "DEX11", "DEX14", "DEX20"
+          "COC05",
+          "COC09",
+          "DER05",
+          "DER06",
+          "DEX11",
+          "DEX14",
+          "DEX20"
         ]
       },
       {
@@ -282,7 +311,13 @@
         "reducer": "mean",
         "contribution_mode": "one_clipped_reduced_value_per_person",
         "upstream_ids": [
-          "CO08", "DRC03", "DER03", "DER07", "DEX16", "OP05", "OP06"
+          "CO08",
+          "DRC03",
+          "DER03",
+          "DER07",
+          "DEX16",
+          "OP05",
+          "OP06"
         ]
       },
       {
@@ -291,13 +326,55 @@
         "reducer": "mean",
         "contribution_mode": "one_binned_reduced_value_per_person",
         "upstream_ids": [
-          "CE01", "CE02", "CE03", "CE08", "CE13", "CE16", "CE17", "CO01",
-          "CO05", "CO07", "CO15", "CO17", "CO21", "CO25", "COC02", "COC06",
-          "COC10", "DER13", "DER15", "DER18", "DEX02", "DEX03", "DEX07",
-          "DEX08", "DEX09", "DEX15", "DEX23", "DEX24", "DEX29", "DEX31",
-          "DEX34", "DEX35", "DEX36", "DEX37", "DRC01", "DRC07", "OP02",
-          "OP07", "OP08", "OP12", "OP14", "OP15", "OP19", "OP20", "PE06",
-          "PE09", "PE10", "PE12", "PP01"
+          "CE01",
+          "CE02",
+          "CE03",
+          "CE08",
+          "CE13",
+          "CE16",
+          "CE17",
+          "CO01",
+          "CO05",
+          "CO07",
+          "CO15",
+          "CO17",
+          "CO21",
+          "CO25",
+          "COC02",
+          "COC06",
+          "COC10",
+          "DER13",
+          "DER15",
+          "DER18",
+          "DEX02",
+          "DEX03",
+          "DEX07",
+          "DEX08",
+          "DEX09",
+          "DEX15",
+          "DEX23",
+          "DEX24",
+          "DEX29",
+          "DEX31",
+          "DEX34",
+          "DEX35",
+          "DEX36",
+          "DEX37",
+          "DRC01",
+          "DRC07",
+          "OP02",
+          "OP07",
+          "OP08",
+          "OP12",
+          "OP14",
+          "OP15",
+          "OP19",
+          "OP20",
+          "PE06",
+          "PE09",
+          "PE10",
+          "PE12",
+          "PP01"
         ]
       },
       {
@@ -306,7 +383,14 @@
         "reducer": "first",
         "contribution_mode": "one_chronologically_first_binned_value_per_person",
         "upstream_ids": [
-          "CE12", "CO02", "CO13", "DER11", "DER23", "DEX27", "DEX41", "OP13"
+          "CE12",
+          "CO02",
+          "CO13",
+          "DER11",
+          "DER23",
+          "DEX27",
+          "DEX41",
+          "OP13"
         ]
       },
       {
@@ -315,7 +399,11 @@
         "reducer": "last",
         "contribution_mode": "one_chronologically_last_binned_value_per_person",
         "upstream_ids": [
-          "CE11", "CO12", "DER10", "DEX26", "OP11"
+          "CE11",
+          "CO12",
+          "DER10",
+          "DEX26",
+          "OP11"
         ]
       },
       {
@@ -326,7 +414,15 @@
         "record_cap_required": true,
         "order_by_required": true,
         "upstream_ids": [
-          "CE05", "CO09", "CO19", "CO23", "DER17", "DEX33", "OP10", "OP17", "OP18"
+          "CE05",
+          "CO09",
+          "CO19",
+          "CO23",
+          "DER17",
+          "DEX33",
+          "OP10",
+          "OP17",
+          "OP18"
         ]
       },
       {
@@ -335,7 +431,12 @@
         "reducer": "records",
         "contribution_mode": "at_most_k_records_per_person",
         "record_cap_required": true,
-        "upstream_ids": ["CO10", "CO18", "DER08", "DEX25"]
+        "upstream_ids": [
+          "CO10",
+          "CO18",
+          "DER08",
+          "DEX25"
+        ]
       },
       {
         "id": "fixed_domain_record_histogram",
@@ -345,8 +446,19 @@
         "record_cap_required": true,
         "order_by_required": true,
         "upstream_ids": [
-          "CE04", "CE09", "CO03", "CO04", "CO14", "CO22", "DER12",
-          "DER21", "DEX05", "DEX13", "DEX18", "DEX28", "DEX39"
+          "CE04",
+          "CE09",
+          "CO03",
+          "CO04",
+          "CO14",
+          "CO22",
+          "DER12",
+          "DER21",
+          "DEX05",
+          "DEX13",
+          "DEX18",
+          "DEX28",
+          "DEX39"
         ]
       },
       {
@@ -355,48 +467,79 @@
         "reducer": "distinct",
         "contribution_mode": "at_most_k_distinct_categories_per_person",
         "record_cap_required": true,
-        "upstream_ids": ["DEX06"]
+        "upstream_ids": [
+          "DEX06"
+        ]
+      },
+      {
+        "id": "fixed_public_source_histogram",
+        "statistic": "categorical_histogram",
+        "reducer": "records",
+        "contribution_mode": "at_most_k_ordered_records_per_person",
+        "record_cap_required": true,
+        "order_by_required": true,
+        "redesign_scope": "public_domain_aggregate",
+        "upstream_ids": [
+          "CO20",
+          "DEX17",
+          "DEX38",
+          "PP02"
+        ]
+      },
+      {
+        "id": "coarse_public_geography_histogram",
+        "statistic": "numeric_histogram",
+        "reducer": "mean",
+        "contribution_mode": "one_binned_reduced_value_per_person",
+        "redesign_scope": "coarse_public_geography",
+        "upstream_ids": [
+          "PE08"
+        ]
+      },
+      {
+        "id": "private_rows_person_count",
+        "statistic": "count",
+        "reducer": "any",
+        "contribution_mode": "one_boolean_per_person",
+        "redesign_scope": "aggregate_of_private_rows",
+        "upstream_ids": [
+          "COC07",
+          "COC08"
+        ]
+      },
+      {
+        "id": "private_rows_numeric_histogram",
+        "statistic": "numeric_histogram",
+        "reducer": "mean",
+        "contribution_mode": "one_binned_reduced_value_per_person",
+        "redesign_scope": "aggregate_of_private_rows",
+        "upstream_ids": [
+          "CO16",
+          "DER14",
+          "DER16",
+          "DEX30",
+          "DEX32",
+          "DEX43",
+          "OP09"
+        ]
       }
     ],
-    "held_back": []
+    "held_back": [],
+    "protected_alternatives": {
+      "public_domain_aggregate": "Labels are analyst-declared public values; the complete domain is always emitted. No observed source/free-text labels are returned. Records are deterministically capped per person.",
+      "coarse_public_geography": "The prepared value is a numeric three-digit ZIP prefix. Fixed width-100 bins coarsen it to the leading ZIP digit; missing values use the primitive missing cell. Exact ZIP output remains unavailable.",
+      "aggregate_of_private_rows": "The preparation retains person/event rows privately. Only a bounded count of matching persons or a public-bin histogram of the prepared per-person value is released; it is not the original row output."
+    }
   },
   "blocked": [
-    {
-      "reason": "source_or_free_text_labels",
-      "status": "blocked_from_dp_release",
-      "upstream_ids": [
-        "CO20",
-        "DEX17",
-        "DEX38",
-        "PP02"
-      ],
-      "rule": "Noise on frequencies does not sanitize uncontrolled source-value or free-text labels."
-    },
-    {
-      "reason": "exact_zip",
-      "status": "blocked_from_dp_release",
-      "upstream_ids": [
-        "PE08"
-      ],
-      "rule": "Fine-grained ZIP output remains blocked by default; any future geography release requires a separately reviewed coarse public geography domain."
-    },
     {
       "reason": "patient_event_or_assignment_rows",
       "status": "blocked_from_dp_release",
       "upstream_ids": [
         "CO06",
-        "CO16",
-        "COC07",
-        "COC08",
         "DER01",
         "DER02",
-        "DER04",
-        "DER14",
-        "DER16",
-        "DEX30",
-        "DEX32",
-        "DEX43",
-        "OP09"
+        "DER04"
       ],
       "rule": "Patient, event and selected-subject rows may only remain protected server-side assignment objects; this registry never authorizes their release."
     }
