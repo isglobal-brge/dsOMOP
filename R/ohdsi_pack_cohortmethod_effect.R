@@ -242,7 +242,7 @@
       anchor_start = params$tar_anchor_start %||% "start",
       anchor_end   = params$tar_anchor_end %||% "end")
 
-    out_src <- .omopOutcomeSource(handle, outcome_id, domain_code)
+    out_src <- .omopInteropOutcomeSource(handle, params)
 
     # Per-arm in-session data + count substrate (target = 1, comparator = 0).
     ta <- .omopCmEffectArmData(handle, cohorts$a, 1L, out_src, tar)
@@ -341,6 +341,8 @@
                          "unless BOTH arms are releasable."),
     domain      = "general",
     params      = list(
+      list(name = "outcome_definition", type = "string", required = FALSE, default = NULL,
+           description = "Closed JSON outcome concept set or cohort ID; excludes outcome_concept_id."),
       list(name = "outcome_concept_id", type = "concept_id", required = FALSE,
            default = NULL,
            description = "Outcome concept id (descendants expanded)."),

@@ -128,6 +128,10 @@ test_that("B03 (C8): exit cells keep the already released C6 status parents", {
 
 test_that("R07: the overall interaction subgroup is the ordinary protected Cox", {
   .release_state()
+  # This is a finite-fit equivalence fixture, independent of the particular
+  # deterministic draw changed by outcome-owner canonicalisation. Retain all
+  # support gates; use smaller test noise so the tiny fixture has a finite fit.
+  withr::local_options(dsomop.dp.release_epsilon = 1)
   h <- .regression_same_exit_fixture()
   on.exit(cleanup_handle(h), add = TRUE)
   pars <- list(outcome_concept_id = "4000002", model_type = "cox",

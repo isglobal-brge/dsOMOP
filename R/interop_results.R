@@ -57,7 +57,8 @@
       length(setdiff(columns, c(keys, "nesting_cohort_id"))) ||
       any(types != "integer")) return(NULL)
   ref <- list(table_name = table,
-    qualified_name = .qualifyTable(handle, table, .effectiveResultsSchema(handle)), blueprint = list())
+    qualified_name = .qualifyTable(handle, table, .effectiveResultsSchema(handle)), blueprint = list(),
+    schema = stats::setNames(as.list(tolower(as.character(info$data_type))), columns))
   if (validate) {
     .ohdsiValidateUniqueResultKeys(handle, ref, "target_comparator_id")
     # Validate arm keys without imposing uniqueness on an arm across pairs.
@@ -76,6 +77,16 @@
   invisible(NULL)
 }
 
+.ohdsiInteropCountIntegrity <- function(handle, physical, columns) {
+  if (!length(columns)) return(invisible(NULL))
+  sqlite <- identical(handle$target_dialect, "sqlite")
+  invalid <- vapply(columns, function(col) paste0("(", col, " IS NOT NULL AND (",
+    if (sqlite) paste0("TYPEOF(", col, ") NOT IN ('integer','real') OR ") else "",
+    col, " <> ", if (sqlite) paste0("CAST(", col, " AS BIGINT)") else paste0("FLOOR(", col, ")"), "))"), "")
+  .ohdsiInteropCheck(handle, paste0("SELECT TOP 1 1 AS invalid FROM ", physical$qualified_name,
+    " WHERE ", paste(invalid, collapse = " OR ")))
+}
+
 .ohdsiInteropPrepare <- function(handle, resolved, physical, actual_cols) {
   if (!isTRUE(resolved$strict)) return(NULL)
   info <- .listColumnsRaw(handle, physical$table_name, .effectiveResultsSchema(handle))
@@ -85,6 +96,8 @@
   .ohdsiIdentityTypes(handle, physical, layout$keys)
   .ohdsiValidateUniqueResultKeys(handle, physical, layout$keys)
   contract <- layout$contract
+  .ohdsiInteropCountIntegrity(handle, physical,
+    intersect(unique(c(contract$count_columns, .ohdsiStatisticBasisColumns(contract$statistic_basis))), actual_cols))
   if (layout$lookup) {
     ref <- .ohdsiInteropReference(handle, physical, validate = TRUE)
     if (is.null(ref)) stop("unsupported_results_schema: a complete cm_target_comparator reference is required.", call. = FALSE)

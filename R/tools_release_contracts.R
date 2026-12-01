@@ -1000,14 +1000,11 @@
   list(df = df, built = list(built))
 }
 
-# Canonical identity of an outcome definition: the sorted unique concept ids
-# and the domain, framed injectively (not the request spelling).
+# Outcome components already fingerprint their realised person/status/time
+# maps. Labels, concept-set spellings and cohort IDs must not create another
+# noise draw for the same map, including equivalent negative-control cohorts.
 .omopReleaseOutcomeKey <- function(concepts, domain) {
-  ids <- trimws(unlist(strsplit(as.character(concepts %||% ""), ",",
-                                fixed = TRUE)))
-  ids <- suppressWarnings(as.numeric(ids[nzchar(ids)]))
-  ids <- sort(unique(ids[is.finite(ids)]))
-  .dsomopFrame("outcome/v1", ids, as.character(domain %||% "0"))
+  .dsomopFrame("outcome/realised/v2")
 }
 
 # The scientific owners of person-time components (B06): first-outcome status
@@ -1058,10 +1055,8 @@
       end = as.integer(params$tar_end_offset %||% "0"),
       anchor_start = params$tar_anchor_start %||% "start",
       anchor_end = params$tar_anchor_end %||% "end")
-    out_src <- .omopOutcomeSource(handle, params$outcome_concept_id,
-                                  params$outcome_domain_code %||% "0")
-    outcome_key <- .omopReleaseOutcomeKey(
-      params$outcome_concept_id, params$outcome_domain_code %||% "0")
+    out_src <- .omopInteropOutcomeSource(handle, params)
+    outcome_key <- .omopInteropOutcomeKey(out_src, params$outcome_domain_code %||% "0")
     horizon <- .DSOMOP_RELEASE_TIME_CAP
     if (identical(view, "effect")) {
       ta <- .omopCmEffectArmData(handle, cohorts$a, 1L, out_src, tar,

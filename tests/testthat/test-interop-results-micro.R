@@ -96,6 +96,6 @@ test_that("current count identities remain distinct by database and text setting
     expect_equal(nrow(out), 2, info = model$table)
     expect_setequal(out$database_id, c("one", "two"))
     DBI::dbExecute(h$conn, paste0("UPDATE ", model$table, " SET database_id = 'one'"))
-    expect_error(e$compute$fn(h, list(), list()), "keys", info = model$table)
+    expect_error(e$compute$fn(h, list(), list()), "identit|keys", info = model$table)
   }
 })

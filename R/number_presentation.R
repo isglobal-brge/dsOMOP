@@ -203,7 +203,7 @@
     fmt<-opts$format %||% "survival";schemas<-list();tars<-.outputTarList(node,name)
     for(t in names(tars)) {
       family<-.survivalFamily(fmt,opts,t,name,length(opts$tars %||% list())>0L)
-      for(part in setdiff(names(family),"transition_ref"))schemas[[family[[part]]]]<-c(.survivalColumns(part,cons,fmt),vars)
+      for(part in setdiff(names(family),"transition_ref"))schemas[[family[[part]]]]<-c(.survivalColumns(part,cons,fmt,opts),vars)
     }
   } else {
     columns<-c(.outputIdentityColumns(cons),vars)

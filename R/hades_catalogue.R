@@ -40,6 +40,9 @@
           any(types[text] != "text") || any(types[setdiff(keys, text)] != "integer") ||
           any(!types[spec$counts] %in% c("integer", "number")))
         stop("Unsupported HADES physical identity/count types.", call. = FALSE)
+      physical <- list(qualified_name = .qualifyTable(handle, model$table, .effectiveResultsSchema(handle)))
+      .ohdsiValidateUniqueResultKeys(handle, physical, keys, text_keys = text)
+      .ohdsiInteropCountIntegrity(handle, physical, spec$counts)
     }
     columns <- unique(c(keys, spec$counts))
     # Exact columns of the checked-in release schema, never an analyst's SQL,
@@ -62,6 +65,10 @@
       }
       if (column == "cohort_type" && is.character(v) &&
           all(!is.na(v) & v %in% c("case", "non-case", "non_case"))) next
+      if (column %in% keys) {
+        if (!.ohdsiExactIntegerIdentity(v)) stop("Invalid HADES numeric study identity.", call. = FALSE)
+        next
+      }
       if (current && column %in% spec$counts) {
         if (!is.numeric(v) || any(!is.na(v) & (!is.finite(v) | v != floor(v))))
           stop("Invalid HADES count.", call. = FALSE)
@@ -175,8 +182,9 @@
     name <- paste0("dsomop:hades.featureextraction.", tolower(row$namespace), ".",
                    row$definition$analysisId)
     reason <- paste0("Upstream covariates are private person rows. Prepare them server-side with a typed recipe; ",
-      "release a bounded prevalence or numeric histogram. Native fe.prevalence and fe.continuous are available; ",
-      "matching this exact upstream time-window convention requires the FeatureExtraction interoperability adapter.")
+      "use client omop_feature_settings() and omop_fe_covariate() for supported pinned templates and exact IDs, ",
+      "then release an ordinary protected recipe summary. omop_fe_references() provides public reference declarations; ",
+      "this catalogue entry does not read a physical person-covariate table.")
     disc <- .omopAnalysisDisclosure("record")
     disc$class <- "private_covariate_rows"
     disc$protection <- "private_preparation_then_bounded_aggregate"
@@ -187,7 +195,7 @@
       "feature_extraction", list(), list(kind = "r", fn = fn),
       list(tables = character(), packages = character()), disc,
       .omopAnalysisScope(FALSE, FALSE, 0L), meta = list(adapter = "hades_catalogue",
-        availability = "interoperability_required", definition = row$definition,
+        availability = "private_recipe_adapter", definition = row$definition,
         upstream = row[c("repository", "release", "commit", "source_path", "source_sha256")],
         route_instructions = reason,
         catalogue_pooling = .omopPoolingNotPoolable("Private covariates require a reviewed aggregate contract.")))

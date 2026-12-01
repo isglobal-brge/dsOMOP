@@ -88,6 +88,7 @@
                               "integer_literal", "window_functions",
                               "lossless_key", "nulls_last")
 .SQL_OPERATION_CONSTRUCTS <- list(
+  variable.feature_extraction = character(0),
   vocabulary.ohdsi_import_validity = character(0),
   concept_set = character(0),
   event = c("date_add_days"),
@@ -123,6 +124,7 @@
   output.long.event_log = c("date_diff_days"),
   output.survival = c("date_add_days", "date_diff_days", "least_greatest"),
   output.survival.censor_source = c("least_greatest"),
+  output.survival.risk_controls = character(0),
   output.intervals = c("date_diff_days"),
   output.temporal_covariates = c("date_diff_days"),
   output.person_period = c("calendar", "least_greatest", "date_diff_days",

@@ -1,6 +1,7 @@
 # Closed legacy physical-result identity contracts. Upstream versions are
 # unknown for historical inline layouts; never infer a package version from a
-# table name. No lookup adapter or live-analysis fallback is implemented here.
+# table name. Reviewed current layouts are handled by interop_results.R;
+# discovery never falls back to running a live analysis.
 .ohdsiIdentityManifest <- function() {
   list(
     cohort_count = c("cohort_id", "database_id"),
@@ -192,6 +193,9 @@
     ref <- if (interop$lookup) .ohdsiInteropReference(handle,
       list(table_name = table_name)) else TRUE
     if (!is.null(ref)) {
+      metadata$keys <- as.list(sort(interop$keys))
+      if (interop$lookup) metadata$reference <- list(table = "cm_target_comparator", columns = ref$schema)
+      result$structural_fingerprint <- unclass(as.character(openssl::sha256(charToRaw(.jcsCanonical(metadata)))))
       result$status <- "supported"
       result$layout_id <- interop$layout_id
       result$contract_version <- "physical-results-2"
@@ -237,10 +241,10 @@
 # Validate the complete key relation before caller filtering, projection and
 # limits. A duplicate outside the requested slice must not make a seemingly
 # valid export. Only a constant reaches R; no keys/counts enter a diagnostic.
-.ohdsiValidateUniqueResultKeys <- function(handle, physical, keys) {
+.ohdsiValidateUniqueResultKeys <- function(handle, physical, keys,
+    text_keys = intersect(keys, .ohdsiTextIdentityKeys())) {
   if (!length(keys)) return(invisible(NULL))
   invalid <- paste0(keys, " IS NULL")
-  text_keys <- intersect(keys, .ohdsiTextIdentityKeys())
   invalid <- c(invalid, paste0(text_keys, " = ''")[seq_along(text_keys)])
   if (identical(handle$target_dialect, "sqlite")) {
     kinds <- ifelse(keys %in% text_keys, "text", "integer")

@@ -4526,6 +4526,10 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
       sanitized[[pname]] <- .derivedDddReference(val)
       next
     }
+    if (identical(entry$name, "dsomop:cm.effect_estimate") && identical(pname, "outcome_definition")) {
+      sanitized[[pname]] <- .omopControlOutcome(val)
+      next
+    }
     if (identical(entry$name, "dsomop:derived.attrition") && identical(pname, "attrition_spec")) {
       sanitized[[pname]] <- .derivedAttritionSpec(val)
       next

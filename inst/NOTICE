@@ -23,3 +23,11 @@ the upstream spreadsheets. Attribution, publication lineage and changes:
 derived/pregnancy_hip_SOURCE.md. Licence: derived/pregnancy_hip_APACHE-2.0.md.
 
 Original dsOMOP contributions are covered by the package's MIT licence.
+
+OHDSI FeatureExtraction, by Martijn Schuemie, Marc Suchard and OHDSI contributors:
+https://github.com/OHDSI/FeatureExtraction
+Version 3.14.0, commit 53266f0233c2ee7cae127e8669ad35b0d60406ae,
+Apache License 2.0. The private FeatureExtraction adapter implements the pinned
+prespecified definitions and score mappings documented in the catalogue;
+its SQL-template semantics are reimplemented using native private recipes.
+Licence: APACHE-2.0.txt. Catalogue source paths and hashes accompany each entry.

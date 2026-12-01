@@ -925,6 +925,7 @@
 }
 
 .compileVariableRecord <- function(ctx, node, name, cons) {
+  if (identical(node$derived$kind, "feature_extraction")) return(.fe_record(ctx, node, name, cons))
   if(identical(node$derived$kind,"category_reduce"))return(.categoryReduceRecord(ctx,node,name,cons))
   if(identical(node$derived$kind,"repeated"))return(.repeatedRecord(ctx,node,name,cons))
   if(identical(node$derived$kind,"category_rows"))return(.categoryEventRecord(ctx,node,name,cons))
