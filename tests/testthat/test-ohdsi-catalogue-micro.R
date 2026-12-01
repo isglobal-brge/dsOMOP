@@ -83,6 +83,21 @@ test_that("every added count route rejects repeated records from too few persons
   }
 })
 
+test_that("state questions automatically use the declared fixed geography variant", {
+  withr::local_options(list(dsomop.tools.mode = "standard"))
+  h <- .catalogue_micro_handle(); on.exit(cleanup_handle(h))
+  DBI::dbExecute(h$conn, "UPDATE location SET zip = '12345', state = 'private label'")
+  for (ids in list(c(1100L, 1101L), c(1102L, 1103L))) {
+    a <- suppressWarnings(.omopAnalysisRun(h, paste0("achilles.", ids[1L])))
+    b <- suppressWarnings(.omopAnalysisRun(h, paste0("achilles.", ids[2L])))
+    expect_true(nrow(b) > 0L)
+    expect_identical(b$stratum_1, a$stratum_1)
+    expect_true(all(b$stratum_1 %in% c(as.character(0:9), "Unknown")))
+    expect_identical(b$count_value, a$count_value)
+    expect_false(any(grepl("private label|12345", unlist(b))))
+  }
+})
+
 test_that("new distributions replay capped noisy histograms and mask exact fallback", {
   .release_state()
   h <- .catalogue_micro_handle(); on.exit(cleanup_handle(h))

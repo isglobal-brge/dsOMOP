@@ -52,8 +52,6 @@
   if (!id %in% c(226L, 1326L) &&
       grepl("source_concept_id|source_value", paste(row, collapse = " ")))
     return("Local source identifiers are private; use the standard-concept counterpart.")
-  if (id %in% c(1101L, 1103L))
-    return("Location state labels are private; use the automatic fixed ZIP-prefix variant achilles.1100 or achilles.1102, or a protected recipe with a public region mapping.")
   if (grepl("invalid person|without valid person", row$analysis_name, ignore.case = TRUE))
     return("Orphan records have no verifiable distinct-person support; controller diagnostic only.")
   NULL
@@ -253,8 +251,8 @@
 
 .omopAchillesSpecialRaw <- function(handle, ctx, row) {
   id <- row$analysis_id
-  if (id %in% c(1100L, 1102L)) {
-    care <- id == 1102L
+  if (id %in% 1100:1103) {
+    care <- id %in% c(1102L, 1103L)
     location <- .qualifyTable(handle, "location")
     person <- .qualifyTable(handle, "person")
     prefix <- .omopQueryLibraryZipPrefixExpr(handle, "l.zip")
@@ -586,8 +584,10 @@
     if (id %in% c(300L, 301L, 1202L))
       "Entity totals include only entities linked to valid people in the requested population.",
     if (id == 11L) "Birth years are grouped into fixed decades.",
-    if (id %in% c(1100L, 1102L))
+    if (id %in% 1100:1103)
       "Location ZIP is coarsened to a fixed leading digit (0 through 9 or Unknown); care-site totals require linked person support. Raw ZIP and state labels never leave the database.",
+    if (id %in% c(1101L, 1103L))
+      "The state-distribution question is served as the same fixed ZIP-leading-digit geography variant as analysis 1100 or 1102, respectively; this does not estimate a state distribution.",
     if (id %in% c(110:117, 1406:1415))
       "Coverage uses fixed calendar boundaries from 1900 through the current reference year; first-period ties use the period ID.",
     if (id %% 100L == 24L)
