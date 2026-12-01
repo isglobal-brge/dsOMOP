@@ -16,7 +16,7 @@ test_that("every upstream QueryLibrary definition has an honest disclosure route
   }
   expect_equal(sum(vapply(entries, function(e) {
     identical(e$meta$availability, "preparation_required")
-  }, logical(1))), 41L)
+  }, logical(1))), 18L)
   expect_equal(sum(vapply(entries, function(e) {
     identical(e$meta$availability, "private_only")
   }, logical(1))), 4L)
@@ -80,7 +80,7 @@ test_that("the integrated catalogue discovers every pinned question", {
   expect_length(ours, 201L)
   expect_equal(sum(vapply(ours, function(e) {
     identical(e$meta$availability, "supported")
-  }, logical(1))), 174L)
+  }, logical(1))), 197L)
   # Alias metadata retains the original target so the existing protected
   # mechanism, canonical noise identity and pooling contract remain in force.
   alias <- ours[["dsomop:querylibrary.PE11"]]
@@ -94,7 +94,7 @@ test_that("automatic patient definitions state their actual metric and restricti
     entry <- entries[[paste0("dsomop:querylibrary.", id)]]
     text <- entry$meta$querylibrary_semantics
     expect_match(text, "Input table:.*Reduced metric:.*Output strata:", info = id)
-    expect_match(text, "all available source history", info = id)
+    expect_match(text, if (is.null(entry$meta$querylibrary_variant$clinical_id)) "all available source history" else "clinical selection and explicit time windows", info = id)
     if (entry$meta$querylibrary_variant$metric != "records") {
       expect_match(text, "fixed public edges", info = id)
     }
@@ -109,4 +109,20 @@ test_that("automatic patient definitions state their actual metric and restricti
                "COUNT\\(DISTINCT drug_concept_id\\)")
   expect_match(entries[["dsomop:querylibrary.CO25"]]$meta$querylibrary_semantics,
                "Output strata: concept_id")
+})
+
+
+test_that("the clinical manifest resolves executable parameters and output bins", {
+  manifest <- dsOMOP:::.omopQueryLibraryRead("querylibrary_clinical_selections.json")
+  entries <- dsOMOP:::.omopQueryLibraryCompleteEntries(list(target_dialect="sqlite"))
+  expect_length(manifest$queries,23L)
+  for (definition in manifest$queries) {
+    entry <- entries[[paste0("dsomop:querylibrary.",definition$upstream_id)]]
+    expect_identical(entry$meta$availability,"supported")
+    expect_true(all(unlist(definition$strata) %in% entry$meta$output_fields))
+    expect_equal(unlist(definition$histogram_edges),
+                 dsOMOP:::.omopQueryLibraryPatientBreaks(entry$meta$querylibrary_variant))
+    expect_equal(entry$params,definition$parameters)
+    expect_identical(definition$source_sha256,entry$meta$upstream$sha256)
+  }
 })

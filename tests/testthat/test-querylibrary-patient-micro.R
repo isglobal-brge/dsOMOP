@@ -14,6 +14,7 @@ test_that("automatic QueryLibrary ports retain person support in every released 
     add(table, "stop_reason", "TEXT"); add(table, "provider_id")
   }
   add("drug_exposure", "refills")
+  add("drug_exposure", "days_supply")
   add("visit_occurrence", "care_site_id")
   DBI::dbExecute(con, "CREATE TABLE care_site (care_site_id INTEGER, place_of_service_concept_id INTEGER)")
   DBI::dbExecute(con, "CREATE TABLE location (location_id INTEGER, zip TEXT)")

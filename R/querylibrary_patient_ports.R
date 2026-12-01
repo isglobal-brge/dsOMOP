@@ -136,7 +136,7 @@
   out$CE16$requires_era <- out$CE17$requires_era <- TRUE
   add("DER07", dr, metric = "era_gap", concept = "drug_concept_id", date = "drug_era_start_date", end = "drug_era_end_date", by_concept = TRUE,
       note = "Gap to the next era of the same person and drug concept, ordered by start date, end date and drug_era_id. The final era without a successor is excluded. Mean gaps per person/concept use fixed day bins; negative overlaps fall in the underflow bin.")
-  out
+  c(out, .omopQueryLibraryClinicalSpecs())
 }
 
 .omopQueryLibraryZipPrefixExpr <- function(handle, expression) {
@@ -159,6 +159,7 @@
 
 .omopQueryLibraryPatientBreaks <- function(spec) {
   if (spec$metric == "records") return(NULL)
+  if (!is.null(spec$histogram_edges)) return(spec$histogram_edges)
   if (spec$metric %in% c("year", "first_year", "last_year")) return(seq(1900, 2040, 5))
   if (spec$metric == "age") return(seq(0, 110, 10))
   if (spec$metric %in% c("duration", "era_gap")) return(c(0, 1, 7, 30, 90, 180, 365, 730, 1825, 3650, 10957))
@@ -169,7 +170,7 @@
   metric <- switch(spec$metric,
     records = if (identical(spec$group, "coverage_month")) {
       "COUNT(DISTINCT person_id) as n_persons and SUM(covered calendar-month occurrences per observation period) as n_records within each calendar_month stratum"
-    } else "COUNT(DISTINCT person_id) as n_persons and COUNT(*) as n_records within each stratum",
+    } else if (identical(spec$group, "zip_outcome")) "COUNT(DISTINCT person_id) as both n_persons and n_records within each fixed geography/status stratum" else "COUNT(DISTINCT person_id) as n_persons and COUNT(*) as n_records within each stratum",
     count = "COUNT(*) per person and stratum (record count, not distinct concepts)",
     distinct = paste0("COUNT(DISTINCT ", spec$concept, ") per person and stratum"),
     value = paste0("AVG(", spec$column, ") over nonmissing records per person and stratum"),
@@ -189,16 +190,16 @@
     "fixed age edges are 0,10,20,30,40,50,60,70,80,90,100,110, with underflow/overflow and Unknown.")
   breaks <- .omopQueryLibraryPatientBreaks(spec)
   protection <- if (spec$metric == "records") {
-    "Both counts pass distinct-person support suppression and count banding; n_records is not a distinct-person count."
+    if (identical(spec$group, "zip_outcome")) "Both counts are distinct-person counts and pass person-support suppression and count banding." else "Both counts pass distinct-person support suppression and count banding; n_records is not a distinct-person count."
   } else paste0("Release a histogram of the reduced person values with fixed public edges ",
     paste(breaks, collapse = ","), "; underflow, overflow and Unknown are retained as fixed categories. ",
     "Each histogram cell is COUNT(DISTINCT person_id), followed by person-support suppression and count banding. Raw means, extrema, quantiles and person rows are not returned.")
   paste(
     paste0("Input table: ", spec$table, "; only records with an existing person row qualify."),
-    "Time coverage: all available source history, subject only to the declared private population scope and the restrictions below; there is no general time-window parameter.",
+    if (is.null(spec$clinical_id)) "Time coverage: all available source history, subject only to the declared private population scope and the restrictions below; there is no general time-window parameter." else "Time coverage: the clinical selection and explicit time windows below, within the declared private population scope.",
     paste0("Reduced metric: ", metric, "."), grouping, protection,
     "People without qualifying source records are absent; numeric histograms are not zero-completed across all people.",
-    if (!is.null(spec$concept)) paste0("concept_id=0 includes all concepts; a positive concept_id filters exactly ", spec$concept, ", without descendant expansion or a concept-set parameter."),
+    if (!is.null(spec$concept) && is.null(spec$clinical_id)) paste0("concept_id=0 includes all concepts; a positive concept_id filters exactly ", spec$concept, ", without descendant expansion or a concept-set parameter."),
     if (isTRUE(spec$first_only)) paste0("Only records tied at the person's earliest ", spec$date, " qualify; tied durations are averaged before binning."),
     if (isTRUE(spec$full_year)) "Only periods covering January 1 through December 31 of calendar_year (default2011) qualify; calendar_year must be1900..2100.",
     if (isTRUE(spec$requires_era)) "Require existence of a condition_era with the same person and concept. This is a semijoin without era multiplication and without date-containment matching.",
@@ -206,11 +207,14 @@
     if (isTRUE(spec$rxnorm_only)) "Require a concept row with domain_id Drug (case-insensitive), vocabulary_id RxNorm and standard_concept S.",
     if (!is.null(spec$predicate)) paste0("After per-person reduction retain only values satisfying: ", spec$predicate, "."),
     if (identical(spec$group, "stop_reason")) "Source reasons are normalized into INVALID, COMPLETED, ADVERSE EVENT, LACK OF EFFICACY, PATIENT REQUEST, Other and Unknown; raw labels remain private.",
+    if (length(spec$clinical_params)) paste0("Clinical parameter defaults: ", paste(vapply(spec$clinical_params, function(p) paste0(p$name, "=", p$default), character(1)), collapse = ", "), ". Only declared bounded numeric parameters are accepted."),
     spec$note %||% "")
 }
 
 .omopQueryLibraryPatientRun <- function(handle, ctx, params, spec) {
-  from <- paste0(.qualifyTable(handle, spec$table, handle$cdm_schema), " x")
+  from <- if (!is.null(spec$clinical_id)) {
+    paste0("(", .omopQueryLibraryClinicalSource(handle, spec$clinical_id, params), ") x")
+  } else paste0(.qualifyTable(handle, spec$table, handle$cdm_schema), " x")
   if (identical(spec$metric, "era_gap")) {
     from <- paste0("(SELECT dr0.*, LEAD(dr0.", spec$date,
       ") OVER (PARTITION BY dr0.person_id, dr0.drug_concept_id ORDER BY dr0.",
@@ -223,7 +227,7 @@
   where <- c("x.person_id IS NOT NULL", paste0("EXISTS (SELECT 1 FROM ",
     .qualifyTable(handle, "person", handle$cdm_schema),
     " valid_person WHERE valid_person.person_id = x.person_id)"))
-  if (!is.null(spec$concept)) {
+  if (!is.null(spec$concept) && is.null(spec$clinical_id)) {
     cid <- suppressWarnings(as.numeric(params$concept_id %||% 0))
     if (!is.finite(cid) || cid < 0 || cid != floor(cid)) stop("Invalid concept_id.", call. = FALSE)
     if (cid > 0) where <- c(where, paste0("x.", spec$concept, " = ", as.integer(cid)))
@@ -331,11 +335,15 @@
       strata$reason_category <- paste0("CASE WHEN x.stop_reason IS NULL THEN 'Unknown' ",
         "WHEN UPPER(TRIM(x.stop_reason)) IN ('INVALID','COMPLETED','ADVERSE EVENT',",
         "'LACK OF EFFICACY','PATIENT REQUEST') THEN UPPER(TRIM(x.stop_reason)) ELSE 'Other' END")
-    } else if (spec$group == "zip_prefix") {
+    } else if (spec$group %in% c("zip_prefix", "zip_outcome")) {
       from <- paste0(from, " LEFT JOIN ", .qualifyTable(handle, "location", handle$cdm_schema), " l ON l.location_id = x.location_id")
       # Exact-match the first digit against a fixed domain; no raw ZIP text or
       # data-dependent prefix is returned (including malformed strings).
       strata$zip_leading_digit <- .omopQueryLibraryZipPrefixExpr(handle, "l.zip")
+      if (spec$group == "zip_outcome") {
+        strata$case_status <- "x.case_status"
+        record_count <- "COUNT(DISTINCT x.person_id)"
+      }
     } else strata[[spec$group]] <- paste0("x.", spec$group)
   }
   group_by <- unlist(strata, use.names = FALSE)
@@ -374,7 +382,7 @@
   strata <- c(if (isTRUE(spec$by_concept)) "concept_id", if (isTRUE(spec$gender)) "gender_concept_id",
               if (isTRUE(spec$by_year)) "calendar_year",
               switch(spec$group %||% "", gender = "gender_concept_id", care_site = "place_of_service_concept_id",
-                     stop_reason = "reason_category", zip_prefix = "zip_leading_digit", specialty = "specialty_concept_id",
+                     stop_reason = "reason_category", zip_prefix = "zip_leading_digit", zip_outcome = c("zip_leading_digit", "case_status"), specialty = "specialty_concept_id",
                      visit_place = "place_of_service_concept_id", visit_condition = "condition_concept_id", month = "calendar_month", coverage_month = "calendar_month", season = "season", age_band = "age_band", first_age_band = "age_band", spec$group))
   fields <- c(strata, if (spec$metric != "records") "value_band", "n_persons", if (spec$metric == "records") "n_records")
   counts <- intersect(c("n_persons", "n_records"), fields)
@@ -382,15 +390,15 @@
   run <- local({ s <- spec; function(handle, ctx, params) .omopQueryLibraryPatientRun(handle, ctx, params, s) })
   disc <- .omopAnalysisDisclosure(unit = if (spec$metric == "records") "record" else "person",
                                  count_cols = counts, person_id_col = "n_persons")
-  disc$class <- if (identical(spec$group, "stop_reason")) "source_labels_with_public_domain_aggregate" else if (identical(spec$group, "zip_prefix")) "fine_geography_with_coarse_aggregate" else "protected_patient_aggregate"
+  disc$class <- if (identical(spec$group, "stop_reason")) "source_labels_with_public_domain_aggregate" else if (any(spec$group %in% c("zip_prefix", "zip_outcome"))) "fine_geography_with_coarse_aggregate" else "protected_patient_aggregate"
   disc$protection <- "fixed_coarsening_distinct_person_suppression_and_banding"
   disc$rationale <- paste("Every released stratum has its own distinct-person count; the common gate suppresses small support and bands all counts.", semantics)
   disc$disclosive <- TRUE
-  tables <- unique(c(spec$table, "person",
+  tables <- unique(c(spec$table, spec$clinical_tables, "person",
                      if (any(spec$group %in% c("care_site", "visit_place"))) "care_site",
                      if (identical(spec$group, "visit_place")) "visit_occurrence",
                      if (identical(spec$group, "specialty")) "provider",
-                     if (identical(spec$group, "zip_prefix")) "location", if (isTRUE(spec$requires_era)) "condition_era",
+                     if (any(spec$group %in% c("zip_prefix", "zip_outcome"))) "location", if (isTRUE(spec$requires_era)) "condition_era",
                      if (isTRUE(spec$requires_drug_era)) "drug_era", if (isTRUE(spec$rxnorm_only)) "concept",
                      if (identical(spec$group, "visit_condition")) "condition_occurrence",
                      if (isTRUE(spec$ancestor_filter)) "concept_ancestor", if (isTRUE(spec$death_window)) "death"))
@@ -398,6 +406,7 @@
   if (isTRUE(spec$full_year)) params <- c(params, list(list(name = "calendar_year", type = "int", required = FALSE, default = 2011L, min = 1900L, max = 2100L)))
   if (isTRUE(spec$ancestor_filter)) params <- c(params, list(list(name = "ancestor_concept_id", type = "concept_id", required = FALSE, default = 4324992L, min = 1L)))
   if (identical(spec$group, "visit_condition")) params <- c(params, list(list(name = "condition_concept_id", type = "concept_id", required = FALSE, default = 0L, min = 0L)))
+  if (!is.null(spec$clinical_id)) params <- spec$clinical_params
   .omopAnalysisEntry(paste0("dsomop:querylibrary.", id), paste(query$title, semantics),
     tolower(dirname(query$path)), params, list(kind = "r", fn = run),
     list(tables = tables, packages = character()), disc,
