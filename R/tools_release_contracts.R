@@ -967,7 +967,7 @@
     recurrent = pmin(.DSOMOP_RELEASE_RECURRENT_CAP,
                      suppressWarnings(as.numeric(raw$r))),
     stringsAsFactors = FALSE)
-  outcome_key <- .omopReleaseOutcomeKey(params$outcome_concept_id,
+  outcome_key <- .omopReleaseOutcomeKey(out_src$id_list,
                                         params$domain_code %||% "0")
   owner <- c(list(
     id = "incidence/first-outcome-person-time/tree/v1",
@@ -1000,11 +1000,14 @@
   list(df = df, built = list(built))
 }
 
-# Outcome components already fingerprint their realised person/status/time
-# maps. Labels, concept-set spellings and cohort IDs must not create another
-# noise draw for the same map, including equivalent negative-control cohorts.
+# Canonical public outcome identity is separate from the realised map. An
+# unused probe concept must not reveal its absence through exact equality.
+# Resolved concept sets are sorted and deduplicated; aliases retain one draw.
 .omopReleaseOutcomeKey <- function(concepts, domain) {
-  .dsomopFrame("outcome/realised/v2")
+  ids <- trimws(unlist(strsplit(as.character(concepts %||% ""), ",", fixed = TRUE)))
+  ids <- suppressWarnings(as.numeric(ids[nzchar(ids)]))
+  ids <- sort(unique(ids[is.finite(ids)]))
+  .dsomopFrame("outcome/v1", ids, as.character(domain %||% "0"))
 }
 
 # The scientific owners of person-time components (B06): first-outcome status
@@ -1204,7 +1207,7 @@
     anchor_end = params$tar_anchor_end %||% "end")
   out_src <- .omopOutcomeSource(handle, params$outcome_concept_id,
                                 params$outcome_domain_code %||% "0")
-  outcome_key <- .omopReleaseOutcomeKey(params$outcome_concept_id,
+  outcome_key <- .omopReleaseOutcomeKey(out_src$id_list,
                                         params$outcome_domain_code %||% "0")
   horizon <- .DSOMOP_RELEASE_TIME_CAP
   subgroups <- .omopCmInteractionSubgroups(handle, params)

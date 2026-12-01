@@ -12,7 +12,7 @@ test_that("negative-control definitions are closed and empty resolution stays em
     outcome_concept_id = 1)), "not both")
 })
 
-test_that("concept sets and equivalent outcome cohorts reuse protected components", {
+test_that("canonical outcome definitions share draws without an absence equality oracle", {
   .release_state()
   h <- create_test_handle(80); on.exit(cleanup_handle(h))
   DBI::dbExecute(h$conn, "UPDATE observation_period SET observation_period_start_date = '2019-01-01', observation_period_end_date = '2021-01-01'")
@@ -29,14 +29,17 @@ test_that("concept sets and equivalent outcome cohorts reuse protected component
     scope = list("nc_target", "nc_comparator"))
   a <- run(list(concepts = 201820L, descendants = FALSE))
   b <- run(list(cohort_id = 9L)); c <- run(list(cohort_id = 10L))
-  expect_equal(.release_values(a), .release_values(b))
-  expect_equal(.release_values(b), .release_values(c))
+  expect_false(identical(.release_values(a), .release_values(b)))
+  expect_false(identical(.release_values(b), .release_values(c)))
   expect_identical(attr(a, "dsomop_protection")$protection, "realised_sticky")
   expect_false(any(grepl("person_id|subject_id|date|coefficient", names(a))))
   expect_true(all(c("log_estimate", "se_log_estimate") %in% names(a)))
-  # Changing an unused concept does not create another draw.
+  # An unused concept changes the public definition, so equality cannot test
+  # its absence. Reordering and duplicate spellings remain one definition.
   d <- run(list(concepts = c(201820L, 999999L), descendants = FALSE))
-  expect_equal(.release_values(a), .release_values(d))
+  expect_false(identical(.release_values(a), .release_values(d)))
+  expect_equal(.release_values(d), .release_values(run(list(
+    concepts = c(999999L, 201820L, 201820L), descendants = FALSE))))
   DBI::dbExecute(h$conn, "DELETE FROM nc_target WHERE subject_id > 2")
   expect_error(run(list(cohort_id = 9L)), "[Dd]isclos|support|persons|small")
 })

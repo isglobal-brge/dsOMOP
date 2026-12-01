@@ -324,6 +324,20 @@ reliable individual attribution.
   person-time of one time contract), never to subgroup labels, predicates,
   scope names or window spelling: an arm or unstratified population is the
   root of its own realised map, so equal memberships share their components.
+  Outcome identity includes the event domain and the vocabulary-resolved,
+  sorted, deduplicated concept set (or the declared outcome cohort ID).
+  Reordering or duplicating concepts reuses the same identity; adding a
+  different resolved concept changes it even when nobody's first outcome
+  changes. This prevents bit equality between two different definitions from
+  acting as a reliable test of whether that added concept changed one person's
+  first-outcome status or time. It does not conceal all relationships between
+  scopes for the same definition. Nor does an equal displayed result prove
+  absence: rounding, clipping, suppression and coincident draws can coincide.
+  Distinct definitions with equal realised outcomes can now supply different
+  draws, so averaging across such definitions remains a residual risk under
+  the unlimited-query design. Scientific definition ownership is the safer
+  choice here than a constant outcome owner; neither choice establishes a
+  finite-transcript DP guarantee.
 - `standard` and `mixed`: explicit per-block protection; no blanket epsilon.
   On the standard route (standard mode, or auto mode without the DP service:
   `standard_fallback`) the demonstrated-disclosive fields are unavailable:
