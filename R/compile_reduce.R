@@ -176,6 +176,11 @@
     if (!col %in% names(rows)) next
     type <- f$columns[[col]]$type
     x <- rows[[col]]
+    if (isTRUE(attr(f$columns[[col]], "private_datetime")) && inherits(x, "POSIXt")) {
+      # Only the private KDIGO transport opts in. Keep subsecond UTC times
+      # from DBI drivers; ordinary text/date projection is unchanged.
+      x <- format(x, "%Y-%m-%d %H:%M:%OS6", tz = "UTC")
+    }
     rows[[col]] <- switch(type,
       # The final SQL projection already preserves exact BIGINT decimal text.
       # Drivers may still return logical vectors for all-NULL or empty results.

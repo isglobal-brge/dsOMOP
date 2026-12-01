@@ -29,6 +29,7 @@
 .akiPriorMin <- function(time,value,window) {
   # Monotone deque, linear after sorting. Equal-time rows are inserted only
   # after the group's answers; ties cannot create a fictitious prior sample.
+  time<-.clinicalDouble(time);value<-.clinicalDouble(value)
   n<-length(time);out<-rep(NA_real_,n)
   good<-which(is.finite(time)&is.finite(value)&value>0)
   ix<-good[order(time[good])];if(!length(ix))return(out)
@@ -48,6 +49,7 @@
   out
 }
 .akiStages <- function(value,time) {
+  value<-.clinicalDouble(value);time<-.clinicalDouble(time)
   lo48<-.akiPriorMin(time,value,48*3600)
   lo7<-.akiPriorMin(time,value,7*86400)
   out<-rep(NA_integer_,length(value))
@@ -85,9 +87,10 @@
   evaluate<-function() {
     roster<-.reduceRosterFrame(ctx,cons$roster);keys<-roster$cohort_row_id
     rows<-rec$evaluate();value<-rows[[names(rec$columns)[1L]]]
-    value<-.numberPresent(.numberUnwrap(value),input$number_spec %||% list(),
+    value<-.numberPresent(.clinicalDouble(.numberUnwrap(value)),input$number_spec %||% list(),
       unit=.numberSourceUnit(ctx,input),available=rec$available,ranges=attr(value,"number_ranges"))
     if(!is.numeric(value)||is.factor(value)) .numberReject("KDIGO requires numeric creatinine.","number_type_unsupported")
+    value<-.clinicalDouble(value)
     if(unit=="coordinate:creatinine_umol_l")value<-value/88.4
     time<-if(d$time_precision=="date")as.numeric(rows$start_date)*86400 else .akiTime(rows$observed_at %||% rep(NA_character_,nrow(rows)))
     # Inconsistent CDM date/timestamp pairs are invalid, not silently reordered.

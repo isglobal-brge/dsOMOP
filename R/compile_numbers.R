@@ -95,6 +95,9 @@
   if(rows_mode)for(k in intersect(c("concept_id","unit_concept_id"),names(src$fragment$columns)))extra[[k]]<-list(expr=paste0("e.",k),type="integer",role="private")
   if(paired)for(k in c("range_low","range_high"))extra[[k]]<-list(expr=paste0("e.",k),type="numeric")
   stream<-.reduceStream(ctx,cons,src,d$window,.reduceName(ctx,cons,"s",name),extra=extra,dated=d$kind=="number_change")
+  if(private_datetime) {
+    attr(stream$columns$observed_at,"private_datetime")<-TRUE
+  }
   ordering<-.reduceSourceOrdering(src)
   evaluate<-function() {
     roster<-.reduceRosterFrame(ctx,cons$roster);keys<-roster$cohort_row_id
@@ -127,7 +130,7 @@
   if(identical(d$kind,"number_daily"))return(.numberDailyRecord(ctx,node,name,cons))
   if((d$kind %||% "") %in% c("number_rows","number_count","number_change"))return(.numberEventRecord(ctx,node,name,cons))
   if(d$kind=="number_column") .numberReject("number_column is valid only inside output number_columns.","number_dependency_invalid")
-  inputs<-d$inputs
+  inputs<-d$inputs;growth<-identical(d$kind,"number_growth")
   # Dependencies are ordinary declarations, never published-symbol lookups.
   records<-lapply(inputs,function(i) {
     n<-.numberDependencyName(name,i$alias);v<-i$variable;attr(v,"name")<-n
@@ -145,6 +148,7 @@
   # Infer from the same selected prefix that runtime operands receive.
   operand<-function(x,j) {
     rec<-records[[j]];meta<-attr(rec$columns[[1]],"number_origin")
+    if(growth&&inherits(x,"integer64"))x<-.clinicalDouble(x)
     x<-.numberPresent(.numberUnwrap(x),inputs[[j]]$variable$number_spec %||% list(),
       unit=meta$unit %||% .numberSourceUnit(ctx,inputs[[j]]$variable),ranges=attr(x,"number_ranges"),
       available=rec$available,offset_allowed=meta$offset_allowed %||% TRUE,canonical=inputs[[j]]$stage=="canonical")
@@ -152,7 +156,6 @@
     x
   }
   empty<-setNames(lapply(seq_along(records),function(j)operand(.numberMaterialize(.reduceTypedNA(records[[j]]$columns[[1]]$type,0L),records[[j]]$columns[[1]]$type),j)),vapply(inputs,function(i)i$alias,""))
-  growth<-identical(d$kind,"number_growth")
   if(growth).growthInputsCheck(ctx,d,inputs)
   expression_type<-if(growth)if(d$output %in% c("flag","position_flag"))"integer" else "numeric" else .numberExpression(d$exprs,as.data.frame(empty),d$result,type_only=TRUE)
   r<-d$reducer;type<-if(is.null(r))expression_type else .reduceValueType(r$fn,expression_type)

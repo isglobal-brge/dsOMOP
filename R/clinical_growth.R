@@ -1,6 +1,17 @@
 # WHO reference data and calculations are private, deterministic numeric operands.
 # Formula independently implemented from the WHO LMS specification; reference
 # data retain their separate upstream licence in inst/growth.
+.clinicalDouble <- function(x) {
+  if(inherits(x,"integer64")) {
+    # Never dispatch clinical fractions through integer64 arithmetic or leak an
+    # overflow warning. A round trip retains every exactly representable value,
+    # including large integers subsequently scaled by a declared unit conversion.
+    out<-suppressWarnings(as.double(x))
+    back<-suppressWarnings(bit64::as.integer64(out))
+    out[!((back==x) %in% TRUE)]<-NA_real_;return(out)
+  }
+  as.double(x)
+}
 .growthInputsCheck <- function(ctx,d,inputs) {
   required<-c("age","sex",if(d$indicator!="weight_for_age")"height",
     if(d$indicator!="height_for_age")"weight")
@@ -62,6 +73,8 @@
   out
 }
 .growthValues <- function(d,frame) {
+  for(k in intersect(c("age","sex","height","weight","oedema"),names(frame)))
+    frame[[k]]<-.clinicalDouble(frame[[k]])
   n<-nrow(frame);age<-frame$age
   months<-if(d$age_unit=="days")age/30.4375 else age
   days<-floor(if(d$age_unit=="months")age*30.4375+.5 else age+.5)

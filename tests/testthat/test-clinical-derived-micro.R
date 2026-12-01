@@ -38,6 +38,11 @@ test_that("KDIGO Table 10 A-E and exact lookback boundaries are reproduced", {
   expect_equal(.akiStages(c(2,1.5,1),c(0,1,2)),c(NA,0,0))
   expect_true(all(is.na(.akiTime(c("2020-01-01","2020-02-30 01:00:00","not a date")))))
   expect_equal(diff(.akiTime(c("2020-01-01T12:00:00Z","2020-01-03 12:00:00"))),172800)
+  stamp<-.fragmentColumn("text",TRUE,"private");attr(stamp,"private_datetime")<-TRUE
+  raw<-data.frame(t=as.POSIXct("2020-01-03 00:00:00.1",tz="UTC"))
+  transported<-.reduceTypeFrame(raw,list(columns=list(t=stamp)))$t
+  expect_gt(.akiTime(transported),.akiTime("2020-01-03 00:00:00"))
+  expect_identical(.akiStages(c(1,1.3),c(.akiTime("2020-01-01 00:00:00"),.akiTime(transported))),c(NA_integer_,0L))
   # Unsorted rows, invalid values, and an older low outside 48h/7d.
   expect_equal(.akiStages(c(1.3,1,NA,0),c(100,0,50,20)),c(1,NA,NA,NA))
   expect_equal(.akiPriorMin(c(0,1,2,10,11),c(1,3,2,4,5),3),c(NA,1,1,NA,4))
@@ -53,4 +58,25 @@ test_that("van Walraven weights, negative points and tumour exclusion are retain
   expect_equal(.comorbidityScoreRows(def,rep(1,3),index("chf","obes","depre"),1:2),c(0,0))
   expect_equal(.comorbidityScoreRows(def,rep(1,3),index("solidtum","metacanc","lymph"),1),21)
   expect_equal(.comorbidityScoreRows(def,c(1,1),index("drug","drug"),1),-7)
+})
+
+test_that("private integer64 clinical operands are checked before fractional arithmetic", {
+  d<-list(reference="who2006",indicator="height_for_age",age_unit="days",measure="length",output="zscore")
+  f<-data.frame(age=c(731,731),sex=c(1,2),height=c(86,86))
+  expected<-.growthValues(d,f)
+  f[]<-lapply(f,bit64::as.integer64)
+  expect_warning(actual<-.growthValues(d,f),NA)
+  expect_equal(actual,expected)
+  d$age_unit<-"months"
+  f$age<-bit64::as.integer64(c("1","9223372036854775807"))
+  expect_warning(actual<-.growthValues(d,f),NA)
+  expect_true(is.na(actual[2]))
+  expect_warning(converted<-.clinicalDouble(bit64::as.integer64(c("9007199254740992","9007199254740993",NA))),NA)
+  expect_equal(converted,c(2^53,NA,NA))
+  expect_warning(large<-.clinicalDouble(bit64::as.integer64("1152921504606846976")),NA)
+  expect_equal(large,2^60)
+  expect_identical(.akiStages(bit64::as.integer64(1:3),bit64::as.integer64(0:2)),c(NA_integer_,2L,3L))
+  expect_equal(.akiPriorMin(bit64::as.integer64(0:2),bit64::as.integer64(1:3),3),c(NA,1,1))
+  expect_warning(stages<-.akiStages(bit64::as.integer64(c("1","9223372036854775807")),0:1),NA)
+  expect_true(all(is.na(stages)))
 })
