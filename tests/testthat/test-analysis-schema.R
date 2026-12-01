@@ -27,6 +27,11 @@ test_that("QueryLibrary optional columns are admitted before patient computation
 })
 
 test_that("schema sanitizer hides only recognized missing-object diagnostics", {
+  unavailable <- structure(list(message = "Required DQD schema is unavailable.",
+    call = NULL), class = c("dsomop_dqd_unavailable", "error", "condition"))
+  expect_error(.omopAnalysisSchemaError(unavailable),
+    "This analysis requires CDM tables or columns unavailable on this connection.",
+    fixed = TRUE)
   diagnostics <- c("no such table: private_table", "no such column: p.secret",
     'ERROR: relation "private_table" does not exist',
     'ERROR: column "p.secret" does not exist',
@@ -44,7 +49,8 @@ test_that("schema sanitizer hides only recognized missing-object diagnostics", {
   # In particular empty-input arithmetic/shape bugs remain errors for the
   # catalogue guardrail to find; they cannot be classified as schema absence.
   for (message in c("division by zero", "no rows to aggregate", "subscript out of bounds",
-                    'syntax error at or near "FROM"', "cannot allocate vector", "Disclosive")) {
+                    'syntax error at or near "FROM"', "cannot allocate vector", "Disclosive",
+                    "Required DQD schema is unavailable.")) {
     original <- simpleError(message)
     caught <- tryCatch(.omopAnalysisSchemaError(original), error = identity)
     expect_identical(caught, original)

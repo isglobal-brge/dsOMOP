@@ -44,6 +44,9 @@
 }
 
 .omopAnalysisSchemaError <- function(error) {
+  # DQD shares bounded SQL readers with derived analyses. Keep its typed
+  # per-check schema status internally; catalogue calls use one public refusal.
+  if (inherits(error, "dsomop_dqd_unavailable")) .omopAnalysisSchemaUnavailable()
   message <- conditionMessage(error)
   # Deliberately narrow: do not turn syntax, computation, allocation, or other
   # data-dependent errors into a permitted missing-schema answer. Metadata can
