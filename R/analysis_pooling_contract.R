@@ -507,6 +507,13 @@
 
 .omopNativePoolingContract <- function(entry) {
   id <- entry$name
+  if (identical(id, "dsomop:derived.pathways")) {
+    return(.omopPoolingTabular(c("pathway", "person_count"), sum_cols = "person_count"))
+  }
+  if (identical(id, "dsomop:derived.attrition")) {
+    return(.omopPoolingTabular(c("step", "inclusion", "person_count", "status"),
+      sum_cols = "person_count", nonpoolable_cols = "status"))
+  }
   tab <- function(columns, sums = character(0), ratios = list(),
                   weighted = list(), pooled_sd = list(),
                   labels = character(0),

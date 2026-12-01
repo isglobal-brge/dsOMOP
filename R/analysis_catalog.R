@@ -4294,7 +4294,8 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     .omopAnalysisAchillesEntries(handle),
     .omopAnalysisOhdsiEntries(handle),
     .omopAnalysisDemoEntries(handle),
-    .omopAnalysisDiagnosticEntries(handle)
+    .omopAnalysisDiagnosticEntries(handle),
+    .derivedCatalogEntries(handle)
   )
 
   # Append pack-contributed entries, rejecting any id that collides with a
@@ -4505,6 +4506,14 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
   for (pname in names(params)) {
     val <- params[[pname]]
     if (is.null(val)) next
+    if (identical(entry$name, "dsomop:derived.dose") && identical(pname, "ddd_reference")) {
+      sanitized[[pname]] <- .derivedDddReference(val)
+      next
+    }
+    if (identical(entry$name, "dsomop:derived.attrition") && identical(pname, "attrition_spec")) {
+      sanitized[[pname]] <- .derivedAttritionSpec(val)
+      next
+    }
     if (length(val) != 1L || is.na(val)) {
       stop("Analysis '", entry$name, "': parameter '", pname,
            "' must be one non-missing scalar.", call. = FALSE)
@@ -4520,6 +4529,14 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     # fail-closed numeric sanitizer .query_exec trusts.
     spec <- spec_by_name[[pname]]
     ptype <- if (!is.null(spec)) spec$type %||% "" else ""
+    if (identical(ptype, "date")) {
+      cand <- as.character(val)
+      parsed <- tryCatch(as.Date(cand, format = "%Y-%m-%d"), error = function(e) as.Date(NA))
+      if (!grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}$", cand) || is.na(parsed) || format(parsed, "%Y-%m-%d") != cand)
+        stop("Analysis date parameters must be valid YYYY-MM-DD dates.", call. = FALSE)
+      sanitized[[pname]] <- cand
+      next
+    }
     if (identical(ptype, "enum") || identical(ptype, "bool")) {
       choices <- if (identical(ptype, "bool")) {
         c("0", "1", "TRUE", "FALSE", "true", "false")
@@ -4883,6 +4900,9 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
 #' @keywords internal
 .omopAnalysisGate <- function(handle, df, entry) {
   if (!is.data.frame(df) || nrow(df) == 0) return(df)
+  if (identical(entry$name, "dsomop:derived.attrition")) {
+    return(.derivedAttritionGate(handle, df, entry))
+  }
 
   disc <- entry$disclosure
   settings <- .omopDisclosureSettings()
@@ -5511,7 +5531,12 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     if (two_population) {
       scoped_pair <- .omopAnalysisResolveScopePair(handle, scope, combine)
     } else {
-      scoped <- .omopAnalysisResolveScope(handle, scope, combine)
+      # These native derivations keep scope materialisation private. Their
+      # existing final assignment/aggregate gate is the support boundary.
+      scope_ctx <- if (entry$name %in% paste0("dsomop:derived.",
+        c("dose", "polypharmacy", "pregnancy", "pathways"))) .planContext(handle, NULL) else NULL
+      if (!is.null(scope_ctx)) on.exit(.planContextClose(scope_ctx), add = TRUE)
+      scoped <- .omopAnalysisResolveScope(handle, scope, combine, ctx = scope_ctx)
     }
   }
 

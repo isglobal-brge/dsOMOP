@@ -71,7 +71,8 @@
       else if (!is.null(src[["interval"]])) src[["interval"]]
       else if (!is.null(src[["cohort_definition_id"]])) {
         paste0("cohort:", format(src[["cohort_definition_id"]], scientific = FALSE))
-      } else if (!is.null(src[["any_of"]])) {
+      } else if (!is.null(src[["pregnancy_hip"]])) "hip:pregnancy"
+      else if (!is.null(src[["any_of"]])) {
         vapply(.irItems(src[["any_of"]]), function(r) r[["event"]] %||% r[["interval"]] %||% "", "")
       } else if (!is.null(src[["legacy_spec"]])) "legacy_spec"
       else character(0)
@@ -686,6 +687,7 @@
       op("population.index")
       if (identical(p[["index"]][["select"]], "first_eligible")) op("population.first_eligible")
       if (!is.null(p[["index"]][["source"]][["any_of"]])) op("population.any_of")
+      if (!is.null(p[["index"]][["source"]][["pregnancy_hip"]])) op("population.pregnancy_hip")
     }
     if (identical(kind, "criteria")) op("population.criteria")
     if (identical(kind, "setop")) op("population.setop")

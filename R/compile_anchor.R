@@ -151,6 +151,7 @@
     if (!is.null(src[["cohort_definition_id"]])) {
       return(paste0("cohort:", format(unlist(src[["cohort_definition_id"]]), scientific = FALSE)))
     }
+    if (!is.null(src[["pregnancy_hip"]])) return("hip:pregnancy")
     if (!is.null(src[["legacy_spec"]])) return("legacy_spec")
     NULL
   }
