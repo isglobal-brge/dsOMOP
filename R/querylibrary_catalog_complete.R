@@ -150,6 +150,35 @@
   )
 }
 
+.omopQueryLibraryPreparationNotes <- function(id) {
+  notes <- list(
+    CE07 = "Define the index-condition descendants and first onset per person; exclude index-condition concepts from the comorbidities and apply the declared onset-relative window before person/concept reduction.",
+    CE08 = "Define the index-condition descendants, index calendar restriction and first onset; derive the number of qualifying comorbidities in the declared onset-relative window per person.",
+    CO07 = "Link the selected condition, hospital visits, care-site inpatient concepts and condition eras using person and event dates; reduce qualifying hospitalizations per person before binning.",
+    CO08 = "Link the selected condition to qualifying inpatient visits within the specified condition interval; derive inclusive visit duration and one bounded reduced value per person.",
+    COC01 = "Define the incident condition, clean/follow-up observation windows and post-diagnosis drug-start window; map drugs to public ingredient concepts and deduplicate people per ingredient.",
+    COC02 = "Use the incident-condition and post-diagnosis treatment selection, then derive inclusive treatment duration with a fixed per-person reduction and public bounds/bins.",
+    COC05 = "Define the first qualifying infarction with the required prior observation and follow-up; derive the person-level death indicator within the declared outcome window.",
+    COC06 = "Define the first qualifying infarction and prior observation; match subsequent death and derive a bounded elapsed time per person, without raw extrema.",
+    COC07 = "Resolve the public phenotype/procedure concept sets and require the diagnostic procedure within the specified pre-diagnosis window; count qualifying people rather than returning their rows.",
+    COC08 = "Resolve the public phenotype and measurement concepts, thresholds and temporal window; count qualifying people rather than returning person/date rows.",
+    COC09 = "Define the disease concept mappings and person-level indicator, plus a complete producer-known public regional domain; derive regional rates from protected numerators/denominators, never observed arbitrary state labels.",
+    COC10 = "Define index-condition episodes and drug, surgery and therapy within the post-index window; derive the fixed mutually exclusive treatment class and a bounded condition duration per person.",
+    COC11 = "Define index-condition episodes and post-index drug, surgery and therapy flags; assign the fixed mutually exclusive public treatment classes before person-level counting.",
+    DER05 = "Resolve the declared indication relationships and ingredient ancestry; prepare distinct person/drug membership and a complete public drug domain before protected proportions.",
+    DER06 = "Resolve the selected drug-class descendants and ingredient ancestry; prepare distinct person/drug membership and the complete public domain before protected proportions.",
+    DEX10 = "Specify the index-drug concept set and calendar window, select exposed people, then derive their concomitant drug memberships in that same window without duplicate person/drug rows.",
+    DEX11 = "Resolve generic-to-brand vocabulary relationships and exposure source-concept mappings; retain complete public brand categories and bounded per-person contributions for the protected brand distribution.",
+    DEX14 = "Resolve both drug-class descendant sets and same-person overlapping exposure intervals; derive one bounded co-exposure outcome per eligible person.",
+    DEX15 = "Resolve the drug-class descendants and first exposure per person; enforce the specified prior-observation/follow-up windows and derive follow-up length in public bins.",
+    DEX16 = "Resolve ingredient descendants, exposure-to-era membership and days-supply sums within each treatment period; define fixed contribution caps, a person reduction and finite adherence bounds.",
+    DEX19 = "Resolve the indication's public descendant drug set and restrict to standard RxNorm Drug concepts; prepare the qualifying person population for protected counting.",
+    DEX20 = "Resolve the indication treatment set and condition set, derive first treatment and first diagnosis per person, then retain diagnoses preceding treatment before protected counting.",
+    DEX21 = "Resolve public contraindication-to-condition relationships; require the same person's condition diagnosis on or before exposure and deduplicate qualifying people."
+  )
+  notes[[id]] %||% "Define the question's population, variables and strata using a typed recipe before release."
+}
+
 .omopQueryLibraryCompleteEntries <- function(handle, existing = list()) {
   audit <- .omopQueryLibraryRead("upstream_querylibrary_audit.json")
   definitions <- .omopQueryLibraryRead("querylibrary_definitions.json")
@@ -227,6 +256,7 @@
       prepared <- nrow(row) == 1L
       route <- if (prepared) "typed_recipe_sticky_release" else "private_typed_recipe_assignment"
       guidance <- if (prepared) paste0(
+        "Preparation: ", .omopQueryLibraryPreparationNotes(id), " ",
         "Prepare the population, variables and strata described by QueryLibrary ", id,
         " using a typed recipe, then call ds.omop.querylibrary.sticky.release(",
         "omop_querylibrary_sticky(\"", id, "\", ..., preparation = recipe)). ",

@@ -32,6 +32,10 @@
   add("DEX06", de, metric = "distinct", concept = "drug_concept_id",
       note = "A fixed-bin distribution of distinct standard RxNorm drugs per person replaces the global distinct-drug scalar; only public vocabulary Drug/RxNorm/standard-S concepts qualify.")
   out$DEX06$rxnorm_only <- TRUE
+  add("DEX22", de, note = "Distinct persons and supported exposure records for descendants of ancestor_concept_id (default4324992), using the vocabulary concept_ancestor table and the CDM drug_exposure table. The ancestor itself qualifies only if the vocabulary contains its self-relationship.")
+  out$DEX22$ancestor_filter <- TRUE
+  add("DEX40", de, concept = "drug_concept_id", by_concept = TRUE, group = "visit_condition",
+      note = "concept_id identifies the drug; condition_concept_id identifies the co-recorded condition. n_records counts drug/condition record pairs with the same person and nonmissing visit ID, so repeated records can produce multiple pairs. Optional condition_concept_id=0 includes all conditions; a positive value filters exactly that condition.")
   add("DEX39", de, concept = "drug_concept_id", by_concept = TRUE, group = "drug_type_concept_id")
   add("CO24", co, concept = "condition_concept_id", by_concept = TRUE, gender = TRUE)
   add("DER26", dr, concept = "drug_concept_id", by_concept = TRUE, gender = TRUE)
@@ -79,6 +83,9 @@
   add("CO04", co, concept = "condition_concept_id", group = "visit_place",
       note = "Corrects the upstream care_site_id-to-concept_id join: place of service is obtained through care_site.place_of_service_concept_id.")
   add("CE05", ce, concept = "condition_concept_id", date = "condition_era_start_date", group = "season")
+  add("CE06", ce, concept = "condition_concept_id", date = "condition_era_end_date", by_concept = TRUE,
+      note = "Era end must be0..30 calendar days before a recorded death, inclusive. Corrects the source's missing nonnegative bound, which admitted future eras. Multiple death rows cannot multiply an era, and exact death dates remain private.")
+  out$CE06$death_window <- TRUE
   add("CO09", co, concept = "condition_concept_id", date = "condition_start_date", group = "season")
   add("CO19", co, date = "condition_start_date", group = "month")
   add("CO23", co, concept = "condition_concept_id", date = "condition_start_date", group = "month", by_concept = TRUE, by_year = TRUE)
@@ -127,6 +134,8 @@
   add("CE17", co, metric = "count", concept = "condition_concept_id", by_concept = TRUE, group = "condition_type_concept_id",
       note = "Fixed-bin occurrence counts per person, concept and type, restricted to matching person/concept eras; corrects the source's many-to-many era multiplication.")
   out$CE16$requires_era <- out$CE17$requires_era <- TRUE
+  add("DER07", dr, metric = "era_gap", concept = "drug_concept_id", date = "drug_era_start_date", end = "drug_era_end_date", by_concept = TRUE,
+      note = "Gap to the next era of the same person and drug concept, ordered by start date, end date and drug_era_id. The final era without a successor is excluded. Mean gaps per person/concept use fixed day bins; negative overlaps fall in the underflow bin.")
   out
 }
 
@@ -152,7 +161,7 @@
   if (spec$metric == "records") return(NULL)
   if (spec$metric %in% c("year", "first_year", "last_year")) return(seq(1900, 2040, 5))
   if (spec$metric == "age") return(seq(0, 110, 10))
-  if (spec$metric == "duration") return(c(0, 1, 7, 30, 90, 180, 365, 730, 1825, 3650, 10957))
+  if (spec$metric %in% c("duration", "era_gap")) return(c(0, 1, 7, 30, 90, 180, 365, 730, 1825, 3650, 10957))
   c(0, 1, 2, 5, 10, 20, 50, 100)
 }
 
@@ -168,6 +177,7 @@
     age = paste0("AVG(calendar year of ", spec$date, " minus person.year_of_birth) per person and stratum; this approximates age without birthday adjustment"),
     first_year = paste0("MIN(calendar year of ", spec$date, ") per person and stratum; earliest observed start year, not an exact date"),
     last_year = paste0("MAX(calendar year of ", spec$date, ") per person and stratum; latest observed end year, not an exact date"),
+    era_gap = paste0("AVG(day difference of next ", spec$date, " minus current ", spec$end, ") per person and drug concept"),
     duration = paste0("AVG(day difference ", spec$end, " minus ", spec$date,
                       if (!is.null(spec$duration_offset)) paste0(" plus ", spec$duration_offset),
                       ") per person and stratum"))
@@ -201,6 +211,12 @@
 
 .omopQueryLibraryPatientRun <- function(handle, ctx, params, spec) {
   from <- paste0(.qualifyTable(handle, spec$table, handle$cdm_schema), " x")
+  if (identical(spec$metric, "era_gap")) {
+    from <- paste0("(SELECT dr0.*, LEAD(dr0.", spec$date,
+      ") OVER (PARTITION BY dr0.person_id, dr0.drug_concept_id ORDER BY dr0.",
+      spec$date, ", dr0.", spec$end, ", dr0.drug_era_id) AS ql_next_start FROM ",
+      .qualifyTable(handle, spec$table, handle$cdm_schema), " dr0) x")
+  }
   # Event keys are not evidence of people. Require a real person row without
   # joining it into the event stream (duplicate person rows cannot multiply
   # counts in ports that do not otherwise need person attributes).
@@ -213,6 +229,21 @@
     if (cid > 0) where <- c(where, paste0("x.", spec$concept, " = ", as.integer(cid)))
   }
   if (!is.null(ctx$person_set_sql)) where <- c(where, paste0("x.person_id IN ", ctx$person_set_sql))
+  if (identical(spec$metric, "era_gap")) where <- c(where, "x.ql_next_start IS NOT NULL")
+  if (isTRUE(spec$ancestor_filter)) {
+    ancestor <- suppressWarnings(as.numeric(params$ancestor_concept_id %||% 4324992))
+    if (length(ancestor) != 1L || !is.finite(ancestor) || ancestor < 1 || ancestor != floor(ancestor) || ancestor > .Machine$integer.max) stop("Invalid ancestor_concept_id.", call. = FALSE)
+    where <- c(where, paste0("EXISTS (SELECT 1 FROM ",
+      .qualifyTable(handle, "concept_ancestor", handle$vocab_schema %||% handle$cdm_schema),
+      " ca WHERE ca.ancestor_concept_id = ", as.integer(ancestor),
+      " AND ca.descendant_concept_id = x.drug_concept_id)"))
+  }
+  if (isTRUE(spec$death_window)) {
+    difference <- .omopDateDiffDays(handle, "death_window.death_date", paste0("x.", spec$date))
+    where <- c(where, paste0("EXISTS (SELECT 1 FROM ", .qualifyTable(handle, "death", handle$cdm_schema),
+      " death_window WHERE death_window.person_id = x.person_id AND ", difference,
+      " >= 0 AND ", difference, " <= 30)"))
+  }
   if (isTRUE(spec$first_only)) where <- c(where, paste0("x.", spec$date,
     " = (SELECT MIN(first_op.", spec$date, ") FROM ", .qualifyTable(handle, spec$table, handle$cdm_schema),
     " first_op WHERE first_op.person_id = x.person_id)"))
@@ -255,6 +286,13 @@
       from <- paste0(from, " LEFT JOIN ", .qualifyTable(handle, "visit_occurrence", handle$cdm_schema), " vis ON vis.visit_occurrence_id = x.visit_occurrence_id AND vis.person_id = x.person_id",
                      " LEFT JOIN ", .qualifyTable(handle, "care_site", handle$cdm_schema), " cs ON cs.care_site_id = vis.care_site_id")
       strata$place_of_service_concept_id <- "cs.place_of_service_concept_id"
+    } else if (spec$group == "visit_condition") {
+      from <- paste0(from, " JOIN ", .qualifyTable(handle, "condition_occurrence", handle$cdm_schema),
+        " co ON co.person_id = x.person_id AND co.visit_occurrence_id = x.visit_occurrence_id")
+      strata$condition_concept_id <- "co.condition_concept_id"
+      condition <- suppressWarnings(as.numeric(params$condition_concept_id %||% 0))
+      if (length(condition) != 1L || !is.finite(condition) || condition < 0 || condition != floor(condition) || condition > .Machine$integer.max) stop("Invalid condition_concept_id.", call. = FALSE)
+      if (condition > 0) where <- c(where, paste0("co.condition_concept_id = ", as.integer(condition)))
     } else if (spec$group == "coverage_month") {
       dual <- if (identical(handle$target_dialect, "oracle")) " FROM DUAL" else ""
       months <- paste0("SELECT ", 1:12, " AS calendar_month", dual, collapse = " UNION ALL ")
@@ -314,6 +352,7 @@
       age = paste0("AVG(", .omopYearExpr(handle, paste0("x.", spec$date)), " - ", person, ".year_of_birth)"),
       first_year = paste0("MIN(", .omopYearExpr(handle, paste0("x.", spec$date)), ")"),
       last_year = paste0("MAX(", .omopYearExpr(handle, paste0("x.", spec$date)), ")"),
+      era_gap = paste0("AVG(", .omopDateDiffDays(handle, "x.ql_next_start", paste0("x.", spec$end)), ")"),
       duration = paste0("AVG(", .omopDateDiffDays(handle, paste0("x.", spec$end), paste0("x.", spec$date)),
                         if (!is.null(spec$duration_offset)) paste0(" + ", spec$duration_offset), ")"),
       stop("Unsupported QueryLibrary metric.", call. = FALSE))
@@ -336,7 +375,7 @@
               if (isTRUE(spec$by_year)) "calendar_year",
               switch(spec$group %||% "", gender = "gender_concept_id", care_site = "place_of_service_concept_id",
                      stop_reason = "reason_category", zip_prefix = "zip_leading_digit", specialty = "specialty_concept_id",
-                     visit_place = "place_of_service_concept_id", month = "calendar_month", coverage_month = "calendar_month", season = "season", age_band = "age_band", first_age_band = "age_band", spec$group))
+                     visit_place = "place_of_service_concept_id", visit_condition = "condition_concept_id", month = "calendar_month", coverage_month = "calendar_month", season = "season", age_band = "age_band", first_age_band = "age_band", spec$group))
   fields <- c(strata, if (spec$metric != "records") "value_band", "n_persons", if (spec$metric == "records") "n_records")
   counts <- intersect(c("n_persons", "n_records"), fields)
   semantics <- .omopQueryLibraryPatientSemantics(spec, strata)
@@ -352,9 +391,13 @@
                      if (identical(spec$group, "visit_place")) "visit_occurrence",
                      if (identical(spec$group, "specialty")) "provider",
                      if (identical(spec$group, "zip_prefix")) "location", if (isTRUE(spec$requires_era)) "condition_era",
-                     if (isTRUE(spec$requires_drug_era)) "drug_era", if (isTRUE(spec$rxnorm_only)) "concept"))
+                     if (isTRUE(spec$requires_drug_era)) "drug_era", if (isTRUE(spec$rxnorm_only)) "concept",
+                     if (identical(spec$group, "visit_condition")) "condition_occurrence",
+                     if (isTRUE(spec$ancestor_filter)) "concept_ancestor", if (isTRUE(spec$death_window)) "death"))
   params <- if (is.null(spec$concept)) list() else list(list(name = "concept_id", type = "concept_id", required = FALSE, default = 0L, min = 0L))
   if (isTRUE(spec$full_year)) params <- c(params, list(list(name = "calendar_year", type = "int", required = FALSE, default = 2011L, min = 1900L, max = 2100L)))
+  if (isTRUE(spec$ancestor_filter)) params <- c(params, list(list(name = "ancestor_concept_id", type = "concept_id", required = FALSE, default = 4324992L, min = 1L)))
+  if (identical(spec$group, "visit_condition")) params <- c(params, list(list(name = "condition_concept_id", type = "concept_id", required = FALSE, default = 0L, min = 0L)))
   .omopAnalysisEntry(paste0("dsomop:querylibrary.", id), paste(query$title, semantics),
     tolower(dirname(query$path)), params, list(kind = "r", fn = run),
     list(tables = tables, packages = character()), disc,

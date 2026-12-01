@@ -43,8 +43,9 @@ for query in AUDIT['queries']:
     raw = (SOURCE / query['path']).read_bytes()
     assert hashlib.sha256(raw).hexdigest() == query['sha256'], query['upstream_id']
     text = raw.decode('utf-8-sig')
-    description = re.search(r'##\s+Description\s*\n(.*?)(?=\n##\s)', text, re.S)
-    definition = re.sub(r'\s+', ' ', description.group(1)).strip() if description else query['title']
+    description = re.search(r'^##[ \t]+Description[ \t]*\r?\n(.*?)(?=^##[ \t]|\Z)', text, re.S | re.M)
+    definition = re.sub(r'\s+', ' ', description.group(1)).strip() if description else ''
+    definition = definition or query['title']
     definitions.append(dict(upstream_id=query['upstream_id'], definition=definition))
     if query['upstream_id'] not in REFERENCE_IDS:
         continue
