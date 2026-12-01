@@ -122,7 +122,15 @@ test_that("new distributions replay capped noisy histograms and mask exact fallb
   })
   DBI::dbExecute(h$conn, "DELETE FROM measurement WHERE person_id > 2")
   h$analysis_catalog <- NULL
-  expect_error(run(), "[Dd]isclos|support|persons")
+  small <- run()
+  fallback <- withr::with_options(list(dsomop.tools.mode = "standard"), run())
+  expect_equal(nrow(small), 0L)
+  expect_equal(nrow(fallback), 0L)
+  for (n in 1:0) {
+    DBI::dbExecute(h$conn, paste("DELETE FROM measurement WHERE person_id >", n))
+    expect_identical(run(), small)
+    expect_identical(withr::with_options(list(dsomop.tools.mode = "standard"), run()), fallback)
+  }
 })
 
 test_that("existing standard and protected Achilles twins exclude outside-period records", {

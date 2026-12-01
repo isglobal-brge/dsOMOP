@@ -4936,6 +4936,17 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     return(.dqdGate(df))
   if (identical(entry$meta$adapter, "querylibrary_reference"))
     return(.omopQueryLibraryReferenceGate(df, entry))
+  if (identical(entry$meta$adapter, "achilles_complete")) {
+    dist <- identical(entry$disclosure$unit, "dist")
+    expected <- .omopAchillesCompleteColumns(dist)
+    if (!is.data.frame(df) || !identical(names(df), expected) || !is.numeric(df$n_persons))
+      stop("Achilles output violates its reviewed release schema.", call. = FALSE)
+    s <- .omopDisclosureSettings()
+    df <- df[is.finite(df$n_persons) & df$n_persons >= max(s$nfilter_subset, s$nfilter_tab), , drop = FALSE]
+    # Database drivers infer count/identifier types differently for absent and
+    # suppressed groups. Empty answer types must not reveal that distinction.
+    if (!nrow(df)) return(.omopAchillesCompleteEmpty(dist))
+  }
   if (!is.data.frame(df) || nrow(df) == 0) return(df)
   if (identical(entry$name, "dsomop:derived.attrition")) {
     return(.derivedAttritionGate(handle, df, entry))
@@ -4960,14 +4971,6 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     s <- .omopDisclosureSettings()
     df <- df[is.finite(df$n_persons) & df$n_persons >= max(s$nfilter_subset, s$nfilter_tab), , drop = FALSE]
   }
-  if (identical(entry$meta$adapter, "achilles_complete")) {
-    expected <- .omopAchillesCompleteColumns(identical(entry$disclosure$unit, "dist"))
-    if (!identical(names(df), expected) || !is.numeric(df$n_persons))
-      stop("Achilles output violates its reviewed release schema.", call. = FALSE)
-    s <- .omopDisclosureSettings()
-    df <- df[is.finite(df$n_persons) & df$n_persons >= max(s$nfilter_subset, s$nfilter_tab), , drop = FALSE]
-  }
-
   disc <- entry$disclosure
   settings <- .omopDisclosureSettings()
   strict <- isTRUE(settings$query_strict)

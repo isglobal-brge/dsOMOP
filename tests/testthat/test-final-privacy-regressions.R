@@ -184,3 +184,24 @@ test_that("all DQD checks on source fields are withheld without reading data", {
     expect_identical(.dqdCheckSql(d, read, list(), NULL)$status, "not_served_source_field", info = d$checkId)
   }
 })
+
+test_that("every complete Achilles suppression route erases zero-small type differences", {
+  .release_state(enabled = FALSE)
+  h <- create_test_handle(20); on.exit(cleanup_handle(h))
+  entries <- suppressWarnings(.omopAnalysisRegistry(h))
+  for (entry in entries) {
+    if (!identical(entry$meta$adapter, "achilles_complete")) next
+    empty <- .omopAchillesCompleteEmpty(identical(entry$disclosure$unit, "dist"))
+    expect_identical(.omopAnalysisGate(h, empty, entry), empty, info = entry$name)
+    for (n in 0:2) {
+      # SQLite returns integer counts, other drivers return doubles. Both must
+      # converge to the same typed empty result after the shared support gate.
+      row <- empty[NA_integer_, , drop = FALSE]
+      row$analysis_id <- as.integer(entry$meta$analysis_id)
+      row$count_value <- as.integer(n); row$n_persons <- as.integer(n)
+      expect_identical(.omopAnalysisGate(h, row, entry), empty, info = entry$name)
+      row$count_value <- as.numeric(n); row$n_persons <- as.numeric(n)
+      expect_identical(.omopAnalysisGate(h, row, entry), empty, info = entry$name)
+    }
+  }
+})
