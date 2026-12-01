@@ -97,7 +97,7 @@
       if(!is.null(v$derived$variable))out<-c(out,expand(v$derived$variable,.numberDependencyName(n,if(identical(v$derived$kind,"category_reduce"))"operand" else "category")))
       for(entry in v$derived$values %||% list())out<-c(out,expand(entry$variable,.numberDependencyName(n,entry$name)))
       if(!is.null(v$derived$visits))out<-c(out,paste0(n,"visits"))
-      if(identical(v$derived$kind,"number_daily"))out<-c(out,expand(v$derived$input,.numberDependencyName(n,"daily")))
+      if((v$derived$kind %||% "") %in% c("number_daily","number_aki"))out<-c(out,expand(v$derived$input,.numberDependencyName(n,"daily")))
       for(i in v$derived$inputs %||% list()) out <- c(out,expand(i$variable,.numberDependencyName(n,i$alias)))
       out
     }
@@ -176,6 +176,11 @@
     if (!col %in% names(rows)) next
     type <- f$columns[[col]]$type
     x <- rows[[col]]
+    if (isTRUE(attr(f$columns[[col]], "private_datetime")) && inherits(x, "POSIXt")) {
+      # Only the private KDIGO transport opts in. Keep subsecond UTC times
+      # from DBI drivers; ordinary text/date projection is unchanged.
+      x <- format(x, "%Y-%m-%d %H:%M:%OS6", tz = "UTC")
+    }
     rows[[col]] <- switch(type,
       # The final SQL projection already preserves exact BIGINT decimal text.
       # Drivers may still return logical vectors for all-NULL or empty results.
@@ -1595,7 +1600,7 @@
       })
     },
     observed_days = .reduceObservedDays(ctx, node, name, cons),
-    charlson = , chads2 = , chadsvasc = , dcsi = , hfrs = .reduceScoreVariable(ctx, node, name, cons),
+    charlson = , chads2 = , chadsvasc = , dcsi = , hfrs = , elixhauser = .reduceScoreVariable(ctx, node, name, cons),
     .irReject(paste0("unknown derived variable kind '", kind, "'"), field = field))
 }
 
@@ -1650,6 +1655,7 @@
 #'   entries = list(list(category, concepts, weight, tier))).
 #' @keywords internal
 .comorbidityDefinition <- function(handle, score_type) {
+  if (identical(score_type, "elixhauser")) return(.elixhauserDefinition(handle))
   if (score_type %in% c("dcsi", "hfrs")) {
     resolved <- .resolveScoreConcepts(handle, score_type)
     return(list(mode = if (identical(score_type, "dcsi")) "tiered" else "weighted_binary",
@@ -1700,6 +1706,11 @@
   }
   for (entry in def$entries) {
     hit <- keys_chr %in% unique(key[concept %in% entry$concepts])
+    if (length(entry$excluded_by)) {
+      excluded <- Filter(function(e) e$category %in% entry$excluded_by, def$entries)
+      exclude_ids <- unlist(lapply(excluded, function(e) e$concepts))
+      hit <- hit & !keys_chr %in% unique(key[concept %in% exclude_ids])
+    }
     score[hit] <- score[hit] + entry$weight
   }
   score

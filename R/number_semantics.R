@@ -1,5 +1,5 @@
 # A-29. Closed numeric declarations shared by the client and server.
-.NUMBER_KINDS <- c("number_rows", "number_count", "number_change", "number_derive", "number_column", "number_daily")
+.NUMBER_KINDS <- c("number_rows", "number_count", "number_change", "number_derive", "number_column", "number_daily", "number_growth", "number_aki")
 .NUMBER_GRIDS <- list(count_1_2_5=c(-Inf,0,1,2,5,10,20,50,100,Inf),
   proportion_quarters=c(-Inf,0,.25,.5,.75,1,Inf), signed_decades=c(-Inf,-100,-10,-1,0,1,10,100,Inf))
 .numberReject <- function(message, reason="number_spec_invalid") {
@@ -232,7 +232,7 @@
     if(!is.null(v$number_spec))ops<<-c(ops,"number.presentation")
     if(!is.null(v$number_columns))ops<<-c(ops,"number.columns")
     k<-v$kind %||% ""
-    if(k %in% .NUMBER_KINDS)ops<<-c(ops,switch(k,number_rows="number.rows",number_count="number.count",number_change="number.change",number_derive="number.expression",number_column="number.columns",number_daily="number.daily"))
+    if(k %in% .NUMBER_KINDS)ops<<-c(ops,switch(k,number_rows="number.rows",number_count="number.count",number_change="number.change",number_derive="number.expression",number_column="number.columns",number_daily="number.daily",number_growth="number.growth",number_aki="number.aki"))
     if(k=="expression")ops<<-c(ops,"number.expression")
     lapply(v,walk);invisible(NULL)
   }
@@ -256,8 +256,12 @@
     if(!is.null(d$inputs)) {
       if(!is.null(d$reducer)) .numberReducerCheck(d$reducer)
       aliases<-vapply(d$inputs,function(i)i$alias,"");.numberNames(aliases)
-      d$result<-.numberExpressionShape(d$exprs,d$result,aliases)
+      if(!identical(d$kind,"number_growth"))d$result<-.numberExpressionShape(d$exprs,d$result,aliases)
       d$inputs<-lapply(d$inputs,function(i){i$variable<-normalize(i$variable,NULL,depth+1L,column_scope);i})
+    }
+    if(identical(d$kind,"number_aki")) {
+      .numberReducerCheck(d$reducer)
+      d$input<-normalize(d$input,NULL,depth+1L,column_scope)
     }
     if(identical(d$kind,"number_daily")) {
       .numberReducerCheck(d$reducer)
@@ -431,7 +435,7 @@
   walk<-function(v) {
     if(!is.list(v))return(NULL)
     if(!is.null(v$reducer)||!is.null(v$derived)||!is.null(v$raw)||!is.null(v$population_column))result[[length(result)+1L]]<<-v
-    if((v$kind %||% "") %in% c("number_derive","number_daily")&&!is.null(v$reducer))result[[length(result)+1L]]<<-list(reducer=v$reducer)
+    if((v$kind %||% "") %in% c("number_derive","number_daily","number_growth","number_aki")&&!is.null(v$reducer))result[[length(result)+1L]]<<-list(reducer=v$reducer)
     lapply(v,walk);NULL
   }
   walk(x);result
@@ -466,8 +470,8 @@
 
 .numberDeclaredUnit <- function(plan,node,value_role=NULL) {
   d<-node$derived;r<-node$reducer;fn<-r$fn %||% ""
-  if((d$kind %||% "") %in% c("number_derive","number_daily")) {
-    u<-if(d$kind=="number_daily") .numberPresentedUnit(plan,d$input) else d$unit
+  if((d$kind %||% "") %in% c("number_derive","number_daily","number_growth","number_aki")) {
+    u<-if(d$kind=="number_daily") .numberPresentedUnit(plan,d$input) else if(d$kind %in% c("number_growth","number_aki")) "1" else d$unit
     return(if(identical(d$reducer$fn,"cv"))"1" else if(identical(d$reducer$fn,"slope"))paste0(u,"/days") else u)
   }
   if(fn %in% c("binary","any","all","abnormal_high","abnormal_low","cv")||identical(d$kind,"died"))return("1")

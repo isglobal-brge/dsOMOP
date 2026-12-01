@@ -2318,7 +2318,8 @@
                         "chads2",
                         "chadsvasc",
                         "dcsi",
-                        "hfrs"
+                        "hfrs",
+                        "elixhauser"
                       ]
                     },
                     "reference_date": {
@@ -5547,6 +5548,114 @@
             "input",
             "within_day",
             "missing",
+            "reducer"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "number_growth"
+            },
+            "inputs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "alias": {
+                    "$ref": "#/$defs/name"
+                  },
+                  "variable": {
+                    "$ref": "#/$defs/variable"
+                  },
+                  "stage": {
+                    "enum": [
+                      "canonical",
+                      "presented"
+                    ]
+                  }
+                },
+                "required": [
+                  "alias",
+                  "variable",
+                  "stage"
+                ]
+              },
+              "minItems": 1
+            },
+            "indicator": {
+              "enum": [
+                "height_for_age",
+                "weight_for_age",
+                "weight_for_height",
+                "bmi_for_age"
+              ]
+            },
+            "reference": {
+              "enum": [
+                "who2006",
+                "who2007"
+              ]
+            },
+            "age_unit": {
+              "enum": [
+                "days",
+                "months"
+              ]
+            },
+            "measure": {
+              "enum": [
+                "length",
+                "height"
+              ]
+            },
+            "output": {
+              "enum": [
+                "zscore",
+                "flag",
+                "position_flag"
+              ]
+            },
+            "reducer": {
+              "$ref": "#/$defs/reducer"
+            }
+          },
+          "required": [
+            "kind",
+            "inputs",
+            "indicator",
+            "reference",
+            "age_unit",
+            "measure",
+            "output"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "number_aki"
+            },
+            "input": {
+              "$ref": "#/$defs/variable"
+            },
+            "time_precision": {
+              "enum": [
+                "datetime",
+                "date"
+              ]
+            },
+            "reducer": {
+              "$ref": "#/$defs/reducer"
+            }
+          },
+          "required": [
+            "kind",
+            "input",
+            "time_precision",
             "reducer"
           ]
         }

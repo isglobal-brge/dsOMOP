@@ -73,7 +73,7 @@
   rows$v<-rows$.number_index
   .reduceApply(r$fn,rows,keys,r,ordering,anchors,"numeric")
 }
-.numberEventRecord <- function(ctx,node,name,cons) {
+.numberEventRecord <- function(ctx,node,name,cons,private_datetime=FALSE) {
   d<-node$derived;src<-.reduceSource(ctx,d$source)
   res<-.predicateResolve(src$catalogue,d$value,"numeric value")
   if(!res$type %in% c("integer","bigint","numeric")||isTRUE(res$concept)||res$column %in% c("event_id","person_id","visit_id","unit_concept_id","operator_concept_id")) .numberReject("Select a registered numeric analytic role, never an identifier or concept.","number_source_invalid")
@@ -89,11 +89,15 @@
     return(rec)
   }
   extra<-list(v=list(expr=paste0("e.",res$column),type=res$type))
+  if(private_datetime)extra$observed_at<-.akiDatetimeProjection(ctx,d$source)
   paired<-rows_mode&&d$value %in% c("value","value_as_number")&&all(c("range_low","range_high") %in% names(src$fragment$columns))
   if("visit_id" %in% names(src$fragment$columns))extra$visit_id<-list(expr="e.visit_id",type="bigint",role="private")
   if(rows_mode)for(k in intersect(c("concept_id","unit_concept_id"),names(src$fragment$columns)))extra[[k]]<-list(expr=paste0("e.",k),type="integer",role="private")
   if(paired)for(k in c("range_low","range_high"))extra[[k]]<-list(expr=paste0("e.",k),type="numeric")
   stream<-.reduceStream(ctx,cons,src,d$window,.reduceName(ctx,cons,"s",name),extra=extra,dated=d$kind=="number_change")
+  if(private_datetime) {
+    attr(stream$columns$observed_at,"private_datetime")<-TRUE
+  }
   ordering<-.reduceSourceOrdering(src)
   evaluate<-function() {
     roster<-.reduceRosterFrame(ctx,cons$roster);keys<-roster$cohort_row_id
@@ -102,7 +106,7 @@
     rows$v<-.numberClean(rows$v)
     rows<-rows[.reduceOrderRows(rows,c("row_key",intersect(ordering,names(rows)))),,drop=FALSE]
     if(rows_mode) {
-      out<-rows[intersect(c("row_key","event_id","source_ns","start_date","end_date","visit_id","concept_id","unit_concept_id"),names(rows))]
+      out<-rows[intersect(c("row_key","event_id","source_ns","start_date","end_date","visit_id","concept_id","unit_concept_id","observed_at"),names(rows))]
       out[[name]]<-if(paired).numberRangeValue(rows$v,rows$range_low,rows$range_high) else rows$v
       return(out)
     }
@@ -122,10 +126,11 @@
 }
 .numberDerivedRecord <- function(ctx,node,name,cons) {
   d<-node$derived
+  if(identical(d$kind,"number_aki"))return(.numberAkiRecord(ctx,node,name,cons))
   if(identical(d$kind,"number_daily"))return(.numberDailyRecord(ctx,node,name,cons))
   if((d$kind %||% "") %in% c("number_rows","number_count","number_change"))return(.numberEventRecord(ctx,node,name,cons))
   if(d$kind=="number_column") .numberReject("number_column is valid only inside output number_columns.","number_dependency_invalid")
-  inputs<-d$inputs
+  inputs<-d$inputs;growth<-identical(d$kind,"number_growth")
   # Dependencies are ordinary declarations, never published-symbol lookups.
   records<-lapply(inputs,function(i) {
     n<-.numberDependencyName(name,i$alias);v<-i$variable;attr(v,"name")<-n
@@ -143,6 +148,7 @@
   # Infer from the same selected prefix that runtime operands receive.
   operand<-function(x,j) {
     rec<-records[[j]];meta<-attr(rec$columns[[1]],"number_origin")
+    if(growth&&inherits(x,"integer64"))x<-.clinicalDouble(x)
     x<-.numberPresent(.numberUnwrap(x),inputs[[j]]$variable$number_spec %||% list(),
       unit=meta$unit %||% .numberSourceUnit(ctx,inputs[[j]]$variable),ranges=attr(x,"number_ranges"),
       available=rec$available,offset_allowed=meta$offset_allowed %||% TRUE,canonical=inputs[[j]]$stage=="canonical")
@@ -150,12 +156,13 @@
     x
   }
   empty<-setNames(lapply(seq_along(records),function(j)operand(.numberMaterialize(.reduceTypedNA(records[[j]]$columns[[1]]$type,0L),records[[j]]$columns[[1]]$type),j)),vapply(inputs,function(i)i$alias,""))
-  expression_type<-.numberExpression(d$exprs,as.data.frame(empty),d$result,type_only=TRUE)
+  if(growth).growthInputsCheck(ctx,d,inputs)
+  expression_type<-if(growth)if(d$output %in% c("flag","position_flag"))"integer" else "numeric" else .numberExpression(d$exprs,as.data.frame(empty),d$result,type_only=TRUE)
   r<-d$reducer;type<-if(is.null(r))expression_type else .reduceValueType(r$fn,expression_type)
   out_names<-if(is.null(r))name else .reduceColumnNames(name,r)
   columns<-setNames(lapply(out_names,function(n).fragmentColumn(type,TRUE,"measure")),out_names)
   privacy<-max(c(3L,unlist(lapply(records,function(rec) attr(rec$columns[[1]],"privacy_class")))))
-  if(any(vapply(records,function(rec)identical(attr(rec$columns[[1]],"privacy_class"),2L),logical(1))))privacy<-2L
+  if(growth||any(vapply(records,function(rec)identical(attr(rec$columns[[1]],"privacy_class"),2L),logical(1))))privacy<-2L
   for(n in names(columns))attr(columns[[n]],"privacy_class")<-privacy
   available<-all(vapply(records,function(r)isTRUE(r$available),logical(1)))
   evaluate<-function() {
@@ -170,7 +177,7 @@
       col<-names(records[[j]]$columns)[1L]
       frame[[inputs[[j]]$alias]]<-operand(vals[[j]][[col]][at],j)
     }
-    value<-.numberExpression(d$exprs,frame,d$result)
+    value<-if(growth).growthValues(d,frame) else .numberExpression(d$exprs,frame,d$result)
     if(!available)value[]<-NA
     if(is.null(r)) {out<-base[unique(c(keys,intersect(c("concept_id","unit_concept_id"),names(base))))];out[[name]]<-value;return(out)}
     rows<-base;rows$v<-value
