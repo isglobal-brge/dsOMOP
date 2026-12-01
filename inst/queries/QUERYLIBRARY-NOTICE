@@ -1,0 +1,9 @@
+The pinned OHDSI QueryLibrary source material (definitions and reviewed
+vocabulary SQL ports) is derived from https://github.com/OHDSI/QueryLibrary at
+commit df8a21074b08519e581ca1afb7510468538117a4. Its DESCRIPTION declares the
+Apache License, Version 2.0; the license text is in QUERYLIBRARY-LICENSE.
+
+The ports are modified: parameters are validated and quoted, only fixed
+reference tables may be read, and SQL defects corrected by the port are listed
+in querylibrary_reference_ports.json. Patient SQL is not imported for execution.
+The build scripts preserve the pinned source digest and modification provenance.

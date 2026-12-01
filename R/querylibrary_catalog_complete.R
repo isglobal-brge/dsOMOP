@@ -118,7 +118,9 @@
     # Structural care-site counts are not patient support. Preserve this
     # distinction and suppress/band the counts without inventing person counts.
     df <- .suppressSmallCounts(df, "places_of_service_count")
-    if (nrow(df)) df$places_of_service_count <- .bandCount(df$places_of_service_count)
+    if (nrow(df)) df$places_of_service_count <- vapply(
+      df$places_of_service_count, .bandCount, numeric(1L),
+      band_width = .omopDisclosureSettings()$nfilter_band)
   }
   df
 }
@@ -130,6 +132,8 @@
     PE06 = c("person.year_of_birth_distribution", "Protected year-of-birth distribution; follows the target's public bins."),
     PE12 = c("person.year_of_birth_distribution", "Protected year-of-birth distribution replaces raw extrema and quantiles."),
     PE11 = c("person.birth_month_distribution", "Persons by birth month; no exact birth dates."),
+    PE10 = c("person.birth_month_distribution", "Birth month coarsens the upstream birth-month-and-day distribution; exact birthdays remain private."),
+    PP02 = c("payer_plan.by_plan_concept", "Distinct persons by standardized plan concept replace raw plan source labels and record-based percentages; source strings remain private."),
     CO01 = c("condition.duration_stats", "Protected distribution of each person's mean condition duration; replaces the raw record-frequency curve."),
     CE01 = c("condition_era.length_stats", "Protected condition-era length summary by concept; raw extrema are withheld."),
     DEX23 = c("drug.days_supply_stats", "Protected distribution of each person's mean days supply; replaces raw record summaries."),
@@ -157,6 +161,7 @@
                         vapply(definitions$queries, `[[`, character(1L), "upstream_id"))
   sticky <- .omopQueryLibraryStickyCatalog()
   automatic <- .omopQueryLibraryAutomatic()
+  patient_ports <- .omopQueryLibraryPatientSpecs()
   entries <- list()
   for (query in audit$queries) {
     id <- query$upstream_id
@@ -186,6 +191,8 @@
       entry$disclosure$protection <- "existing_reviewed_analysis_route"
       entry$disclosure$rationale <- paste(query$triage_reason,
                                           "Uses the unchanged target's release contract.")
+    } else if (!is.null(patient_ports[[id]])) {
+      entry <- .omopQueryLibraryPatientEntry(id, query, patient_ports[[id]])
     } else if (public) {
       spec <- .omopQueryLibraryReferenceSpec(id)
       run <- local({ qid <- id; function(handle, ctx, params) {
@@ -249,6 +256,10 @@
             row$redesign_scope == "coarse_public_geography") "fine_geography_with_coarse_aggregate" else "patient_aggregate"
       entry$disclosure$protection <- route
       entry$disclosure$rationale <- paste(query$triage_reason, guidance)
+      if (prepared && row$statistic %in% c("categorical_histogram", "bounded_distinct", "binary_rate")) {
+        entry$meta$route_instructions <- paste(guidance,
+          "Categorical views require a complete domain sealed by the producer or a built-in OMOP domain; analyst-supplied levels alone never authorize a new domain.")
+      }
       if (prepared) entry$meta$sticky_mapping <- as.list(row[1L, , drop = FALSE])
       entry$meta$querylibrary_original_output <- if (prepared) "protected_variant" else "private_only"
     }

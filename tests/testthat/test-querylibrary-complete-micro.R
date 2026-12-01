@@ -15,7 +15,7 @@ test_that("every upstream QueryLibrary definition has an honest disclosure route
   }
   expect_equal(sum(vapply(entries, function(e) {
     identical(e$meta$availability, "preparation_required")
-  }, logical(1))), 143L)
+  }, logical(1))), 49L)
   expect_equal(sum(vapply(entries, function(e) {
     identical(e$meta$availability, "private_only")
   }, logical(1))), 4L)
@@ -78,7 +78,7 @@ test_that("the integrated catalogue discovers every pinned question", {
   expect_length(ours, 201L)
   expect_equal(sum(vapply(ours, function(e) {
     identical(e$meta$availability, "supported")
-  }, logical(1))), 69L)
+  }, logical(1))), 165L)
   # Alias metadata retains the original target so the existing protected
   # mechanism, canonical noise identity and pooling contract remain in force.
   alias <- ours[["dsomop:querylibrary.PE11"]]
