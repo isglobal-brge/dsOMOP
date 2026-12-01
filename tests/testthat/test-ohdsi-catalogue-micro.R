@@ -88,6 +88,9 @@ test_that("state questions automatically use the declared fixed geography varian
   withr::local_options(list(dsomop.tools.mode = "standard"))
   h <- .catalogue_micro_handle(); on.exit(cleanup_handle(h))
   DBI::dbExecute(h$conn, "UPDATE location SET zip = '12345', state = 'private label'")
+  # Forty people linked to one care site cannot supply forty entity counts.
+  expect_equal(nrow(suppressWarnings(.omopAnalysisRun(h, "achilles.1102"))), 0L)
+  DBI::dbExecute(h$conn, "UPDATE person SET care_site_id = person_id")
   for (ids in list(c(1100L, 1101L), c(1102L, 1103L))) {
     a <- suppressWarnings(.omopAnalysisRun(h, paste0("achilles.", ids[1L])))
     b <- suppressWarnings(.omopAnalysisRun(h, paste0("achilles.", ids[2L])))
