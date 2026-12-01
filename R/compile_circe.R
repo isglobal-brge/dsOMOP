@@ -29,9 +29,9 @@
   h <- .compileDialect(ctx)
   if (!is.null(options$start_field)) predicate <- paste(c(predicate, "n.end_date >= n.start_date"), collapse = " AND ")
   cond <- character()
-  if (!is.null(options$age)) {
+  if (!is.null(options[["age"]])) {
     year <- .sqlYear(h, "n.start_date")
-    cond <- c(cond, .circeNumericSql(h, paste0("(", year, " - cp.year_of_birth)"), options$age))
+    cond <- c(cond, .circeNumericSql(h, paste0("(", year, " - cp.year_of_birth)"), options[["age"]]))
   }
   if (!is.null(options$age_end)) cond <- c(cond, .circeNumericSql(h,
     paste0("(", .sqlYear(h, "n.end_date"), " - cp.year_of_birth)"), options$age_end))
@@ -51,20 +51,24 @@
     date <- .sqlDateLiteral(h, options[[key]])
     predicate <- paste(c(predicate, paste0("(n.start_date <= ", date, " AND n.end_date >= ", date, ")")), collapse = " AND ")
   }
-  if (!is.null(options$gender)) cond <- c(cond,
-    .sqlIdInPredicate("cp.gender_concept_id", unlist(options$gender)))
+  if (!is.null(options[["gender"]])) cond <- c(cond,
+    .sqlIdInPredicate("cp.gender_concept_id", unlist(options[["gender"]])))
   if (!is.null(options$gender_set)) {
     resolved <- .compileConceptSet(ctx, options$gender_set)
     test <- .conceptPredicateSql("cp.gender_concept_id", resolved)
     if (isTRUE(options$gender_exclude)) test <- paste0("NOT (", test, ")")
     cond <- c(cond, test)
   }
-  if (!is.null(options$visit_set)) {
+  if (!is.null(options$visit_set) || !is.null(options$visit_concepts)) {
     if (!"visit_id" %in% names(catalogue$refused)) .irReject("linked visit predicate needs an event visit role", field = "/circe/visit_set")
-    pred <- .conceptPredicateSql("cv.visit_concept_id", .compileConceptSet(ctx, options$visit_set))
-    if (isTRUE(options$visit_exclude)) pred <- paste0("NOT (", pred, ")")
+    pred <- character()
+    if (!is.null(options$visit_set)) {
+      pred <- .conceptPredicateSql("cv.visit_concept_id", .compileConceptSet(ctx, options$visit_set))
+      if (isTRUE(options$visit_exclude)) pred <- paste0("NOT (", pred, ")")
+    }
+    if (!is.null(options$visit_concepts)) pred <- c(pred, .sqlIdInPredicate("cv.visit_concept_id", unlist(options$visit_concepts)))
     predicate <- paste(c(predicate, paste0("EXISTS (SELECT 1 FROM ", .populationTable(ctx, "visit_occurrence"),
-      " cv WHERE cv.visit_occurrence_id = n.visit_id AND ", pred, ")")), collapse = " AND ")
+      " cv WHERE cv.visit_occurrence_id = n.visit_id AND ", paste(pred, collapse = " AND "), ")")), collapse = " AND ")
   }
   for (f in options$concept_filters) {
     col <- .predicateResolve(catalogue, f$column, "/circe/concept_filters")

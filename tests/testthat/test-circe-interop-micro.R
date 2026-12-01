@@ -80,6 +80,38 @@ test_that("Circe phases, windows, date adjustment, censoring and collapse execut
     Occurrence = list(Type = 2L, Count = 1L), EndWindow = list(
       Start = list(Days = 0L, Coeff = 1L), End = list(Days = 0L, Coeff = 1L), UseIndexEnd = TRUE))))
   expect_equal(rows(x)$cohort_start_date, c("2020-01-10", "2020-02-01"))
+
+  DBI::dbExecute(h$conn, "DELETE FROM visit_occurrence")
+  DBI::dbWriteTable(h$conn, "visit_occurrence", data.frame(visit_occurrence_id = 1:3,
+    person_id = 1L, visit_concept_id = c(9201L, 9202L, 9202L),
+    visit_start_date = c("2020-01-01", "2020-01-10", "2020-01-10"),
+    visit_end_date = c("2020-01-02", "2020-01-11", "2020-01-11")), append = TRUE)
+  DBI::dbExecute(h$conn, "UPDATE condition_occurrence SET visit_occurrence_id = CASE condition_occurrence_id WHEN 1 THEN 1 WHEN 2 THEN 2 END")
+  DBI::dbExecute(h$conn, "UPDATE measurement SET visit_occurrence_id = CASE measurement_id WHEN 1 THEN 2 END")
+  x <- definition
+  x$ConceptSets <- list(list(id = 0L, expression = list(items = list(list(concept = list(CONCEPT_ID = 9201L))))))
+  selectors <- list(VisitType = list(list(CONCEPT_ID = 9201L), list(CONCEPT_ID = 9202L)),
+    VisitTypeCS = list(CodesetId = 0L, IsExclusion = TRUE))
+  x$PrimaryCriteria$CriteriaList <- list(list(ConditionOccurrence = selectors))
+  expect_equal(rows(x)$cohort_start_date, "2020-01-10")
+  x$AdditionalCriteria <- list(Type = "ALL", CriteriaList = list(list(
+    Criteria = list(Measurement = c(selectors, list(ValueAsNumber = list(Op = "gte", Value = 11.99995),
+      Age = list(Op = "gte", Value = 50.9)))), RestrictVisit = TRUE,
+    Occurrence = list(Type = 2L, Count = 1L))))
+  expect_equal(rows(x)$cohort_start_date, "2020-01-10")
+  DBI::dbExecute(h$conn, "UPDATE measurement SET visit_occurrence_id = 3 WHERE measurement_id = 1")
+  expect_equal(nrow(rows(x)), 0L)
+  x$AdditionalCriteria <- NULL
+  x$PrimaryCriteria$CriteriaList[[1L]]$ConditionOccurrence$VisitType <- list(list(CONCEPT_ID = 9201L))
+  expect_equal(nrow(rows(x)), 0L)
+
+  DBI::dbExecute(h$conn, "UPDATE observation_period SET observation_period_end_date = '2021-12-31' WHERE person_id = 1")
+  x <- definition
+  x$PrimaryCriteria$CriteriaList <- list(list(ObservationPeriod = list(AgeAtEnd = list(Op = "eq", Value = 61.9))))
+  expect_equal(rows(x)$subject_id, "1")
+  x$ConceptSets <- list(list(id = 0L, expression = list(items = list(list(concept = list(CONCEPT_ID = 8507L))))))
+  x$PrimaryCriteria$CriteriaList <- list(list(ConditionOccurrence = list(GenderCS = list(CodesetId = 0L))))
+  expect_equal(nrow(rows(x)), 4L)
 })
 
 test_that("Circe additions retain structural caps and typed demographic admission", {
