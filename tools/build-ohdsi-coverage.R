@@ -14,6 +14,7 @@ original_achilles <- paste0("dsomop:achilles.",
   getFromNamespace(".achilles_catalog_static", "dsOMOP")()$analysis_id)
 rows <- lapply(registry, function(e) {
   list(name = e$name, adapter = e$meta$adapter, mode = e$mode,
+    description = e$description, parameters = e$params,
     change = if (grepl("^dsomop:(querylibrary|hades)[.]", e$name) ||
       (grepl("^dsomop:achilles[.]", e$name) && !e$name %in% original_achilles))
       "added_catalogue_entry" else "updated_metadata_or_protection",
