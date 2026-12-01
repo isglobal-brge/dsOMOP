@@ -514,6 +514,16 @@
                stringsAsFactors = FALSE)
   strata$stratum_order <- suppressWarnings(as.numeric(
     sub$stratum_order[match(strata$stratum, sub$stratum)]))
+  .dsomopReleaseRecordFinish(policy, protection, owner, strata, h_noisy, n_only)
+}
+
+.dsomopReleaseRecordFinish <- function(policy, protection, owner, strata, h_noisy, n_only = FALSE) {
+  support <- .dsomopReleaseSupport()
+  J <- .DSOMOP_RELEASE_LATTICE
+  K <- max(1L, as.integer(owner$cap))
+  frac <- owner$allocation
+  value_grid <- owner$value_grid %||% .dsomopReleaseRecordValueGrid()
+  value_keys <- .dsomopReleaseBinKeys(value_grid)
   shown <- .dsomopReleaseRecordDisplay(strata$n_noisy, strata$r_noisy, K)
   strata$n_display <- shown$n
   strata$r_display <- shown$r

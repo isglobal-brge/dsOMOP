@@ -158,7 +158,7 @@ test_that("co-occurrence counts, ranks and string strata share suppression and b
   DBI::dbExecute(h$conn, "INSERT INTO condition_occurrence SELECT condition_occurrence_id + 100, person_id, 2, condition_start_date, condition_start_datetime, condition_end_date, condition_end_datetime, condition_type_concept_id, condition_status_concept_id, stop_reason, provider_id, visit_occurrence_id, visit_detail_id, condition_source_value, condition_source_concept_id, condition_status_source_value FROM condition_occurrence")
   DBI::dbExecute(h$conn, "UPDATE condition_occurrence SET condition_concept_id = 3 WHERE person_id <= 2 AND condition_concept_id = 2")
   row <- .omopAchillesUpstream(); row <- row[row$analysis_id == 424, , drop = FALSE]
-  out <- .omopAchillesPairCounts(h, list(), row)
+  out <- .omopAchillesSqlPairs(h, list(), row)
   expect_setequal(paste(out$stratum_1, out$stratum_2), c("1 2", "2 1"))
   expect_true(all(out$count_value %% 5 == 0))
   expect_equal(as.numeric(out$stratum_4), out$count_value)
