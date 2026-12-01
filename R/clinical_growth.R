@@ -40,8 +40,8 @@
   valid<-is.finite(age)&age>=0&frame$sex %in% c(1,2)
   if(d$reference=="who2006")valid<-valid&months<60 else
     valid<-valid&months>=60&months<if(d$indicator=="weight_for_age")121 else 229
-  height<-if(is.null(frame$height))rep(NA_real_,n) else frame$height
-  weight<-if(is.null(frame$weight))rep(NA_real_,n) else frame$weight
+  height<-if(d$indicator=="weight_for_age"||is.null(frame$height))rep(NA_real_,n) else frame$height
+  weight<-if(d$indicator=="height_for_age"||is.null(frame$weight))rep(NA_real_,n) else frame$weight
   if(d$reference=="who2007"&&d$measure=="length")height<-height-.7
   if(d$indicator!="weight_for_age")valid<-valid&is.finite(height)&height>0
   if(d$indicator!="height_for_age") {
