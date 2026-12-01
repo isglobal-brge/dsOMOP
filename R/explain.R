@@ -8,7 +8,7 @@
   "number.daily", "number.presentation", "number.rows", "number.count", "number.change", "number.expression", "number.columns",
   "date.presentation", "date.elapsed", "output.concept_labels", "concept_set", "event", "event.unit", "event.on_missing_table", "interval",
   "interval.ingredient", "interval.stockpile", "population.index",
-  "population.first_eligible", "population.any_of", "population.criteria",
+  "population.first_eligible", "population.any_of", "population.criteria", "population.pregnancy_hip",
   "population.parent", "population.setop", "population.match",
   "population.coverage.union", "criteria.not", "criteria.age",
   "window.anchor.source", "variable.reducer", "variable.derived",

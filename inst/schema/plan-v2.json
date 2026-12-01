@@ -1470,6 +1470,24 @@
         }
       }
     },
+    "pregnancy_hip_source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pregnancy_hip"],
+      "properties": {
+        "pregnancy_hip": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "start_date": {"type": ["string", "null"], "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "default": null},
+            "end_date": {"type": ["string", "null"], "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "default": null},
+            "min_age": {"type": "integer", "minimum": 0, "maximum": 120, "default": 15},
+            "max_age": {"type": "integer", "minimum": 0, "maximum": 120, "default": 55},
+            "outcome": {"enum": ["all", "LB", "SB", "SA", "AB", "ECT", "DELIV", "PREG"], "default": "all"}
+          }
+        }
+      }
+    },
     "index": {
       "type": "object",
       "additionalProperties": false,
@@ -1479,6 +1497,9 @@
       "properties": {
         "source": {
           "oneOf": [
+            {
+              "$ref": "#/$defs/pregnancy_hip_source"
+            },
             {
               "$ref": "#/$defs/source_ref"
             },

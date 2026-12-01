@@ -561,9 +561,13 @@
   kind <- names(ref)[[1L]]
   nulls <- function(cols) .populationNulls(h, cols)
   key <- function(x) .sqlLosslessKey(h, x)
-  if (identical(kind, "cohort_definition_id")) {
-    cid <- as.integer(unlist(ref[[1L]]))
-    tag <- paste0("cohort:", format(cid, scientific = FALSE))
+  if (kind %in% c("cohort_definition_id", "pregnancy_hip")) {
+    pregnancy <- identical(kind, "pregnancy_hip")
+    cid <- if (pregnancy) 0L else as.integer(unlist(ref[[1L]]))
+    tag <- if (pregnancy) "hip:pregnancy" else paste0("cohort:", format(cid, scientific = FALSE))
+    cohort_source <- if (pregnancy) .derivedPregnancyIndexTable(ctx, ref[[1L]]) else
+      paste0(.populationCohortTable(ctx), " d WHERE d.cohort_definition_id = ", .sqlIntegerLiteral(h, cid))
+    if (pregnancy) cohort_source <- paste0(cohort_source, " d")
     text_key <- .omopConcatSql(legacy, .compileTextLiteral(paste0(cid, ":")),
                                .sqlLosslessKeyText(h, "c.subject_id"), "':'",
                                .sqlDateText(h, "c.cohort_start_date"), "':'",
@@ -585,8 +589,7 @@
     body <- paste0("SELECT ", paste(paste0(cols, " AS ", names(cols)), collapse = ", "),
                    " FROM (SELECT DISTINCT d.subject_id AS subject_id, d.cohort_start_date AS ",
                    "cohort_start_date, d.cohort_end_date AS cohort_end_date FROM ",
-                   .populationCohortTable(ctx), " d WHERE d.cohort_definition_id = ",
-                   .sqlIntegerLiteral(h, cid), ") c WHERE c.cohort_start_date IS NOT NULL")
+                   cohort_source, ") c WHERE c.cohort_start_date IS NOT NULL")
     return(list(body = body, deps = character(0), tag = tag))
   }
   if (!kind %in% c("event", "interval")) {

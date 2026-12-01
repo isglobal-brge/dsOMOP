@@ -140,6 +140,9 @@
        anyDuplicated(names(spec)))) {
     stop("Cohort spec must be a uniquely named list.", call. = FALSE)
   }
+  if (identical(spec$type, "pregnancy_hip")) {
+    return(.derivedPregnancyCohort(handle, spec, mode, cohort_id, ctx))
+  }
   unknown_spec <- setdiff(names(spec) %||% character(0),
                           c("type", "concept_set", "value_threshold",
                             "value_bin", "inclusion_criteria"))

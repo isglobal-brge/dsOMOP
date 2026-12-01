@@ -12,7 +12,7 @@
   scale <- c(kg = 1e6, g = 1000, mg = 1, ug = .001, mcg = .001,
              ng = 1e-6, L = 1000, l = 1000, mL = 1, ml = 1, uL = .001,
              `[iU]` = 1, IU = 1, `[IU]` = 1, mmol = 1, mol = 1000)
-  unit <- c(rep("mg", 7), rep("mL", 5), rep("IU", 3), rep("mmol", 2))
+  unit <- c(rep("mg", 6), rep("mL", 5), rep("IU", 3), rep("mmol", 2))
   names(unit) <- names(scale)
   data.frame(unit = unname(unit[code]), scale = unname(scale[code]))
 }

@@ -99,6 +99,7 @@
   population.index = c("date_add_days", "least_greatest", "date_text"),
   population.first_eligible = character(0),
   population.any_of = character(0),
+  population.pregnancy_hip = c("session_table"),
   population.criteria = c("date_add_days"),
   population.parent = character(0),
   population.setop = character(0),

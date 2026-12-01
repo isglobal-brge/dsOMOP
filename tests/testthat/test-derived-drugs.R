@@ -12,6 +12,8 @@
 }
 
 test_that("doses normalize mass, quantified packs and denominator units", {
+  expect_equal(.derivedUnits(c("kg", "ug", "L", "IU", "mol"))$scale, c(1e6, .001, 1000, 1, 1000))
+  expect_equal(.derivedUnits(c("kg", "ug", "L", "IU", "mol"))$unit, c("mg", "mg", "mL", "IU", "mmol"))
   f <- .derivedDrugFixture()
   # Synthetic DDD, deliberately unrelated to any index value.
   ref <- data.frame(ingredient_concept_id = 11L, route_concept_id = 1L, ddd = .75, unit = "g")
