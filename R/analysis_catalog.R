@@ -4527,7 +4527,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
       sanitized[[pname]] <- .derivedDddReference(val)
       next
     }
-    if (identical(entry$name, "dsomop:cm.effect_estimate") && identical(pname, "outcome_definition")) {
+    if (identical(entry$meta$alias_target %||% entry$name, "dsomop:cm.effect_estimate") && identical(pname, "outcome_definition")) {
       sanitized[[pname]] <- .omopControlOutcome(val)
       next
     }
@@ -4740,7 +4740,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
 #' @keywords internal
 .omopAnalysisResolveScope <- function(handle, scope = NULL, combine = "union",
                                       ctx = NULL) {
-  private <- .cohortPrivateContext(ctx)
+  .cohortPrivateContext(ctx)
   if (is.null(scope)) return(NULL)
 
   # Normalise to a list of scope sources. A single omop.table frame is itself a
@@ -4752,7 +4752,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     list(scope)
   }
   sources <- Filter(Negate(is.null), sources)
-  if (length(sources) == 0) return(NULL)
+  if (length(sources) == 0) stop("Analysis scope contains no population.", call. = FALSE)
 
   cohorts <- character(0)
   for (src in sources) {
@@ -4764,7 +4764,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     }
   }
   cohorts <- cohorts[!is.na(cohorts) & nzchar(cohorts)]
-  if (length(cohorts) == 0) return(NULL)
+  if (length(cohorts) == 0) stop("Analysis scope contains no population.", call. = FALSE)
 
   # Fold multiple cohort sources into one scoped temp cohort on subject_id.
   combine <- match.arg(tolower(combine), c("union", "intersect"))
@@ -4782,7 +4782,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
 
   # Re-gate the final scope BEFORE running (fail-closed).
   count_sql <- paste0("SELECT COUNT(DISTINCT subject_id) AS n FROM ", scoped)
-  if (!private) .assertMinPersons(handle = handle, sql = count_sql)
+  .assertMinPersons(handle = handle, sql = count_sql)
   scoped
 }
 
@@ -5461,9 +5461,10 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
   # One read snapshot for the whole run (dsOMOP 2.10.3, review R03): support,
   # owners, overlays and the fixed-synopsis generation read one data state.
   if (!.dsomopReadSnapshotActive(handle)) {
-    out <- .dsomopWithReadSnapshot(handle, .omopAnalysisRun(
+    out <- tryCatch(.dsomopWithReadSnapshot(handle, .omopAnalysisRun(
       handle, name, params = params, scope = scope, combine = combine,
-      assign = assign, assign_date_handling = assign_date_handling))
+      assign = assign, assign_date_handling = assign_date_handling)),
+      error = .omopAnalysisSchemaError)
     return(out)
   }
   temp_tables_before <- unique(handle$temp_tables %||% character(0))
@@ -5516,11 +5517,6 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
   # An always-protected view (a threshold view of one protected histogram)
   # without its mechanism returns a stable unavailable status after only the
   # parent admission: its raw tail support is never re-tested (B09).
-  if (!is.null(release_route) &&
-      identical(release_route$protection, "unavailable")) {
-    return(.omopToolsReleaseUnavailable(handle, sanitized, release_contract,
-                                        release_route, snap))
-  }
   release_protected <- !is.null(release_route) &&
     release_route$protection %in% .DSOMOP_RELEASE_PROTECTED &&
     !isTRUE(release_contract$mixed)
@@ -5596,13 +5592,14 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     if (two_population) {
       scoped_pair <- .omopAnalysisResolveScopePair(handle, scope, combine)
     } else {
-      # These native derivations keep scope materialisation private. Their
-      # existing final assignment/aggregate gate is the support boundary.
-      scope_ctx <- if (entry$name %in% paste0("dsomop:derived.",
-        c("dose", "polypharmacy", "pregnancy", "pathways"))) .planContext(handle, NULL) else NULL
-      if (!is.null(scope_ctx)) on.exit(.planContextClose(scope_ctx), add = TRUE)
-      scoped <- .omopAnalysisResolveScope(handle, scope, combine, ctx = scope_ctx)
+      scoped <- .omopAnalysisResolveScope(handle, scope, combine)
     }
+  }
+
+  .omopAnalysisCheckDependencies(handle, entry)
+  if (!is.null(release_route) && identical(release_route$protection, "unavailable")) {
+    return(.omopToolsReleaseUnavailable(handle, sanitized, release_contract,
+                                        release_route, snap))
   }
 
   # Protected route: the contract computes person-level bounded contributions

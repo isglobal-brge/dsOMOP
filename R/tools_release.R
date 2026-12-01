@@ -282,6 +282,23 @@
 # of protected components is shown) or "presentation". Each class names its
 # quantizer.
 .DSOMOP_RELEASE_PARAM_CLASSES <- list(
+  start_date = list(class = "computation", quantizer = "calendar_start"),
+  end_date = list(class = "computation", quantizer = "calendar_end"),
+  gap_days = list(class = "computation", quantizer = "day_duration"),
+  prior_days = list(class = "computation", quantizer = "day_duration"),
+  followup_days = list(class = "computation", quantizer = "day_duration"),
+  treatment_days = list(class = "computation", quantizer = "day_duration"),
+  outcome_days = list(class = "computation", quantizer = "day_duration"),
+  procedure_prior_days = list(class = "computation", quantizer = "day_duration"),
+  measurement_window_days = list(class = "computation", quantizer = "day_duration"),
+  minimum_era_days = list(class = "computation", quantizer = "duration_grid"),
+  calendar_year = list(class = "computation", quantizer = "calendar_year"),
+  calendar_month = list(class = "computation", quantizer = "calendar_month"),
+  measurement_upper = list(class = "computation", quantizer = "value_threshold"),
+  atc_level = list(class = "computation", quantizer = "discrete"),
+  outcome_definition = list(class = "computation", quantizer = "discrete_definition"),
+  attrition_spec = list(class = "computation", quantizer = "structured_definition"),
+  ddd_reference = list(class = "private_assignment", quantizer = "private_definition"),
   tar_start_offset = list(class = "computation", quantizer = "window_start"),
   tar_end_offset = list(class = "computation", quantizer = "window_end"),
   covariate_start_offset = list(class = "computation",
@@ -342,6 +359,8 @@
 #' @keywords internal
 .dsomopReleaseParamClass <- function(spec) {
   type <- spec$type %||% ""
+  if (identical(type, "reference_text"))
+    return(list(class = "public_vocabulary", quantizer = "discrete"))
   if (type %in% c("enum", "bool", "concept_id")) {
     return(list(class = "computation", quantizer = "discrete"))
   }
@@ -379,6 +398,8 @@
                                            character(1L)))
   effective <- sanitized
   changes <- list()
+  if (!is.null(sanitized$start_date) || !is.null(sanitized$end_date))
+    .validateAggregateDateBounds(sanitized$start_date, sanitized$end_date, "Analysis window")
   number <- function(value) suppressWarnings(as.numeric(value))
   record <- function(name, requested, value, rule) {
     if (!identical(as.character(requested), as.character(value))) {
@@ -391,11 +412,20 @@
     spec <- by_name[[name]]
     if (is.null(spec)) next
     cls <- .dsomopReleaseParamClass(spec)
-    if (is.null(cls)) next
+    if (is.null(cls)) stop("Unclassified aggregate parameter: ", name, ".", call. = FALSE)
     value <- sanitized[[name]]
     q <- cls$quantizer
     if (q %in% c("discrete", "display_integer", "declared_range",
-                 "released_threshold", "model_features", "calibration_bins")) {
+                 "released_threshold", "model_features", "calibration_bins",
+                 "discrete_definition")) {
+      next
+    }
+    if (q == "structured_definition") {
+      record(name, value, .dsomopReleaseSnapDefinition(value), q)
+      next
+    }
+    if (q %in% c("calendar_start", "calendar_end")) {
+      record(name, value, .dsomopReleaseSnapDate(value, q == "calendar_end"), q)
       next
     }
     x <- number(value)
@@ -429,6 +459,9 @@
       age_band = .dsomopReleaseSnap(x, c(5, 10, 20)),
       reference_year = .dsomopToolsReferenceYear(),
       probability = .dsomopReleaseSnap(x, .dsomopReleaseProbabilityGrid()),
+      calendar_year = .dsomopReleaseSnap(x, 1900:2100),
+      calendar_month = .dsomopReleaseSnap(x, 1:12),
+      value_threshold = .dsomopReleaseSnap(x, .dsomopReleaseThresholdGrid()),
       x
     )
     text <- if (identical(q, "probability")) {
@@ -437,6 +470,80 @@
     record(name, value, text, q)
   }
   list(effective = effective, changes = changes)
+}
+
+# Fixed, data-independent thresholds. Dates use calendar months; scalar
+# measurements use the signed 1-2-5 grid, with finite saturation at 10^12.
+.dsomopReleaseThresholdGrid <- function() {
+  positive <- sort(unique(c(outer(c(1, 2, 5), 10^(-12:12)))))
+  c(-rev(positive), 0, positive)
+}
+
+.dsomopReleaseSnapDate <- function(value, end = FALSE) {
+  first <- as.Date(format(as.Date(value), "%Y-%m-01"))
+  as.character(if (end) seq(first, by = "month", length.out = 2L)[2L] - 1L else first)
+}
+
+# Aggregate attrition accepts a closed recipe/cohort definition. Its public
+# concept identities and schema versions are discrete; numeric literals and
+# temporal boundaries select patients and must be coarsened recursively too.
+# Private recipe execution outside this aggregate route retains exact inputs.
+.dsomopReleaseSnapDefinition <- function(x, key = "", parent = "") {
+  discrete <- c("concepts", "concept_ids", "concept_set", "concept_sets", "ids",
+    "include", "exclude", "cohort_id", "cohort_ids", "cohort_definition_id",
+    "cohort_definition_ids", "cohorts", "version", "language_version",
+    "schema_version", "atc_level", "value_bin")
+  if (key %in% discrete || grepl("(^|_)concept_ids?$", key)) return(x)
+  # Native scope permits both a scalar cohort reference and a cohort object.
+  # Preserve only the reference; the object's boundary fields still recurse.
+  if (identical(key, "cohort") && !is.list(x)) return(x)
+  if (is.list(x)) {
+    # Predicate values inherit their column's meaning. Concept identities are
+    # discrete; calendar years/months must not become measurement thresholds.
+    if (is.character(x$var) && length(x$var) == 1L && !is.null(x$value)) {
+      column <- x$var
+      if (grepl("(^|_)concept_id$", column)) return(x)
+      grid <- if (grepl("(^|_)year($|_)", column)) 1900:2100 else
+        if (grepl("(^|_)month($|_)", column)) 1:12 else NULL
+      if (!is.null(grid)) {
+        walk <- function(v) {
+          if (is.list(v)) return(lapply(v, walk))
+          if (!is.numeric(v)) return(v)
+          out <- vapply(v, .dsomopReleaseSnap, numeric(1L), grid = grid)
+          if (is.integer(v)) as.integer(out) else out
+        }
+        x$value <- walk(x$value)
+        return(x)
+      }
+    }
+    for (i in seq_along(x)) x[i] <- list(.dsomopReleaseSnapDefinition(
+      x[[i]], if (is.null(names(x))) key else names(x)[i], key))
+    return(x)
+  }
+  if (is.character(x) && length(x) && all(is.na(x) | grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}$", x)))
+    return(vapply(x, .dsomopReleaseSnapDate, "", end = grepl("end|upper", key)))
+  # Legacy cohort and recipe parsers accept numeric strings for offsets and
+  # scalar predicates. Keep their wire type, but quantize the parsed boundary
+  # exactly as for a numeric literal; quoting a number must not bypass a grid.
+  numeric_key <- key %in% c("min", "max", "minimum", "maximum", "lower", "upper",
+    "start", "end", "offset", "n", "count", "value", "lit", "before", "after",
+    "gap", "persistence", "pad", "tolerance") ||
+    grepl("day|offset|window|duration|lookback|washout|age|year|month", key)
+  parsed <- if (numeric_key && is.character(x) && length(x))
+    suppressWarnings(as.numeric(x)) else NULL
+  # Match the consumer's numeric parser, including hexadecimal/exponent forms.
+  numeric_text <- length(parsed) > 0L && all(is.finite(parsed))
+  if (numeric_text) x <- parsed
+  if (!is.numeric(x) || !length(x)) return(x)
+  temporal <- grepl("day|offset|window|duration|lookback|washout", paste(key, parent)) ||
+    key %in% c("before", "after", "gap", "persistence", "pad", "tolerance") ||
+    parent %in% c("start", "end", "temporal")
+  grid <- if (temporal) .dsomopReleaseSignedDayGrid() else
+    if (grepl("(^|[ _])age($|[ _])", paste(key, parent))) .dsomopReleaseAgeGrid() else
+    if (key == "year") 1900:2100 else if (key == "month") 1:12 else .dsomopReleaseThresholdGrid()
+  result <- vapply(x, function(v) if (is.na(v)) v else .dsomopReleaseSnap(v, grid), numeric(1L))
+  if (numeric_text) .dsomopReleaseIntegerText(result) else
+    if (is.integer(x)) as.integer(result) else result
 }
 
 # --- Keys, person tokens and contribution fingerprints ------------------------

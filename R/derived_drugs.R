@@ -3,7 +3,9 @@
 .derivedDate <- function(x) {
   if (inherits(x, "Date")) return(x)
   if (is.numeric(x)) return(as.Date(x, origin = "1970-01-01"))
-  as.Date(as.character(x))
+  # Invalid CDM dates are missing dates, independently of row/chunk order.
+  # Format guessing can throw only when the first nonmissing value is invalid.
+  as.Date(as.character(x), format = "%Y-%m-%d")
 }
 
 .derivedUnits <- function(code) {
@@ -177,12 +179,13 @@
     labels <- labels[c(TRUE, labels[-1L] != labels[-length(labels)])]
     paste(labels, collapse = " > ")
   })
-  unlist(paths, use.names = TRUE)
+  if (!length(paths)) character() else unlist(paths, use.names = TRUE)
 }
 
 .derivedPathCounts <- function(paths) {
   # Every element represents ONE distinct person. Labels of rare complete
   # sequences never reach the released frame, including as attributes/names.
+  if (!length(paths)) return(data.frame(pathway = character(), person_count = numeric()))
   count <- table(unname(paths))
   threshold <- .omopDisclosureSettings()$nfilter_tab
   small <- count < threshold
