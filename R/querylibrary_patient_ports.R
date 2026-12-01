@@ -138,7 +138,12 @@
 
 .omopQueryLibraryPatientRun <- function(handle, ctx, params, spec) {
   from <- paste0(.qualifyTable(handle, spec$table, handle$cdm_schema), " x")
-  where <- "x.person_id IS NOT NULL"
+  # Event keys are not evidence of people. Require a real person row without
+  # joining it into the event stream (duplicate person rows cannot multiply
+  # counts in ports that do not otherwise need person attributes).
+  where <- c("x.person_id IS NOT NULL", paste0("EXISTS (SELECT 1 FROM ",
+    .qualifyTable(handle, "person", handle$cdm_schema),
+    " valid_person WHERE valid_person.person_id = x.person_id)"))
   if (!is.null(spec$concept)) {
     cid <- suppressWarnings(as.numeric(params$concept_id %||% 0))
     if (!is.finite(cid) || cid < 0 || cid != floor(cid)) stop("Invalid concept_id.", call. = FALSE)
@@ -264,7 +269,7 @@
   disc$protection <- "fixed_coarsening_distinct_person_suppression_and_banding"
   disc$rationale <- paste("Every released stratum has its own distinct-person count; the common gate suppresses small support and bands all counts.", semantics)
   disc$disclosive <- TRUE
-  tables <- unique(c(spec$table, if (isTRUE(spec$gender) || spec$metric == "age" || any(spec$group %in% c("age_band", "first_age_band"))) "person",
+  tables <- unique(c(spec$table, "person",
                      if (any(spec$group %in% c("care_site", "visit_place"))) "care_site",
                      if (identical(spec$group, "visit_place")) "visit_occurrence",
                      if (identical(spec$group, "specialty")) "provider",
