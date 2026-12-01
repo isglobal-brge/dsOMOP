@@ -266,7 +266,9 @@
 #' @keywords internal
 .classifyConceptRoleHeuristic <- function(table, column) {
   if (grepl("_concept_id$", column)) {
-    if (grepl("_source_concept_id$", column)) return("source_concept")
+    if (column %in% .standardVisitConceptColumns() &&
+        table %in% c("visit_occurrence", "visit_detail")) return("attribute_concept")
+    if (.sourceConceptColumn(column, table)) return("source_concept")
     if (grepl("_type_concept_id$", column)) return("type_concept")
     return("domain_concept")
   }
@@ -1298,7 +1300,7 @@
         length(.untypedIdentifierColumns(
           col_name, reviewed = .PERSON_KEY_COLS(), allow_concepts = TRUE
         )) > 0L
-      col_df$is_sensitive[j] <- .detectSensitiveColumns(col_name)
+      col_df$is_sensitive[j] <- .detectSensitiveColumns(col_name, tbl_name)
       col_df$is_blocked[j] <- col_df$is_sensitive[j] ||
         col_df$is_untyped_identifier[j]
       # Informational assignment classification; aggregate flags above retain
@@ -1308,6 +1310,7 @@
         !.assignmentBlockedColumn(col_name, col_df[j, , drop = FALSE])
     }
 
+    attr(col_df, "cdm_table") <- tbl_name
     columns[[tbl_name]] <- col_df
 
     # Update has_person_id in tables
@@ -1437,7 +1440,9 @@
   if (!grepl("_concept_id$", field)) return("non_concept")
 
   # Source concept IDs
-  if (grepl("_source_concept_id$", field)) return("source_concept")
+  if (field %in% .standardVisitConceptColumns() &&
+      table %in% c("visit_occurrence", "visit_detail")) return("attribute_concept")
+  if (.sourceConceptColumn(field, table)) return("source_concept")
 
   # Type concepts
   if (!is.na(fk_domain) && tolower(fk_domain) == "type concept") return("type_concept")
@@ -1466,6 +1471,10 @@
 #' at blueprint-build time; results are stored in \code{is_blocked} and
 #' enforced by \code{.compileSelect()} in extraction and all profiling
 #' endpoints.
+#' Reviewed standard Visit concepts, including the CDM 5.3 admission field
+#' \code{admitting_source_concept_id}, are classified by their registered table
+#' and CDM meaning rather than the word \code{source}. Without table context,
+#' source-concept names remain blocked.
 #'
 #' @section Security Rationale:
 #' Sensitive columns fall into three disclosure categories:
@@ -1508,9 +1517,10 @@
 #' }
 #'
 #' @param column_name Character; column name
+#' @param table Optional registered CDM table, for reviewed standard concept fields.
 #' @return Logical
 #' @keywords internal
-.detectSensitiveColumns <- function(column_name) {
+.detectSensitiveColumns <- function(column_name, table = NULL) {
   # Metadata from an unfamiliar driver must never become safe through a failed
   # or partial name conversion.
   if (!is.character(column_name) || length(column_name) != 1L ||
@@ -1534,7 +1544,7 @@
     # Source-system values (all tables): free text from EHR
     "_source_value$",
     # Source concept IDs (may reveal source-system coding)
-    "_source_concept_id$",
+
     # Free-text string values
     "^value_as_string$",
     "^value_source_value$",
@@ -1569,7 +1579,8 @@
     # CARE_SITE: potentially identifying
     "^care_site_name$"
   )
-  any(vapply(sensitive_patterns, function(p) grepl(p, column_name), logical(1)))
+  .sourceConceptColumn(column_name, table) ||
+    any(vapply(sensitive_patterns, function(p) grepl(p, column_name), logical(1)))
 }
 
 # --- Schema Resolution ---

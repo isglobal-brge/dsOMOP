@@ -3074,7 +3074,8 @@
   # Try to find concept column from column names
   possible <- grep("_concept_id$", names(df), value = TRUE)
   # Filter out type and source concepts
-  possible <- possible[!grepl("_type_concept_id$|_source_concept_id$", possible)]
+  possible <- possible[!grepl("_type_concept_id$", possible) &
+    !.sourceConceptColumn(possible) & !possible %in% .standardVisitConceptColumns()]
   if (length(possible) > 0) concept_col <- possible[1]
 
   if (is.null(concept_col) || !concept_col %in% names(df)) {
@@ -3386,7 +3387,8 @@
 
   # Find concept column
   possible <- grep("_concept_id$", names(df), value = TRUE)
-  possible <- possible[!grepl("_type_concept_id$|_source_concept_id$", possible)]
+  possible <- possible[!grepl("_type_concept_id$", possible) &
+    !.sourceConceptColumn(possible) & !possible %in% .standardVisitConceptColumns()]
   concept_col <- if (!is.null(default_concept_col) &&
                      default_concept_col %in% names(df)) {
     default_concept_col
@@ -4253,7 +4255,8 @@
 
   # Find concept column
   possible <- grep("_concept_id$", names(df), value = TRUE)
-  possible <- possible[!grepl("_type_concept_id$|_source_concept_id$", possible)]
+  possible <- possible[!grepl("_type_concept_id$", possible) &
+    !.sourceConceptColumn(possible) & !possible %in% .standardVisitConceptColumns()]
   concept_col <- if (length(possible) > 0) possible[1] else NULL
 
   covariates <- data.frame(rowId = integer(0), covariateId = numeric(0),
@@ -5858,8 +5861,8 @@
 
   # Find concept column
   possible <- grep("_concept_id$", names(events), value = TRUE)
-  possible <- possible[!grepl("_type_concept_id$|_source_concept_id$",
-                               possible)]
+  possible <- possible[!grepl("_type_concept_id$", possible) &
+    !.sourceConceptColumn(possible) & !possible %in% .standardVisitConceptColumns()]
   concept_col <- if (length(possible) > 0) possible[1] else NULL
 
   if (is.null(concept_col)) return(empty_result)

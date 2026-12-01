@@ -4,10 +4,12 @@
 \alias{.detectSensitiveColumns}
 \title{Detect whether a column contains PII / sensitive data}
 \usage{
-.detectSensitiveColumns(column_name)
+.detectSensitiveColumns(column_name, table = NULL)
 }
 \arguments{
 \item{column_name}{Character; column name}
+
+\item{table}{Optional registered CDM table, for reviewed standard concept fields.}
 }
 \value{
 Logical
@@ -19,6 +21,10 @@ single point of control for column-level sensitivity detection. It runs
 at blueprint-build time; results are stored in \code{is_blocked} and
 enforced by \code{.compileSelect()} in extraction and all profiling
 endpoints.
+Reviewed standard Visit concepts, including the CDM 5.3 admission field
+\code{admitting_source_concept_id}, are classified by their registered table
+and CDM meaning rather than the word \code{source}. Without table context,
+source-concept names remain blocked.
 }
 \section{Security Rationale}{
 

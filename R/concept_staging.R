@@ -108,7 +108,7 @@
   for (col in names(meta$contracts)) {
     physical <- as.character(meta$names[[col]])
     levels <- as.character(unlist(meta$contracts[[col]]$resolved$levels, use.names = FALSE))
-    if (physical %in% names(frame)) frame[[physical]] <- if (identical(meta$contracts[[col]]$kind,"category")) .categoryFactor(as.character(frame[[physical]]),meta$contracts[[col]]$resolved) else if ((meta$contracts[[col]]$kind %||% "") %in% c("date","number")) .dateOrdered(as.character(frame[[physical]]), levels = levels) else .conceptFactor(as.character(frame[[physical]]), levels = levels)
+    if (physical %in% names(frame)) frame[[physical]] <- if (identical(meta$contracts[[col]]$kind,"category")) .categoryFactor(as.character(frame[[physical]]),meta$contracts[[col]]$resolved) else if ((meta$contracts[[col]]$kind %||% "") %in% c("date","number")) .presentationOrdered(as.character(frame[[physical]]), levels = levels, kind = meta$contracts[[col]]$kind) else .conceptFactor(as.character(frame[[physical]]), levels = levels)
   }
   frame
 }
@@ -189,7 +189,7 @@
       source <- as.character(frame[[col]])
       values <- unname(mappings[[col]][source])
       if (any(!is.na(source) & is.na(values))) stop("Staged factor coverage changed.", call. = FALSE)
-      frame[[col]] <- if (identical(meta$contracts[[col]]$kind,"category")) .categoryFactor(values,spec$columns[[col]]) else if ((meta$contracts[[col]]$kind %||% "") %in% c("date","number")) .dateOrdered(values, levels = as.character(unlist(spec$columns[[col]]$levels, use.names = FALSE))) else .conceptFactor(values, levels = as.character(unlist(spec$columns[[col]]$levels, use.names = FALSE)))
+      frame[[col]] <- if (identical(meta$contracts[[col]]$kind,"category")) .categoryFactor(values,spec$columns[[col]]) else if ((meta$contracts[[col]]$kind %||% "") %in% c("date","number")) .presentationOrdered(values, levels = as.character(unlist(spec$columns[[col]]$levels, use.names = FALSE)), kind = meta$contracts[[col]]$kind) else .conceptFactor(values, levels = as.character(unlist(spec$columns[[col]]$levels, use.names = FALSE)))
     }
     frame <- .conceptReferenceNames(frame, meta$contracts)
     if (!isFALSE(meta$contracts$concept_id$translate) && "concept_id" %in% names(mappings) && "concept_name" %in% names(frame)) frame$concept_name <- as.character(frame$concept_id)
@@ -292,7 +292,7 @@
       levels <- as.character(unlist(resolved$levels, use.names = FALSE))
       values <- unname(mappings[[col]][.conceptIdText(frame[[col]])])
       frame[[col]] <- if(identical(meta$contracts[[col]]$kind,"category")) .categoryFactor(values,resolved) else
-        if((meta$contracts[[col]]$kind %||% "") %in% c("date","number")) .dateOrdered(values,levels) else .conceptFactor(values, levels = levels)
+        if((meta$contracts[[col]]$kind %||% "") %in% c("date","number")) .presentationOrdered(values,levels,kind=meta$contracts[[col]]$kind) else .conceptFactor(values, levels = levels)
     }
     frame <- .conceptReferenceNames(frame, meta$contracts)
     if (!isFALSE(meta$contracts$concept_id$translate) && "concept_id" %in% names(meta$contracts) && "concept_name" %in% names(frame)) frame$concept_name <- as.character(frame$concept_id)

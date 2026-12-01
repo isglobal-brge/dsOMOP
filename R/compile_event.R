@@ -652,6 +652,7 @@
     fields <- fields[tolower(fields$cdmTableName) == table, , drop = FALSE]
     col_df <- data.frame(column_name = tolower(fields$cdmFieldName),
                          cdm_datatype = fields$cdmDatatype, stringsAsFactors = FALSE)
+    attr(col_df, "cdm_table") <- table
     roles <- .roleRecordsCsv(metadata$version)
     role <- roles[roles$table_name == table, , drop = FALSE]
     if (nrow(role) == 1L) {

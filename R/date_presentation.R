@@ -14,3 +14,16 @@
   class(out) <- c("dsomop_date_factor", class(out))
   out
 }
+
+# Non-calendar ordered domains retain federation levels without date lineage.
+.presentationOrdered <- function(x, levels, kind = NULL) {
+  if (identical(kind, "date")) return(.dateOrdered(x, levels))
+  out <- ordered(x, levels = levels)
+  class(out) <- c("dsomop_ordered_factor", class(out))
+  out
+}
+
+#' @export
+`[.dsomop_ordered_factor` <- function(x, ..., drop = FALSE) {
+  NextMethod("[", drop = FALSE)
+}

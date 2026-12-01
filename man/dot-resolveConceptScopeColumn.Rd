@@ -31,15 +31,17 @@ used to filter on a forbidden column.
 An explicit override must be a genuine, releasable concept column:
 \itemize{
   \item it must EXIST on this table (so it cannot reach another table);
-  \item it must NOT be blocked (\code{is_blocked}) - this rejects every
-    \code{*_source_value} / \code{*_source_concept_id} column (which must be
-    treated as if it does not exist) and all other PII, closing the
+  \item it must NOT be blocked (\code{is_blocked}) - this rejects source
+    values and source-system concept IDs (which must be treated as if they
+    do not exist) and all other PII, closing the
     source-value filter leak;
   \item it must be a concept column (name ends in \code{_concept_id}) that is
     not a source concept - this additionally rejects identifier / person-key
     columns (\code{person_id}, \code{*_occurrence_id}, foreign keys), which
     are not concepts and must never be used as a scope filter.
 }
+Standard admission and discharge concepts on registered Visit tables are
+attributes, including the source-named admission field in CDM 5.3.
 Anything else stops with a generic error. Returns NULL only when NO override
 is given and the table has no default domain concept column.
 }

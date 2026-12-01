@@ -4889,8 +4889,8 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
   strict <- isTRUE(settings$query_strict)
 
   # source_value / source_concept_id columns are treated as nonexistent.
-  drop_cols <- grep("_source_value$|_source_concept_id$", names(df),
-                    ignore.case = TRUE, value = TRUE)
+  drop_cols <- names(df)[grepl("_source_value$", names(df), ignore.case = TRUE) |
+                          .sourceConceptColumn(names(df))]
   if (length(drop_cols) > 0) {
     df <- df[, setdiff(names(df), drop_cols), drop = FALSE]
   }

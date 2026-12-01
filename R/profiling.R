@@ -77,15 +77,17 @@
 #' An explicit override must be a genuine, releasable concept column:
 #' \itemize{
 #'   \item it must EXIST on this table (so it cannot reach another table);
-#'   \item it must NOT be blocked (\code{is_blocked}) - this rejects every
-#'     \code{*_source_value} / \code{*_source_concept_id} column (which must be
-#'     treated as if it does not exist) and all other PII, closing the
+#'   \item it must NOT be blocked (\code{is_blocked}) - this rejects source
+#'     values and source-system concept IDs (which must be treated as if they
+#'     do not exist) and all other PII, closing the
 #'     source-value filter leak;
 #'   \item it must be a concept column (name ends in \code{_concept_id}) that is
 #'     not a source concept - this additionally rejects identifier / person-key
 #'     columns (\code{person_id}, \code{*_occurrence_id}, foreign keys), which
 #'     are not concepts and must never be used as a scope filter.
 #' }
+#' Standard admission and discharge concepts on registered Visit tables are
+#' attributes, including the source-named admission field in CDM 5.3.
 #' Anything else stops with a generic error. Returns NULL only when NO override
 #' is given and the table has no default domain concept column.
 #'
@@ -105,8 +107,8 @@
          call. = FALSE)
   }
   crow <- cols[cols$column_name == concept_col, , drop = FALSE]
-  # Fail-closed: a blocked column (any *_source_value / *_source_concept_id or
-  # other PII) is never a valid scope filter - treat it as if it does not exist.
+  # A blocked source value, source-system concept or other PII is never a valid
+  # scope filter; reviewed standard Visit attributes have their own CDM role.
   if (isTRUE(crow$is_blocked[1])) {
     stop("Concept column '", concept_col, "' is not a valid scope column.",
          call. = FALSE)
@@ -149,7 +151,7 @@
   crow <- col_df[col_df$column_name == column, , drop = FALSE][1, , drop = FALSE]
 
   blocked <- isTRUE(crow$is_blocked[1]) || isTRUE(crow$is_sensitive[1]) ||
-    .detectSensitiveColumns(column)
+    .detectSensitiveColumns(column, table)
   if (blocked) {
     stop("Column '", column,
          "' is blocked (sensitive) and cannot be profiled.", call. = FALSE)
@@ -693,7 +695,7 @@
     # Exclude blocked/free-text columns. Identifier missingness is safe because
     # this endpoint emits only a population-gated rate, never identifier values.
     safe <- !col_df$is_blocked & !col_df$is_sensitive &
-      !vapply(col_df$column_name, .detectSensitiveColumns, logical(1))
+      !vapply(col_df$column_name, .detectSensitiveColumns, logical(1), table = table)
     columns <- col_df$column_name[safe]
   }
 
@@ -2560,7 +2562,7 @@
 
   # --- 5. Missingness within concept-filtered rows ---
   safe_cols <- !col_df$is_blocked & !col_df$is_sensitive &
-    !vapply(col_df$column_name, .detectSensitiveColumns, logical(1))
+    !vapply(col_df$column_name, .detectSensitiveColumns, logical(1), table = table)
   check_cols <- col_df$column_name[safe_cols]
   total <- summary_raw$n_records[1]
   total_banded <- .bandCount(total, settings$nfilter_band)

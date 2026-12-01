@@ -337,7 +337,7 @@
         frame[[col]] <- .dateFactor(values, levels, domain$calendar, order = ranks,
           public = domain$levels %||% character())
       } else frame[[col]] <- if (isTRUE(domain$ordered))
-        .dateOrdered(values, domain$levels) else .conceptFactor(values, domain$levels)
+        .presentationOrdered(values, domain$levels) else .conceptFactor(values, domain$levels)
     }
   }
   frame <- .dateCapture(frame, columns)
@@ -578,7 +578,7 @@
       stop("Concept reconciliation cannot certify complete disclosure-safe coverage.", call. = FALSE)
     }
     values <- labels[match(c$ids, ids)]
-    df[[col]] <- if (identical(c$kind,"category")) .categoryFactor(values,shared) else if ((c$kind %||% "") %in% c("date","number")) .dateOrdered(values, levels = levels) else .conceptFactor(values, levels = levels)
+    df[[col]] <- if (identical(c$kind,"category")) .categoryFactor(values,shared) else if ((c$kind %||% "") %in% c("date","number")) .presentationOrdered(values, levels = levels, kind = c$kind) else .conceptFactor(values, levels = levels)
     if (col %in% table_column) {
       # One token per resolved category, including deliberate recode merges.
       # Only ASCII tokens cross dsBase's comma-delimited level transport.
