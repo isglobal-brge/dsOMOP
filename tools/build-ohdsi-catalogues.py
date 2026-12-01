@@ -26,8 +26,8 @@ for row in rows:
     sql = achilles / sqlpath
     row.update(source_path=sqlpath, sha256=hashlib.sha256(sql.read_bytes()).hexdigest()
                if sql.exists() else "", source_commit=pins["Achilles"]["commit"])
-with (dest / "achilles.csv").open("w") as f:
-    writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+with (dest / "achilles.csv").open("w", newline="") as f:
+    writer = csv.DictWriter(f, fieldnames=list(rows[0]), lineterminator="\n")
     writer.writeheader()
     writer.writerows(rows)
 (dest / "upstream.json").write_text(json.dumps({
