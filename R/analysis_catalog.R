@@ -582,13 +582,14 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
 #' @return List of \code{omop_analysis_entry} objects keyed by entry name.
 #' @keywords internal
 .omopAnalysisAchillesEntries <- function(handle) {
-  c(
+  existing <- c(
     .omopAchillesPersonEntries(handle),
     .omopAchillesObsPeriodEntries(handle),
     .omopAchillesConceptCountEntries(handle),
     .omopAchillesRecordCountEntries(handle),
     .omopAchillesDistEntries(handle)
   )
+  c(existing, .omopAchillesCompleteEntries(handle, existing))
 }
 
 # --- Adapter 3: OHDSI result tables ------------------------------------------
@@ -4296,11 +4297,15 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     .omopAnalysisDemoEntries(handle),
     .omopAnalysisDiagnosticEntries(handle)
   )
+  native <- c(native, .omopQueryLibraryCompleteEntries(handle, native))
+  native <- c(native, .omopHadesCatalogueEntries(handle, native))
+  native <- c(native, .omopFeatureExtractionCatalogueEntries())
 
   # Append pack-contributed entries, rejecting any id that collides with a
   # native id or another pack's id (fail-closed; never silently overwrite).
   pack <- .omopAnalysisPackEntries(handle, existing = native)
-  entries <- .omopAnalysisAttachPoolingContracts(c(native, pack))
+  entries <- .omopAnalysisAttachDisclosureClasses(
+    .omopAnalysisAttachPoolingContracts(c(native, pack)))
 
   .omopAnalysisWarnDeps(handle, entries)
 
@@ -4383,6 +4388,8 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     name = character(0), domain = character(0), adapter = character(0),
     mode = character(0), unit = character(0), description = character(0),
     params = character(0), cdm_version = character(0),
+    disclosure_class = character(0), protection_route = character(0),
+    availability = character(0),
     accepts_cohort = logical(0),
     accepts_tables = logical(0), requires_cohort = logical(0),
     has_plot = logical(0), stringsAsFactors = FALSE
@@ -4401,6 +4408,9 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
       description    = substr(e$description, 1, 200),
       params         = .omopAnalysisParamSummary(e$params),
       cdm_version    = e$meta$cdm_version %||% NA_character_,
+      disclosure_class = e$disclosure$class,
+      protection_route = e$disclosure$protection,
+      availability = e$meta$availability %||% "supported",
       accepts_cohort = isTRUE(e$scope$accepts_cohort),
       accepts_tables = isTRUE(e$scope$accepts_tables),
       # Discovery aids: whether an un-scoped run errors (the cohort IS the
@@ -4432,6 +4442,10 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     params      = e$params,
     compute_kind = e$compute$kind,
     disclosure  = e$disclosure,
+    upstream = e$meta$upstream,
+    availability = e$meta$availability %||% "supported",
+    definition = e$meta$definition %||% e$description,
+    route_instructions = e$meta$route_instructions,
     scope       = e$scope,
     adapter     = e$meta$adapter %||% "unknown",
     cdm_version = e$meta$cdm_version,
@@ -4508,6 +4522,18 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     if (length(val) != 1L || is.na(val)) {
       stop("Analysis '", entry$name, "': parameter '", pname,
            "' must be one non-missing scalar.", call. = FALSE)
+    }
+    spec <- spec_by_name[[pname]]
+    if (identical(spec$type, "reference_text") &&
+        identical(entry$meta$adapter, "querylibrary_reference")) {
+      reference <- .omopQueryLibraryReferenceSpec(entry$meta$querylibrary_id)
+      declared <- Filter(function(p) identical(p$name, pname) &&
+        identical(p$type, "reference_text"), reference$params)
+      if (length(declared) != 1L || !is.character(val) ||
+          nchar(val, type = "bytes") > 256L || grepl("[\r\n]", val))
+        stop("Reference text must be one declared string of at most 256 bytes.", call. = FALSE)
+      sanitized[[pname]] <- val
+      next
     }
     .validateString(as.character(val))
 
@@ -4882,7 +4908,16 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
 #' @return \code{df} with the per-patient invariant enforced.
 #' @keywords internal
 .omopAnalysisGate <- function(handle, df, entry) {
+  if (identical(entry$meta$adapter, "querylibrary_reference"))
+    return(.omopQueryLibraryReferenceGate(df, entry))
   if (!is.data.frame(df) || nrow(df) == 0) return(df)
+  if (identical(entry$meta$adapter, "achilles_complete")) {
+    expected <- .omopAchillesCompleteColumns(identical(entry$disclosure$unit, "dist"))
+    if (!identical(names(df), expected) || !is.numeric(df$n_persons))
+      stop("Achilles output violates its reviewed release schema.", call. = FALSE)
+    s <- .omopDisclosureSettings()
+    df <- df[is.finite(df$n_persons) & df$n_persons >= max(s$nfilter_subset, s$nfilter_tab), , drop = FALSE]
+  }
 
   disc <- entry$disclosure
   settings <- .omopDisclosureSettings()
@@ -5425,7 +5460,8 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
   } else if (!is.null(release_contract)) {
     release_route <- .omopToolsReleaseRoute(handle, release_contract,
                                             scoped = !is.null(scope))
-  } else if (!assign) {
+  } else if (!assign && !(identical(entry$meta$adapter, "querylibrary_reference") &&
+                          !identical(entry$meta$querylibrary_id, "CS01"))) {
     .dsomopRequireStandardStatistics()
   }
   # An always-protected view (a threshold view of one protected histogram)

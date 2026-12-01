@@ -67,6 +67,12 @@
       "release": "v6.1.5",
       "commit": "d3c3b489ebae5dc9f812da10d043822a5c22aef7",
       "published": "2026-05-08T12:04:30Z"
+    },
+    "TreatmentPatterns": {
+      "repository": "https://github.com/darwin-eu/TreatmentPatterns",
+      "release": "v3.1.2",
+      "commit": "fb4437f21a1f4c4e495dfc5d42cba869bce1b809",
+      "published": "2026-02-11T08:23:43Z"
     }
   },
   "achilles": {
