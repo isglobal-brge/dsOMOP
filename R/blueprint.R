@@ -266,7 +266,9 @@
 #' @keywords internal
 .classifyConceptRoleHeuristic <- function(table, column) {
   if (grepl("_concept_id$", column)) {
-    if (grepl("_source_concept_id$", column)) return("source_concept")
+    if (column %in% .standardVisitConceptColumns() &&
+        table %in% c("visit_occurrence", "visit_detail")) return("attribute_concept")
+    if (.sourceConceptColumn(column)) return("source_concept")
     if (grepl("_type_concept_id$", column)) return("type_concept")
     return("domain_concept")
   }
@@ -1437,7 +1439,9 @@
   if (!grepl("_concept_id$", field)) return("non_concept")
 
   # Source concept IDs
-  if (grepl("_source_concept_id$", field)) return("source_concept")
+  if (field %in% .standardVisitConceptColumns() &&
+      table %in% c("visit_occurrence", "visit_detail")) return("attribute_concept")
+  if (.sourceConceptColumn(field)) return("source_concept")
 
   # Type concepts
   if (!is.na(fk_domain) && tolower(fk_domain) == "type concept") return("type_concept")
@@ -1534,7 +1538,7 @@
     # Source-system values (all tables): free text from EHR
     "_source_value$",
     # Source concept IDs (may reveal source-system coding)
-    "_source_concept_id$",
+
     # Free-text string values
     "^value_as_string$",
     "^value_source_value$",
@@ -1569,7 +1573,8 @@
     # CARE_SITE: potentially identifying
     "^care_site_name$"
   )
-  any(vapply(sensitive_patterns, function(p) grepl(p, column_name), logical(1)))
+  .sourceConceptColumn(column_name) ||
+    any(vapply(sensitive_patterns, function(p) grepl(p, column_name), logical(1)))
 }
 
 # --- Schema Resolution ---

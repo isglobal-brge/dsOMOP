@@ -18,3 +18,21 @@ test_that("non-calendar ordered domains preserve levels without a date class", {
   }
   expect_s3_class(.presentationOrdered("Jan", "Jan", "date"), "dsomop_date_factor")
 })
+
+test_that("reviewed Visit attributes are standard concepts in both CDM versions", {
+  for (table in c("visit_occurrence", "visit_detail")) {
+    for (column in .standardVisitConceptColumns()) {
+      expect_identical(.classifyConceptRole(table, column, "visit", "Visit", TRUE, "CONCEPT"), "attribute_concept")
+      expect_identical(.classifyConceptRoleHeuristic(table, column), "attribute_concept")
+      expect_false(.detectSensitiveColumns(column))
+      expect_false(.assignmentBlockedColumn(column))
+    }
+  }
+  for (column in c("visit_source_concept_id", "unit_source_concept_id",
+                   "local_source_concept_id", "note_nlp_source_concept_id")) {
+    expect_true(.sourceConceptColumn(column))
+    expect_true(.detectSensitiveColumns(column))
+    expect_true(.assignmentBlockedColumn(column))
+  }
+  expect_true(.detectSensitiveColumns("admitting_source_value"))
+})
