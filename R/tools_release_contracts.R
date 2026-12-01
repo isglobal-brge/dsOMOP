@@ -635,7 +635,8 @@
 .omopReleaseUnavailableLongPeriod <- function(handle, params) {
   obs <- .qualifyTable(handle, "observation_period")
   n <- .omopReleaseFetch(handle, paste0(
-    "SELECT COUNT(DISTINCT op.person_id) AS n FROM ", obs, " op"))$n
+    "SELECT COUNT(DISTINCT op.person_id) AS n FROM ", obs, " op WHERE EXISTS (SELECT 1 FROM ",
+    .qualifyTable(handle, "person"), " vp WHERE vp.person_id = op.person_id)"))$n
   if (!length(n) || is.na(n) ||
       as.numeric(n[[1L]]) < .dsomopReleaseSupport()$floor) {
     .dsomopReleaseDisclosive()
@@ -650,7 +651,8 @@
                                   "op.observation_period_start_date")
   raw <- .omopReleaseFetch(handle, paste0(
     "SELECT op.person_id AS person_id, MAX(", length_sql, ") AS v FROM ", obs,
-    " op GROUP BY op.person_id"))
+    " op WHERE EXISTS (SELECT 1 FROM ", .qualifyTable(handle, "person"),
+    " vp WHERE vp.person_id = op.person_id) GROUP BY op.person_id"))
   grid <- .dsomopReleaseGrid("duration_days")
   owner <- .dsomopReleaseOwner(
     id = "querylibrary/observation_period.longest-period-days/v1",

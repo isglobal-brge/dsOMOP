@@ -31,6 +31,7 @@ SELECT co.condition_type_concept_id,
        COUNT(*) AS n_records
 FROM @cdm.condition_occurrence co
 JOIN @vocab.concept c ON c.concept_id = co.condition_type_concept_id
+WHERE EXISTS (SELECT 1 FROM @cdm.person vp WHERE vp.person_id = co.person_id)
 GROUP BY co.condition_type_concept_id, c.concept_name
 ORDER BY n_records DESC
 ```

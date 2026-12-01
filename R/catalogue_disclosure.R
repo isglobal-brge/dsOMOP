@@ -71,6 +71,7 @@
       e$disclosure$rationale <- reason
     }
     e$disclosure$potentially_disclosive <- !identical(e$disclosure$class, "public_vocabulary")
+    e$disclosure$disclosive <- e$disclosure$potentially_disclosive
     entries[[id]] <- e
   }
   entries

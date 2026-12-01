@@ -32,7 +32,7 @@ test_that("every catalogue item has a definition, disclosure class and route", {
     expect_true(nzchar(e$disclosure$class), info = e$name)
     expect_true(nzchar(e$disclosure$protection), info = e$name)
     expect_true(nzchar(e$disclosure$rationale), info = e$name)
-    expect_type(e$disclosure$potentially_disclosive, "logical", info = e$name)
+    expect_true(is.logical(e$disclosure$potentially_disclosive), info = e$name)
   }
   source <- .omopAchillesUpstream()
   expect_equal(nrow(source), 294L)
@@ -156,4 +156,75 @@ test_that("HADES attrition coalesces small residual losses", {
   e <- .omopHadesCatalogueEntries(h, list())[["dsomop:hades.characterization.target_attrition"]]
   out <- .omopAnalysisGate(h, e$compute$fn(h, list(), list()), e)
   expect_identical(out$attr_order, c(1L, 3L, 4L))
+  expect_false("n_events" %in% names(out))
+})
+
+test_that("every new HADES count projection withholds unsupported event statistics", {
+  h <- create_test_handle(40); on.exit(cleanup_handle(h))
+  withr::local_options(list(nfilter.subset = 5, nfilter.tab = 3))
+  models <- .omopHadesModels(); specs <- .omopHadesCountSpecs()
+  for (model in models) {
+    spec <- specs[[paste(model$package, model$table, sep = "/")]]
+    if (is.null(spec)) next
+    keys <- stats::setNames(rep(list(1L), length(spec$keys)), spec$keys)
+    counts <- stats::setNames(rep(list(1000L), length(spec$counts)), spec$counts)
+    small <- as.data.frame(c(keys, counts)); small[[spec$persons]] <- 4L
+    small$outcomes <- 1000L; small$n_events <- 1000L
+    DBI::dbWriteTable(h$conn, model$table, small, overwrite = TRUE)
+    expect_equal(nrow(.omopHadesCountRun(model, spec)(h, list(), list())), 0L, info = model$table)
+    small[[spec$persons]] <- 40L
+    DBI::dbWriteTable(h$conn, model$table, small, overwrite = TRUE)
+    out <- .omopHadesCountRun(model, spec)(h, list(), list())
+    expect_identical(names(out), unique(c(spec$keys, spec$counts)), info = model$table)
+    if (model$table == "sccs_time_to_event") expect_false("outcomes" %in% names(out))
+    if (!is.null(spec$sequence)) expect_false("n_events" %in% names(out))
+  }
+})
+
+test_that("all automatic QueryLibrary patient variants respect the person floor", {
+  withr::local_options(list(nfilter.subset = 5, nfilter.tab = 3, dsomop.nfilter.band = 5))
+  h <- new.env(parent = emptyenv()); h$target_dialect <- "sqlite"
+  entries <- suppressWarnings(.omopAnalysisRegistry(h))
+  for (e in entries) {
+    if (!identical(e$meta$adapter, "querylibrary_catalogue") ||
+        !identical(e$meta$availability, "supported")) next
+    df <- as.data.frame(stats::setNames(lapply(e$meta$output_fields, function(x)
+      if (x == "n_persons") 4 else if (x == "n_records") 1000 else "1"), e$meta$output_fields))
+    expect_equal(nrow(.omopAnalysisGate(h, df, e)), 0L, info = e$name)
+    df$unexpected <- "private"
+    expect_error(.omopAnalysisGate(h, df, e), "schema", info = e$name)
+  }
+})
+
+test_that("new QueryLibrary aliases cannot borrow support from orphan keys", {
+  .release_state()
+  h <- .catalogue_micro_handle(); on.exit(cleanup_handle(h))
+  spec <- .dsomopToolsReviewedQueries()[["condition.duration_stats"]]
+  expect_equal(nrow(.dsomopToolsPersonValues(h, spec, NULL)), 40L)
+  expect_equal(nrow(.omopReleaseRecordSubstrate(h, spec, NULL, "concept")), 40L)
+  DBI::dbExecute(h$conn, "UPDATE condition_occurrence SET condition_type_concept_id = 8507")
+  DBI::dbExecute(h$conn, "UPDATE payer_plan_period SET plan_concept_id = 8507")
+  for (id in c("PP02", "CO14", "CO22")) {
+    expect_true(nrow(suppressWarnings(.omopAnalysisRun(h, paste0("querylibrary.", id)))) > 0)
+  }
+  for (table in c("condition_occurrence", "payer_plan_period", "observation_period"))
+    DBI::dbExecute(h$conn, paste0("UPDATE ", table, " SET person_id = person_id + 100000"))
+  expect_equal(nrow(.dsomopToolsPersonValues(h, spec, NULL)), 0L)
+  expect_equal(nrow(.omopReleaseRecordSubstrate(h, spec, NULL, "concept")), 0L)
+  for (id in c("PP02", "CO14", "CO22")) {
+    expect_equal(nrow(suppressWarnings(.omopAnalysisRun(h, paste0("querylibrary.", id)))), 0L)
+  }
+  expect_error(.omopReleaseUnavailableLongPeriod(h, list()), "[Dd]isclos")
+  expect_error(suppressWarnings(.omopAnalysisRun(h, "querylibrary.OP01")), "[Dd]isclos")
+})
+
+test_that("standard QueryLibrary aliases honour unequal person floors", {
+  h <- new.env(parent = emptyenv()); h$target_dialect <- "sqlite"
+  withr::local_options(list(dsomop.tools.mode = "standard", nfilter.subset = 5, nfilter.tab = 3))
+  registry <- suppressWarnings(.omopAnalysisRegistry(h))
+  for (id in c("PP02", "CO14", "CO22")) {
+    entry <- registry[[paste0("dsomop:querylibrary.", id)]]
+    raw <- data.frame(n_persons = 4, n_records = 1000)
+    expect_equal(nrow(.omopAnalysisGate(h, raw, entry)), 0L, info = id)
+  }
 })

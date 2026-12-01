@@ -14,11 +14,11 @@
     "CohortGenerator/cg_cohort_count_neg_ctrl" = spec("cohort_id", c("cohort_entries", "cohort_subjects"), "cohort_subjects"),
     "Characterization/target_counts" = spec(c("characterization_target_id", "setting_id"), c("n_events", "n_people"), "n_people"),
     "Characterization/case_counts" = spec(c("characterization_case_id", "setting_id", "cohort_type"), c("n_events", "n_people"), "n_people"),
-    "Characterization/target_attrition" = spec(c("characterization_target_id", "setting_id", "attr_order"), c("n_events", "n_people"), "n_people", sequence = "attr_order"),
-    "Characterization/case_attrition" = spec(c("characterization_case_id", "setting_id", "attr_order"), c("n_events", "n_people"), "n_people", sequence = "attr_order"),
+    "Characterization/target_attrition" = spec(c("characterization_target_id", "setting_id", "attr_order"), "n_people", "n_people", sequence = "attr_order"),
+    "Characterization/case_attrition" = spec(c("characterization_case_id", "setting_id", "attr_order"), "n_people", "n_people", sequence = "attr_order"),
     "SelfControlledCaseSeries/sccs_age_spanning" = spec(c("analysis_id", "exposures_outcome_set_id", "age_month"), "cover_before_after_subjects", "cover_before_after_subjects"),
     "SelfControlledCaseSeries/sccs_calendar_time_spanning" = spec(c("analysis_id", "exposures_outcome_set_id", "calendar_year", "calendar_month"), "cover_before_after_subjects", "cover_before_after_subjects"),
-    "SelfControlledCaseSeries/sccs_time_to_event" = spec(c("analysis_id", "exposures_outcome_set_id", "era_id", "week"), c("observed_subjects", "outcomes"), "observed_subjects")
+    "SelfControlledCaseSeries/sccs_time_to_event" = spec(c("analysis_id", "exposures_outcome_set_id", "era_id", "week"), "observed_subjects", "observed_subjects")
   )
 }
 
@@ -87,7 +87,10 @@
     route <- if (!is.null(spec)) "same_row_person_gate_and_banding" else
       if (private) "private_assignment_then_reviewed_aggregate" else "reviewed_native_or_typed_recipe"
     rationale <- if (!is.null(spec))
-      "The pinned schema provides distinct-person support on each row; private labels are excluded, small cells suppressed and counts banded." else
+      paste0("Numeric study-identity variant. Released columns: ",
+        paste(c(spec$keys, spec$counts), collapse = ", "),
+        ". Each released count has its own person support; small cells are suppressed and counts banded. ",
+        "Text setting identities require the separate interoperability adapter. Event totals are omitted from attrition and time-to-event tables because they lack a distinct outcome/loss-person basis.") else
       "An upstream table name does not establish person support or public labels. Use a reviewed native estimand or a protected recipe; physical result identity adapters are a separate interoperability contract."
     unavailable <- local({ reason <- rationale; function(handle, ctx, params)
       stop(reason, call. = FALSE) })
@@ -101,9 +104,11 @@
       list(kind = "r", fn = if (!is.null(spec)) .omopHadesCountRun(model, spec) else unavailable),
       list(tables = character(), packages = character()), disc,
       .omopAnalysisScope(FALSE, FALSE, 0L), meta = list(
-        adapter = "hades_catalogue", availability = if (!is.null(spec)) "supported" else
+        adapter = "hades_catalogue", availability = if (!is.null(spec)) "supported_numeric_identity_variant" else
           if (private) "private_only" else "interoperability_required",
-        definition = list(table = model$table, columns = model$columns),
+        definition = list(table = model$table, columns = model$columns,
+          released_columns = if (!is.null(spec)) c(spec$keys, spec$counts) else character(),
+          native_variant = rationale),
         upstream = model[c("repository", "release", "commit", "source_path", "source_sha256")],
         route_instructions = rationale,
         catalogue_pooling = .omopPoolingNotPoolable("Upstream result identities require an explicit cross-study pooling contract.")))

@@ -4389,6 +4389,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     mode = character(0), unit = character(0), description = character(0),
     params = character(0), cdm_version = character(0),
     disclosure_class = character(0), protection_route = character(0),
+    disclosive = logical(0),
     availability = character(0),
     accepts_cohort = logical(0),
     accepts_tables = logical(0), requires_cohort = logical(0),
@@ -4410,6 +4411,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
       cdm_version    = e$meta$cdm_version %||% NA_character_,
       disclosure_class = e$disclosure$class,
       protection_route = e$disclosure$protection,
+      disclosive = e$disclosure$disclosive,
       availability = e$meta$availability %||% "supported",
       accepts_cohort = isTRUE(e$scope$accepts_cohort),
       accepts_tables = isTRUE(e$scope$accepts_tables),
@@ -4911,6 +4913,26 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
   if (identical(entry$meta$adapter, "querylibrary_reference"))
     return(.omopQueryLibraryReferenceGate(df, entry))
   if (!is.data.frame(df) || nrow(df) == 0) return(df)
+  if (!is.null(entry$meta$querylibrary_id)) {
+    disc <- entry$disclosure
+    bases <- if (identical(disc$unit, "person")) disc$count_cols else
+      unique(c(disc$person_id_col, disc$dist_count_col))
+    bases <- intersect(bases, names(df))
+    s <- .omopDisclosureSettings()
+    for (basis in bases) {
+      if (!is.numeric(df[[basis]])) stop("QueryLibrary person support must be numeric.", call. = FALSE)
+      df <- df[is.finite(df[[basis]]) & df[[basis]] >= max(s$nfilter_subset, s$nfilter_tab), , drop = FALSE]
+    }
+  }
+  if (identical(entry$meta$adapter, "querylibrary_catalogue") &&
+      identical(entry$meta$availability, "supported")) {
+    if (!identical(names(df), entry$meta$output_fields) ||
+        !"n_persons" %in% names(df) ||
+        !all(vapply(df[entry$disclosure$count_cols], is.numeric, logical(1))))
+      stop("QueryLibrary output violates its reviewed release schema.", call. = FALSE)
+    s <- .omopDisclosureSettings()
+    df <- df[is.finite(df$n_persons) & df$n_persons >= max(s$nfilter_subset, s$nfilter_tab), , drop = FALSE]
+  }
   if (identical(entry$meta$adapter, "achilles_complete")) {
     expected <- .omopAchillesCompleteColumns(identical(entry$disclosure$unit, "dist"))
     if (!identical(names(df), expected) || !is.numeric(df$n_persons))

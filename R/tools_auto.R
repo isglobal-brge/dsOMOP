@@ -535,6 +535,8 @@
                    " x ON x.drug_exposure_id = co.cost_event_id")
   }
   where <- spec$where %||% character(0)
+  where <- c(where, paste0("EXISTS (SELECT 1 FROM ", .qualifyTable(handle, "person"),
+    " vp WHERE vp.person_id = x.person_id)"))
   if (isTRUE(spec$cost)) where <- c("co.cost_domain_id = 'Drug'", where)
   if (!is.null(concept_id) &&
       !identical(concept_id, spec$all_concepts_value %||% -1L)) {

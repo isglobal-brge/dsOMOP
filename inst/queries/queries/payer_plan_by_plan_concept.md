@@ -28,6 +28,7 @@ SELECT ppp.plan_concept_id,
        COUNT(DISTINCT ppp.person_id) AS n_persons
 FROM @cdm.payer_plan_period ppp
 JOIN @vocab.concept c ON c.concept_id = ppp.plan_concept_id
+WHERE EXISTS (SELECT 1 FROM @cdm.person vp WHERE vp.person_id = ppp.person_id)
 GROUP BY ppp.plan_concept_id, c.concept_name
 ORDER BY n_persons DESC
 ```
