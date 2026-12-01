@@ -187,6 +187,17 @@
     columns = stats::setNames(as.list(tolower(as.character(info$data_type))), columns),
     keys = as.list(sort(contract$identity)))
   result$structural_fingerprint <- unclass(as.character(openssl::sha256(charToRaw(.jcsCanonical(metadata)))))
+  interop <- .ohdsiInteropLayout(canonical, info)
+  if (!is.null(interop) && isTRUE(interop$valid)) {
+    ref <- if (interop$lookup) .ohdsiInteropReference(handle,
+      list(table_name = table_name)) else TRUE
+    if (!is.null(ref)) {
+      result$status <- "supported"
+      result$layout_id <- interop$layout_id
+      result$contract_version <- "physical-results-2"
+      return(result)
+    }
+  }
   if (identical(canonical, "cm_result") && "target_comparator_id" %in% columns) {
     result$status <- "recognized_unsupported"
     result$layout_id <- "cm-target-comparator-lookup-1"

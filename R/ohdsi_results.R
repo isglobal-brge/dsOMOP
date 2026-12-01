@@ -908,6 +908,13 @@
   actual_cols <- .ohdsiBlueprintColumns(
     physical$blueprint, physical$table_name, handle
   )
+  adapted <- .ohdsiInteropPrepare(handle, resolved, physical, actual_cols)
+  if (!is.null(adapted)) {
+    return(list(contract_version = 1L, tool_id = resolved$tool_id,
+      table_name = resolved$canonical_table,
+      pooling_contract = .omopPoolingNotPoolable(
+        "Physical study/database identities are retained per site; select matching estimates explicitly for synthesis.")))
+  }
   identity_cols <- .ohdsiIdentitySchema(resolved, actual_cols)
   .ohdsiIdentityTypes(handle, physical, identity_cols)
   schema_contract <- .ohdsiInspectResultSchema(handle, physical$table_name, resolved$tool_id)
@@ -1027,9 +1034,19 @@
          "'.", call. = FALSE)
   }
 
-  identity_cols <- .ohdsiIdentitySchema(resolved, actual_cols)
-  .ohdsiIdentityTypes(handle, physical, identity_cols)
-  schema_contract <- .ohdsiInspectResultSchema(handle, physical$table_name, resolved$tool_id)
+  adapted <- .ohdsiInteropPrepare(handle, resolved, physical, actual_cols)
+  if (is.null(adapted)) {
+    identity_cols <- .ohdsiIdentitySchema(resolved, actual_cols)
+    .ohdsiIdentityTypes(handle, physical, identity_cols)
+    schema_contract <- .ohdsiInspectResultSchema(handle, physical$table_name, resolved$tool_id)
+  } else {
+    physical <- adapted$physical
+    qualified <- physical$qualified_name
+    actual_cols <- adapted$columns
+    identity_cols <- adapted$keys
+    contract <- adapted$contract
+    schema_contract <- adapted$schema
+  }
 
   if (strict) {
     table_count_cols <- contract$count_columns
