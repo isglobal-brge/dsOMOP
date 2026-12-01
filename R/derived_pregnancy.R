@@ -346,14 +346,9 @@
   end <- if (is.null(params$end_date)) NULL else .sqlParseIsoDate(params$end_date)
   if (!is.null(start) && !is.null(end) && start > end)
     stop("HIP start_date must not follow end_date.", call. = FALSE)
-  query <- function(sql) {
-    x <- .executeQuery(handle, sql)
-    names(x) <- tolower(names(x))
-    x
-  }
-  persons <- query(paste0("SELECT p.person_id, p.gender_concept_id, p.year_of_birth, ",
+  person_sql <- paste0("SELECT p.person_id, p.gender_concept_id, p.year_of_birth, ",
     "p.month_of_birth, p.day_of_birth FROM ", .qualifyTable(handle, "person"),
-    " p WHERE p.gender_concept_id = 8532", scope))
+    " p WHERE p.gender_concept_id = 8532", scope)
   concepts <- .derivedPregnancyConcepts()
   specs <- list(
     c("condition_occurrence", "condition_concept_id", "condition_start_date", "NULL"),
@@ -364,18 +359,69 @@
   # OR groups respect Oracle's 1000-item IN syntax limit without limiting data.
   ids <- split(as.integer(concepts$concept_id),
                ceiling(seq_len(nrow(concepts)) / 500L))
-  frames <- lapply(specs, function(spec) {
+  event_sql <- lapply(specs, function(spec) {
     concept_filter <- paste(vapply(ids, function(x) paste0("p.", spec[2L], " IN (",
                           paste(x, collapse = ","), ")"), ""), collapse = " OR ")
     window <- paste0(
       if (!is.null(start)) paste0(" AND p.", spec[3L], " >= ", .sqlDateLiteral(handle, start)),
       if (!is.null(end)) paste0(" AND p.", spec[3L], " <= ", .sqlDateLiteral(handle, end)))
-    query(paste0("SELECT p.person_id, p.", spec[2L], " AS concept_id, p.", spec[3L],
+    paste0("SELECT p.person_id, p.", spec[2L], " AS concept_id, p.", spec[3L],
       " AS event_date, ", spec[4L], " AS value_as_number FROM ",
-      .qualifyTable(handle, spec[1L]), " p WHERE (", concept_filter, ")", scope, window))
+      .qualifyTable(handle, spec[1L]), " p WHERE (", concept_filter, ")", scope, window)
   })
-  events <- do.call(rbind, frames)
-  ep <- .derivedPregnancyEpisodes(events, persons, concepts, include_gestation, age_bounds)
+  # Stream the CDM into private disk storage, then reduce each history in SQL
+  # to the evidence HIP actually uses: five outcome groups and one gestational
+  # observation per day, within the public age bounds. Memory is independent
+  # of the number of source records (including duplicate numeric measurements).
+  person_type <- NULL
+  ep <- .dsomopPrivateSpool(function(conn) {
+    DBI::dbExecute(conn, "CREATE TABLE persons (person_id TEXT, gender_concept_id INTEGER, year_of_birth INTEGER, month_of_birth INTEGER, day_of_birth INTEGER)")
+    DBI::dbExecute(conn, "CREATE TABLE events (person_id TEXT, concept_id INTEGER, event_date REAL, value_as_number REAL)")
+    reference <- concepts
+    reference$outcome_group <- ifelse(reference$category %in% c("AB", "SA"), "ABSA", reference$category)
+    DBI::dbWriteTable(conn, "definitions", reference)
+    .dsomopStreamQuery(handle, person_sql, function(x) {
+      if (is.null(person_type)) person_type <<- typeof(x$person_id)
+      x$person_id <- .dsomopReleasePersonIdText(x$person_id)
+      DBI::dbAppendTable(conn, "persons", x)
+    })
+    for (sql in event_sql) .dsomopStreamQuery(handle, sql, function(x) {
+      x$person_id <- .dsomopReleasePersonIdText(x$person_id)
+      x$event_date <- as.numeric(.derivedPregnancyDate(x$event_date))
+      DBI::dbAppendTable(conn, "events", x)
+    })
+    DBI::dbExecute(conn, "CREATE INDEX pregnancy_person ON events(person_id)")
+    if (DBI::dbGetQuery(conn, "SELECT COUNT(*) AS n FROM (SELECT person_id FROM persons GROUP BY person_id HAVING COUNT(*) > 1)")$n > 0)
+      stop("HIP persons need unique person_id, gender_concept_id and year_of_birth.", call. = FALSE)
+    parts <- list(); last <- 0
+    repeat {
+      person <- DBI::dbGetQuery(conn, paste0("SELECT rowid AS input_row, * FROM persons WHERE rowid > ", last, " ORDER BY rowid LIMIT 1"))
+      if (!nrow(person)) break
+      last <- person$input_row
+      month <- if (is.na(person$month_of_birth)) 1 else person$month_of_birth
+      day <- if (is.na(person$day_of_birth)) 1 else person$day_of_birth
+      birth <- .derivedPregnancyDate(sprintf("%04.0f-%02.0f-%02.0f", person$year_of_birth, month, day))
+      if (is.na(birth)) next
+      limits <- as.numeric(birth) + c(age_bounds[1L], age_bounds[2L] + 1) * 365.25
+      sql <- paste0("WITH eligible AS (SELECT e.*, d.category, d.outcome_group, CASE WHEN ",
+        "(e.concept_id IN (3048230, 3002209, 3012266) OR d.gest_value IS NOT NULL) ",
+        "AND COALESCE(e.value_as_number, d.gest_value) > 0 AND COALESCE(e.value_as_number, d.gest_value) <= 44 ",
+        "THEN COALESCE(e.value_as_number, d.gest_value) END AS week FROM events e JOIN definitions d USING (concept_id) ",
+        "WHERE e.person_id = ? AND e.event_date >= ? AND e.event_date < ?), ",
+        "outcomes AS (SELECT *, ROW_NUMBER() OVER (PARTITION BY event_date, outcome_group ORDER BY concept_id) AS rn ",
+        "FROM eligible WHERE category <> 'PREG'), gestation AS (SELECT *, ROW_NUMBER() OVER ",
+        "(PARTITION BY event_date ORDER BY week DESC, concept_id) AS rn FROM eligible WHERE week IS NOT NULL) ",
+        "SELECT person_id, concept_id, event_date, value_as_number FROM outcomes WHERE rn = 1 UNION ",
+        "SELECT person_id, concept_id, event_date, value_as_number FROM gestation WHERE rn = 1")
+      events <- DBI::dbGetQuery(conn, sql, params = list(person$person_id, limits[1L], limits[2L]))
+      if (!nrow(events)) next
+      part <- .derivedPregnancyEpisodes(events, person, concepts, include_gestation, age_bounds)
+      if (nrow(part)) parts[[length(parts) + 1L]] <- part
+    }
+    if (length(parts)) do.call(rbind, parts) else .derivedPregnancyEmpty()
+  })
+  if (identical(person_type, "integer")) ep$person_id <- as.integer(ep$person_id)
+  else if (identical(person_type, "double")) ep$person_id <- as.numeric(ep$person_id)
   # Filtering before inference would change hierarchy and gestation matching.
   if (outcome != "all") ep <- ep[ep$outcome == outcome, , drop = FALSE]
   names(ep)[match(c("episode_start", "episode_end"), names(ep))] <-

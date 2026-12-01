@@ -1,7 +1,7 @@
 # Closed catalogue routes reuse the existing assignment and release boundaries.
 # No row-level treatment sequence is an assign-mode result.
 
-.derivedReadTable <- function(handle, table, columns, ctx = list(), vocabulary = FALSE) {
+.derivedReadTable <- function(handle, table, columns, ctx = list(), vocabulary = FALSE, predicate = NULL) {
   bp <- .buildBlueprint(handle)
   present <- bp$tables$table_name[bp$tables$present_in_db]
   if (!table %in% present) stop("Required derivation table is unavailable.", call. = FALSE)
@@ -11,12 +11,8 @@
     .resolveTableSchema(handle, table, "Vocabulary") else handle$cdm_schema)
   where <- if (!vocabulary && !is.null(ctx$person_set_sql))
     paste0(" WHERE person_id IN ", ctx$person_set_sql) else ""
+  if (!is.null(predicate)) where <- paste0(where, if (nzchar(where)) " AND " else " WHERE ", predicate)
   .executeQuery(handle, paste0("SELECT ", paste(columns, collapse = ", "), " FROM ", qualified, where))
-}
-
-.derivedDrugRead <- function(handle, ctx) {
-  .derivedReadTable(handle, "drug_exposure", c("person_id", "drug_concept_id",
-    "drug_exposure_start_date", "drug_exposure_end_date", "quantity", "days_supply", "route_concept_id"), ctx)
 }
 
 .derivedDrugMap <- function(handle, x, grouping = "ingredient", atc_level = 4L) {
@@ -44,33 +40,13 @@
   invisible(NULL)
 }
 
-.derivedDoseRead <- function(handle, ctx, params) {
-  .derivedCheckWindow(params)
-  x <- .derivedDrugRead(handle, ctx)
-  s <- .derivedReadTable(handle, "drug_strength", c("drug_concept_id", "ingredient_concept_id",
-    "amount_value", "amount_unit_concept_id", "numerator_value", "numerator_unit_concept_id",
-    "denominator_value", "denominator_unit_concept_id", "invalid_reason"), vocabulary = TRUE)
-  s <- s[is.na(s$invalid_reason) | !nzchar(s$invalid_reason), , drop = FALSE]
-  s$invalid_reason <- NULL
-  u <- .derivedReadTable(handle, "concept", c("concept_id", "concept_code"), vocabulary = TRUE)
-  .derivedDose(x, s, u, params$start_date, params$end_date, params$ddd_reference,
-                params$quantity_unit %||% "omop")
-}
+.derivedDoseRead <- function(handle, ctx, params) .derivedDoseStream(handle, ctx, params)
 
-.derivedPolypharmacyRead <- function(handle, ctx, params) {
-  .derivedCheckWindow(params)
-  x <- .derivedDrugRead(handle, ctx)
-  map <- .derivedDrugMap(handle, x, params$grouping, params$atc_level)
-  persons <- .derivedReadTable(handle, "person", "person_id", ctx)$person_id
-  .derivedPolypharmacy(x, map, unique(persons), params$start_date, params$end_date)
-}
+.derivedPolypharmacyRead <- function(handle, ctx, params) .derivedMappedStream(handle, ctx, params)
 
 .derivedPathwaysRead <- function(handle, ctx, params) {
-  .derivedCheckWindow(params)
-  x <- .derivedDrugRead(handle, ctx)
-  map <- .derivedDrugMap(handle, x, params$grouping, params$atc_level)
-  paths <- .derivedPathSequences(x, map, params$start_date, params$end_date, as.integer(params$gap_days))
-  .derivedPathCounts(paths)
+  .validateAggregateDateBounds(params$start_date, params$end_date, "Pathway window")
+  .derivedMappedStream(handle, ctx, params, pathways = TRUE)
 }
 
 .derivedAttritionSpec <- function(x) {
