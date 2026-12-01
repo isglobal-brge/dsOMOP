@@ -846,7 +846,7 @@
     rows <- .omopAchillesUpstream()
     row <- rows[rows$analysis_id == entry$meta$analysis_id, , drop = FALSE]
     if (nrow(row) != 1L || !is.null(.omopAchillesCompleteRestriction(row))) return(NULL)
-    return(list(name = entry$name, class = "C7", fixed_basis = FALSE,
+    return(list(name = entry$meta$alias_target %||% entry$name, class = "C7", fixed_basis = FALSE,
       run = .omopAchillesCompleteRelease(row),
       masked_always = .DSOMOP_RELEASE_DIST_FIELDS,
       masked_scoped = .DSOMOP_RELEASE_DIST_FIELDS))

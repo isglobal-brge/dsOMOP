@@ -488,6 +488,7 @@
       grepl("Number of persons|Number of distinct people", row$analysis_name)))
     # Exact moments are never a fallback for new distribution entries. Counts
     # remain usable when the deterministic-noise service has been disabled.
+    raw <- raw[is.finite(raw$.value), , drop = FALSE]
     out <- .omopAchillesCountRows(raw, row$analysis_id)
     for (column in .DSOMOP_RELEASE_DIST_FIELDS) out[[column]] <- rep(NA_real_, nrow(out))
     out
@@ -581,7 +582,7 @@
   notes <- c(
     "Native release variant: valid person support on every patient-derived stratum; small cells suppressed and counts banded.",
     if (row$distribution == 1L)
-      "At most 10 eligible records per person, ordered by event date and record ID. A deterministic signed 1-2-5 histogram and interval quantiles are in the protection label; exact moments and extrema are not returned.",
+      "The automatic protected route uses at most 10 finite eligible values per person, ordered by event date and record ID. A deterministic signed 1-2-5 histogram and interval quantiles are in the protection label. The standard fallback returns uncapped, banded finite-value row/person counts only. Neither route returns exact moments or extrema.",
     if (id %in% c(300L, 301L, 1202L))
       "Entity totals include only entities linked to valid people in the requested population.",
     if (id == 11L) "Birth years are grouped into fixed decades.",

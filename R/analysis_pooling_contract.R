@@ -812,10 +812,10 @@
 }
 
 .omopAnalysisDirectPoolingContract <- function(entry) {
-  if (entry$meta$adapter %in% c("achilles_complete", "querylibrary_reference",
+  adapter <- entry$meta$adapter %||% ""
+  if (adapter %in% c("achilles_complete", "querylibrary_reference",
                                 "querylibrary_catalogue", "hades_catalogue") &&
       !is.null(entry$meta$catalogue_pooling)) return(entry$meta$catalogue_pooling)
-  adapter <- entry$meta$adapter %||% ""
   if (identical(adapter, "query")) return(.omopQueryPoolingContract(entry))
   if (identical(adapter, "tools_auto")) {
     return(.dsomopToolsPoolingContract(entry))
