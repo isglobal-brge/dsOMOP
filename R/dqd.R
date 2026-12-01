@@ -29,27 +29,20 @@
 }
 
 # Only schema-owned column names are accepted, including for private reads.
-# This cache is local to one analysis call and dies with it.
+# Return SQL relations, never CDM rows. The database owns joins, predicates,
+# denominators and distinct-person aggregation, including on an empty table.
 .dqdReader <- function(handle) {
   bp <- .buildBlueprint(handle)
-  cache <- new.env(parent = emptyenv())
   function(table, columns) {
     columns <- unique(tolower(columns)); table <- tolower(table)
     if (!table %in% bp$tables$table_name[bp$tables$present_in_db] ||
         !all(columns %in% tolower(bp$columns[[table]]$column_name)))
       stop(structure(list(message = "Required DQD schema is unavailable.", call = NULL),
                      class = c("dsomop_dqd_unavailable", "error", "condition")))
-    key <- paste(table, paste(sort(columns), collapse = ","))
-    if (!exists(key, cache, inherits = FALSE)) {
-      sql <- paste0("SELECT ", paste(columns, collapse = ", "), " FROM ",
+    paste0("(SELECT ", paste(columns, collapse = ", "), " FROM ",
         .qualifyTable(handle, table, .resolveTableSchema(handle, table,
           if (table %in% c("concept", "concept_ancestor", "concept_relationship", "vocabulary",
-            "concept_class", "domain", "relationship", "drug_strength")) "Vocabulary" else "CDM")))
-      value <- .executeQuery(handle, sql)
-      names(value) <- tolower(names(value))
-      assign(key, value, cache)
-    }
-    get(key, cache, inherits = FALSE)
+            "concept_class", "domain", "relationship", "drug_strength")) "Vocabulary" else "CDM")), ")")
   }
 }
 
@@ -89,6 +82,10 @@
 
 .dqdCheck <- function(d, read, bp) {
   type <- d$checkName; p <- d$parameters; table <- d$table; field <- d$field
+  fields <- c(field, unlist(p[grepl("FieldName$", names(p))], use.names = FALSE))
+  if (any(grepl("(^|_)source_value$", tolower(fields)) |
+          .sourceConceptColumn(fields, table)))
+    return(.dqdRaw(d, "not_served_source_field"))
   if (type %in% c("cdmTable", "cdmField")) {
     present <- table %in% bp$tables$table_name[bp$tables$present_in_db]
     if (type == "cdmField") present <- present && field %in% tolower(bp$columns[[table]]$column_name)
@@ -137,10 +134,10 @@
   x <- read(table, columns); value <- x[[field]]
   bad <- rep(FALSE, nrow(x)); eligible <- rep(TRUE, nrow(x)); entity <- NULL
   if (d$checkLevel == "CONCEPT") {
-    ids <- as.numeric(p$conceptId)
+    ids <- as.numeric(trimws(strsplit(p$conceptId, ",", fixed = TRUE)[[1L]]))
     if (type == "plausibleGenderUseDescendants") {
       ca <- read("concept_ancestor", c("ancestor_concept_id", "descendant_concept_id"))
-      ids <- ca$descendant_concept_id[ca$ancestor_concept_id == ids]
+      ids <- ca$descendant_concept_id[ca$ancestor_concept_id %in% ids]
     }
     eligible <- value %in% ids
   }
@@ -240,7 +237,7 @@
   }
   read <- .dqdReader(handle); bp <- .buildBlueprint(handle)
   if (!length(defs)) return(.dqdRaw(.dqdDefinitions()$checks[[1L]])[FALSE, ])
-  do.call(rbind, lapply(defs, function(d) tryCatch(.dqdCheck(d, read, bp),
+  do.call(rbind, lapply(defs, function(d) tryCatch(.dqdCheckSql(d, read, bp, handle),
     dsomop_dqd_unavailable = function(e) .dqdRaw(d, "unavailable_schema"))))
 }
 

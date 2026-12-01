@@ -42,7 +42,7 @@ test_that("DQD predicates retain upstream denominators and withhold orphan resul
   expect_true(raw$supported)
 })
 
-test_that("source-value failure support comes from genuinely unmapped records", {
+test_that("source fields never contribute to a DQD release", {
   defs <- .dqdDefinitions()$checks
   d <- Filter(function(d) d$checkId ==
     "field_sourcevaluecompleteness_condition_occurrence_condition_source_value", defs)[[1L]]
@@ -54,16 +54,17 @@ test_that("source-value failure support comes from genuinely unmapped records", 
   bp <- list(columns = list(condition_occurrence = data.frame(column_name = names(tables$condition_occurrence))))
   read <- function(table, columns) tables[[table]][, tolower(columns), drop = FALSE]
   raw <- .dqdCheck(d, read, bp)
-  expect_equal(raw$violated, 10)
-  expect_equal(raw$compliant, 10)
-  expect_equal(raw$violation_persons, 1)
-  expect_equal(raw$compliant_persons, 10)
+  expect_identical(raw$status, "not_served_source_field")
+  expect_true(is.na(raw$violated))
+  expect_true(is.na(raw$compliant))
+  expect_true(is.na(raw$violation_persons))
+  expect_true(is.na(raw$compliant_persons))
   withr::local_options(list(nfilter.subset = 5, nfilter.tab = 3, nfilter.band = 5))
-  expect_equal(.dqdGate(raw)$status, "suppressed")
+  expect_equal(.dqdGate(raw)$status, "not_served_source_field")
   expect_true(is.na(.dqdGate(raw)$denominator))
   # NULL is a source-value entity in upstream SQL's explicit NULL term.
   tables$condition_occurrence$condition_source_value[c(1, 11)] <- NA_character_
-  expect_equal(.dqdCheck(d, read, bp)$violated, 10)
+  expect_identical(.dqdCheck(d, read, bp), raw)
 })
 
 test_that("within-visit denominator includes matched NULL dates and excludes unmatched visits", {
