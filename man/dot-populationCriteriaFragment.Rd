@@ -13,7 +13,8 @@
   policy,
   restrict = NULL,
   carry = character(0),
-  indexed = TRUE
+  indexed = TRUE,
+  suffix = "crit"
 )
 }
 \arguments{
@@ -34,6 +35,10 @@ on (criterion-specific \code{omop_observed(gap =)} requests use it too).}
 evaluated (first/last/nth selection).}
 
 \item{carry}{Extra candidate columns carried to the result.}
+
+\item{indexed}{Whether candidates carry episode anchors.}
+
+\item{suffix}{Allocated private fragment suffix for this criteria stage.}
 }
 \value{
 The fragment.

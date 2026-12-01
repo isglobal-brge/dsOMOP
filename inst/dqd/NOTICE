@@ -1,0 +1,5 @@
+DataQualityDashboard metadata, Copyright 2026 Observational Health Data Sciences and Informatics.
+Apache License 2.0, retained in APACHE-2.0.
+checks.json is a reduced transformation of inst/csv/OMOP_CDMv5.4_* at 321dc449ce201e2dfd446595ff6d8c16fc78f4d1.
+Descriptions, names, notes, guidance, source SQL and evaluation expressions are omitted.
+The runner is independently implemented dsOMOP code; upstream SQL is never executed.

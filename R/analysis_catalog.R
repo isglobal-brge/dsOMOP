@@ -4296,7 +4296,8 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     .omopAnalysisOhdsiEntries(handle),
     .omopAnalysisDemoEntries(handle),
     .omopAnalysisDiagnosticEntries(handle),
-    .derivedCatalogEntries(handle)
+    .derivedCatalogEntries(handle),
+    .dqdCatalogEntries(handle)
   )
   native <- c(native, .omopQueryLibraryCompleteEntries(handle, native))
   native <- c(native, .omopHadesCatalogueEntries(handle, native))
@@ -4931,6 +4932,8 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
 #' @return \code{df} with the per-patient invariant enforced.
 #' @keywords internal
 .omopAnalysisGate <- function(handle, df, entry) {
+  if (identical(entry$name, "dsomop:dqd.checks") && identical(entry$meta$adapter, "dqd"))
+    return(.dqdGate(df))
   if (identical(entry$meta$adapter, "querylibrary_reference"))
     return(.omopQueryLibraryReferenceGate(df, entry))
   if (!is.data.frame(df) || nrow(df) == 0) return(df)

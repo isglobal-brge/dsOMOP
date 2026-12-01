@@ -292,6 +292,14 @@
           "enum": [
             "ohdsi-import-1"
           ]
+        },
+        "union": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100000,
+          "items": {
+            "$ref": "#/$defs/concept_set"
+          }
         }
       }
     },
@@ -530,6 +538,9 @@
             "unavailable"
           ],
           "default": "error"
+        },
+        "circe": {
+          "$ref": "#/$defs/circe_event"
         }
       }
     },
@@ -1246,6 +1257,9 @@
                     "concept"
                   ],
                   "default": "row"
+                },
+                "circe": {
+                  "$ref": "#/$defs/circe_has"
                 }
               },
               "if": {
@@ -1398,6 +1412,56 @@
               }
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "circe_group": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "type": {
+                  "enum": [
+                    "AT_LEAST",
+                    "AT_MOST"
+                  ]
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2147483647
+                },
+                "criteria": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "$ref": "#/$defs/criteria"
+                  }
+                }
+              },
+              "required": [
+                "type",
+                "count",
+                "criteria"
+              ]
+            }
+          },
+          "required": [
+            "circe_group"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "circe_demographic": {
+              "$ref": "#/$defs/circe_demographic"
+            }
+          },
+          "required": [
+            "circe_demographic"
+          ]
         }
       ]
     },
@@ -1473,17 +1537,55 @@
     "pregnancy_hip_source": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["pregnancy_hip"],
+      "required": [
+        "pregnancy_hip"
+      ],
       "properties": {
         "pregnancy_hip": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "start_date": {"type": ["string", "null"], "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "default": null},
-            "end_date": {"type": ["string", "null"], "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "default": null},
-            "min_age": {"type": "integer", "minimum": 0, "maximum": 120, "default": 15},
-            "max_age": {"type": "integer", "minimum": 0, "maximum": 120, "default": 55},
-            "outcome": {"enum": ["all", "LB", "SB", "SA", "AB", "ECT", "DELIV", "PREG"], "default": "all"}
+            "start_date": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "default": null
+            },
+            "end_date": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "default": null
+            },
+            "min_age": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 120,
+              "default": 15
+            },
+            "max_age": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 120,
+              "default": 55
+            },
+            "outcome": {
+              "enum": [
+                "all",
+                "LB",
+                "SB",
+                "SA",
+                "AB",
+                "ECT",
+                "DELIV",
+                "PREG"
+              ],
+              "default": "all"
+            }
           }
         }
       }
@@ -1564,6 +1666,9 @@
         "restrict_to_observation": {
           "type": "boolean",
           "default": true
+        },
+        "circe": {
+          "$ref": "#/$defs/circe_index"
         }
       }
     },
@@ -6472,6 +6577,446 @@
         "source",
         "select"
       ]
+    },
+    "circe_event": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "first": {
+          "type": "boolean"
+        },
+        "age": {
+          "$ref": "#/$defs/circe_age"
+        },
+        "gender": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/concept_id"
+          }
+        },
+        "start_offset": {
+          "type": "integer",
+          "minimum": -2147483647,
+          "maximum": 2147483647
+        },
+        "end_offset": {
+          "type": "integer",
+          "minimum": -2147483647,
+          "maximum": 2147483647
+        },
+        "start_field": {
+          "enum": [
+            "start",
+            "end"
+          ]
+        },
+        "end_field": {
+          "enum": [
+            "start",
+            "end"
+          ]
+        },
+        "gender_set": {
+          "$ref": "#/$defs/concept_set"
+        },
+        "gender_exclude": {
+          "type": "boolean"
+        },
+        "concept_filters": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "column": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]*$"
+              },
+              "concept_set": {
+                "$ref": "#/$defs/concept_set"
+              },
+              "exclude": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "column",
+              "concept_set",
+              "exclude"
+            ]
+          }
+        },
+        "age_end": {
+          "$ref": "#/$defs/circe_age"
+        },
+        "calculated": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "field": {
+                "enum": [
+                  "duration",
+                  "range_low_ratio",
+                  "range_high_ratio"
+                ]
+              },
+              "range": {
+                "$ref": "#/$defs/circe_numeric"
+              }
+            },
+            "required": [
+              "field",
+              "range"
+            ]
+          },
+          "maxItems": 64
+        },
+        "abnormal": {
+          "type": "boolean"
+        },
+        "period_start": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "period_end": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "visit_set": {
+          "$ref": "#/$defs/concept_set"
+        },
+        "visit_exclude": {
+          "type": "boolean"
+        },
+        "visit_concepts": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10000,
+          "items": {
+            "$ref": "#/$defs/concept_id"
+          }
+        }
+      }
+    },
+    "circe_window": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "enum": [
+            "start",
+            "end"
+          ]
+        },
+        "anchor": {
+          "enum": [
+            "index",
+            "index_end"
+          ]
+        },
+        "lower": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": -2147483647,
+              "maximum": 2147483647
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "upper": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": -2147483647,
+              "maximum": 2147483647
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lower_observation": {
+          "enum": [
+            "start",
+            "end",
+            "none"
+          ]
+        },
+        "upper_observation": {
+          "enum": [
+            "start",
+            "end",
+            "none"
+          ]
+        }
+      },
+      "required": [
+        "field",
+        "anchor",
+        "lower",
+        "upper",
+        "lower_observation",
+        "upper_observation"
+      ]
+    },
+    "circe_has": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ignore_observation": {
+          "type": "boolean"
+        },
+        "windows": {
+          "type": "array",
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/circe_window"
+          }
+        }
+      },
+      "required": [
+        "ignore_observation",
+        "windows"
+      ]
+    },
+    "circe_index": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "primary_limit": {
+          "enum": [
+            "first",
+            "last",
+            "all"
+          ]
+        },
+        "qualified_limit": {
+          "enum": [
+            "first",
+            "last",
+            "all"
+          ]
+        },
+        "expression_limit": {
+          "enum": [
+            "first",
+            "last",
+            "all"
+          ]
+        },
+        "prior_days": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "post_days": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "additional": {
+          "$ref": "#/$defs/criteria"
+        },
+        "end_field": {
+          "enum": [
+            "observation_end",
+            "start",
+            "end"
+          ]
+        },
+        "end_offset": {
+          "type": "integer",
+          "minimum": -2147483647,
+          "maximum": 2147483647
+        },
+        "censors": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/source_ref"
+          }
+        },
+        "collapse_pad": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "censor_start": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "censor_end": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        }
+      },
+      "required": [
+        "primary_limit",
+        "qualified_limit",
+        "expression_limit",
+        "prior_days",
+        "post_days",
+        "end_field",
+        "end_offset",
+        "censors",
+        "collapse_pad"
+      ]
+    },
+    "circe_age": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "enum": [
+                "lt",
+                "lte",
+                "eq",
+                "neq",
+                "gt",
+                "gte"
+              ]
+            },
+            "value": {
+              "type": "integer",
+              "minimum": -2147483647,
+              "maximum": 2147483647
+            },
+            "extent": {
+              "type": "integer",
+              "minimum": -2147483647,
+              "maximum": 2147483647
+            }
+          },
+          "required": [
+            "op",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "enum": [
+                "bt",
+                "!bt"
+              ]
+            },
+            "value": {
+              "type": "integer",
+              "minimum": -2147483647,
+              "maximum": 2147483647
+            },
+            "extent": {
+              "type": "integer",
+              "minimum": -2147483647,
+              "maximum": 2147483647
+            }
+          },
+          "required": [
+            "op",
+            "value",
+            "extent"
+          ]
+        }
+      ]
+    },
+    "circe_numeric": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "enum": [
+                "lt",
+                "lte",
+                "eq",
+                "neq",
+                "gt",
+                "gte"
+              ]
+            },
+            "value": {
+              "type": "number"
+            },
+            "extent": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "op",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "enum": [
+                "bt",
+                "!bt"
+              ]
+            },
+            "value": {
+              "type": "number"
+            },
+            "extent": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "op",
+            "value",
+            "extent"
+          ]
+        }
+      ]
+    },
+    "circe_demographic": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "age": {
+          "$ref": "#/$defs/circe_age"
+        },
+        "concept_filters": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "column": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]*$"
+              },
+              "concept_set": {
+                "$ref": "#/$defs/concept_set"
+              },
+              "exclude": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "column",
+              "concept_set",
+              "exclude"
+            ]
+          }
+        },
+        "dates": {
+          "$ref": "#/$defs/predicate"
+        }
+      }
     }
   }
 }

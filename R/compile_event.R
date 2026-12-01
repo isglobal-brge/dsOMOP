@@ -313,6 +313,8 @@
   } else {
     .irReject("end is null, \"start\" or {fallback: \"days_supply\"}", field = paste0(base, "/end"))
   }
+  if (!is.null(node$circe$visit_set) && is.null(role[["visit_occurrence"]]))
+    .irReject("Circe linked visit predicate needs an event visit role", field = paste0(base, "/circe/visit_set"))
   visit <- node[["visit"]]
   visit_types <- NULL
   index_visit <- FALSE
@@ -352,7 +354,7 @@
   list(name = name, table = table, role = role, concept = concept,
        concept_col = concept_col, value_col = value_col, unit = unit,
        end_policy = end_policy, visit_types = visit_types,
-       index_visit = index_visit, where = node[["where"]],
+       index_visit = index_visit, where = node[["where"]], circe = node[["circe"]],
        others = other_types, person_type = person_type,
        col_df = col_df, bp = bp)
 }
@@ -508,6 +510,11 @@
       paste0("COALESCE(", if (!is.null(role[["end"]])) paste0(t(role[["end"]]), ", "),
              "CASE WHEN ", valid, " THEN ", fb, " END, ", start, ")")
     })
+  if (!is.null(plan$circe)) {
+    adjusted <- .circeEventDates(h, table, role, start, plan$circe)
+    start <- adjusted$start
+    end_expr <- adjusted$end
+  }
   src_cols <- c(
     person_id = t(role[["person"]]),
     event_id = .sqlLosslessKey(h, t(role[["event_key"]])),
@@ -542,8 +549,15 @@
       t(role[["visit_occurrence"]]), " AND ",
       .sqlIdInPredicate(paste0("v.", vo[["domain_concept"]]), plan$visit_types), ")"))
   }
+  if (isTRUE(plan$circe$first)) select_src <- c(select_src,
+    paste0(.sqlRowNumber(h, t(role[["person"]]), c(t(role[["start"]]), t(role[["event_key"]]))), " AS circe_first"))
   body_src <- paste0("SELECT ", paste(select_src, collapse = ", "), " FROM ", qualified, " t",
                      if (length(where)) paste0(" WHERE ", paste(where, collapse = " AND ")))
+  if (isTRUE(plan$circe$first)) {
+    body_src <- paste0("SELECT ", paste(paste0("cf.", names(src_cols)), collapse = ", "),
+      if (length(other_names)) paste0(", ", paste(paste0("cf.", other_names), collapse = ", ")),
+      " FROM (", body_src, ") cf WHERE cf.circe_first = 1")
+  }
 
   spec <- .eventColumnSpec(plan$person_type)
   other_spec <- lapply(other_names, function(col) {
@@ -603,7 +617,11 @@
   pred_sql <- if (!is.null(plan$where)) {
     .predicateSql(h, plan$where, catalogue, "n", paste0("/events/", name, "/where"))
   }
-  body_final <- paste0("SELECT ", paste(paste0("n.", all_cols), collapse = ", "),
+  if (!is.null(plan$circe)) pred_sql <- .circeEventPredicateSql(ctx, plan$circe, pred_sql, catalogue)
+  final_cols <- paste0("n.", all_cols)
+  if (!is.null(plan$circe$period_start)) final_cols[match("start_date", all_cols)] <- paste0(.sqlDateLiteral(h, plan$circe$period_start), " AS start_date")
+  if (!is.null(plan$circe$period_end)) final_cols[match("end_date", all_cols)] <- paste0(.sqlDateLiteral(h, plan$circe$period_end), " AS end_date")
+  body_final <- paste0("SELECT ", paste(final_cols, collapse = ", "),
                        " FROM ", nm_norm, " n",
                        if (!is.null(pred_sql)) paste0(" WHERE ", pred_sql))
   f_final <- .fragment(nm_final, "event", "row", body_final, norm_spec,

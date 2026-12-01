@@ -507,6 +507,9 @@
 
 .omopNativePoolingContract <- function(entry) {
   id <- entry$name
+  if (identical(id, "dsomop:dqd.checks")) {
+    return(.omopPoolingNotPoolable("DQD decisions use site-specific protected count intervals; inspect each site separately."))
+  }
   if (identical(id, "dsomop:derived.pathways")) {
     return(.omopPoolingTabular(c("pathway", "person_count"), sum_cols = "person_count"))
   }
