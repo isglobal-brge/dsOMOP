@@ -60,6 +60,7 @@ test_that("automatic QueryLibrary ports retain person support in every released 
   # One person can have many records: record multiplicity never becomes support.
   rare <- dsOMOP:::.omopAnalysisRun(h, "dsomop:querylibrary.CO20")
   expect_false("INVALID" %in% rare$reason_category)
+  expect_true("concept_id" %in% names(dsOMOP:::.omopAnalysisRun(h, "dsomop:querylibrary.CO25")))
   # Dangling event keys cannot create phantom people or provide cell support.
   DBI::dbExecute(con, "UPDATE condition_occurrence SET person_id=person_id+100000")
   orphan <- dsOMOP:::.omopAnalysisRun(h, "dsomop:querylibrary.CO10")

@@ -37,6 +37,8 @@
   add("CO15", co, metric = "distinct", concept = "condition_concept_id")
   add(c("CO16", "CO17", "CO25"), co, metric = "count", concept = "condition_concept_id",
       note = "A public-bin distribution of condition record counts per person. CO16's original SQL counts records, despite its distinct-condition title; no person rows are returned.")
+  out$CO25$by_concept <- TRUE
+  out$CO17$note <- out$CO25$note <- "A public-bin distribution of condition record counts per person; no person rows are returned."
   add("DER13", dr, metric = "distinct", concept = "drug_concept_id")
   add("DER14", dr, metric = "distinct", concept = "drug_concept_id",
       predicate = "value IN (3, 4)")
@@ -136,6 +138,52 @@
          "ELSE '", tail(bounds, 1L), "+' END")
 }
 
+.omopQueryLibraryPatientBreaks <- function(spec) {
+  if (spec$metric == "records") return(NULL)
+  if (spec$metric %in% c("year", "first_year", "last_year")) return(seq(1900, 2040, 5))
+  if (spec$metric == "age") return(seq(0, 110, 10))
+  if (spec$metric == "duration") return(c(0, 1, 7, 30, 90, 180, 365, 730, 1825, 3650, 10957))
+  c(0, 1, 2, 5, 10, 20, 50, 100)
+}
+
+.omopQueryLibraryPatientSemantics <- function(spec, strata) {
+  metric <- switch(spec$metric,
+    records = "COUNT(DISTINCT person_id) as n_persons and COUNT(*) as n_records within each stratum",
+    count = "COUNT(*) per person and stratum (record count, not distinct concepts)",
+    distinct = paste0("COUNT(DISTINCT ", spec$concept, ") per person and stratum"),
+    value = paste0("AVG(", spec$column, ") over nonmissing records per person and stratum"),
+    year = paste0("AVG(", spec$column, ") per person and stratum"),
+    age = paste0("AVG(calendar year of ", spec$date, " minus person.year_of_birth) per person and stratum; this approximates age without birthday adjustment"),
+    first_year = paste0("MIN(calendar year of ", spec$date, ") per person and stratum; earliest observed start year, not an exact date"),
+    last_year = paste0("MAX(calendar year of ", spec$date, ") per person and stratum; latest observed end year, not an exact date"),
+    duration = paste0("AVG(day difference ", spec$end, " minus ", spec$date,
+                      if (!is.null(spec$duration_offset)) paste0(" plus ", spec$duration_offset),
+                      ") per person and stratum"))
+  grouping <- paste0("Output strata: ", if (length(strata)) paste(strata, collapse = ", ") else "none", ".")
+  if (isTRUE(spec$by_year)) grouping <- paste(grouping,
+    paste0("calendar_year is the calendar year of each ", spec$date, "."))
+  if (any(spec$group %in% c("age_band", "first_age_band"))) grouping <- paste(grouping,
+    if (identical(spec$group, "first_age_band")) paste0("Age is calendar year of the person's earliest ", spec$date, " minus year_of_birth;") else paste0("Age is calendar year of each ", spec$date, " minus year_of_birth;"),
+    "fixed age edges are 0,10,20,30,40,50,60,70,80,90,100,110, with underflow/overflow and Unknown.")
+  breaks <- .omopQueryLibraryPatientBreaks(spec)
+  protection <- if (spec$metric == "records") {
+    "Both counts pass distinct-person support suppression and count banding; n_records is not a distinct-person count."
+  } else paste0("Release a histogram of the reduced person values with fixed public edges ",
+    paste(breaks, collapse = ","), "; underflow, overflow and Unknown are retained as fixed categories. ",
+    "Each histogram cell is COUNT(DISTINCT person_id), followed by person-support suppression and count banding. Raw means, extrema, quantiles and person rows are not returned.")
+  paste(
+    paste0("Input table: ", spec$table, "; only records with an existing person row qualify."),
+    "Time coverage: all available source history, subject only to the declared private population scope and the restrictions below; there is no general time-window parameter.",
+    paste0("Reduced metric: ", metric, "."), grouping, protection,
+    if (!is.null(spec$concept)) paste0("concept_id=0 includes all concepts; a positive concept_id filters exactly ", spec$concept, ", without descendant expansion or a concept-set parameter."),
+    if (isTRUE(spec$first_only)) paste0("Only records tied at the person's earliest ", spec$date, " qualify; tied durations are averaged before binning."),
+    if (isTRUE(spec$full_year)) "Only periods covering January 1 through December 31 of calendar_year (default2011) qualify; calendar_year must be1900..2100.",
+    if (isTRUE(spec$requires_era)) "Require existence of a condition_era with the same person and concept. This is a semijoin without era multiplication and without date-containment matching.",
+    if (!is.null(spec$predicate)) paste0("After per-person reduction retain only values satisfying: ", spec$predicate, "."),
+    if (identical(spec$group, "stop_reason")) "Source reasons are normalized into INVALID, COMPLETED, ADVERSE EVENT, LACK OF EFFICACY, PATIENT REQUEST, Other and Unknown; raw labels remain private.",
+    spec$note %||% "")
+}
+
 .omopQueryLibraryPatientRun <- function(handle, ctx, params, spec) {
   from <- paste0(.qualifyTable(handle, spec$table, handle$cdm_schema), " x")
   # Event keys are not evidence of people. Require a real person row without
@@ -232,11 +280,7 @@
     per_person <- paste0("SELECT x.person_id, ",
       paste(c(select_strata, paste0(metric, " AS value")), collapse = ", "), from_where,
       " GROUP BY ", paste(c("x.person_id", group_by), collapse = ", "))
-    breaks <- if (spec$metric %in% c("year", "first_year", "last_year")) {
-      seq(1900, 2040, 5)
-    } else if (spec$metric == "age") seq(0, 110, 10) else if (spec$metric == "duration") {
-      c(0, 1, 7, 30, 90, 180, 365, 730, 1825, 3650, 10957)
-    } else c(0, 1, 2, 5, 10, 20, 50, 100)
+    breaks <- .omopQueryLibraryPatientBreaks(spec)
     band <- .omopQueryLibraryPatientBand("value", breaks)
     selected <- paste0("SELECT ", paste(c(names(strata), paste0(band, " AS value_band"), "person_id"), collapse = ", "), " FROM (", per_person, ") per",
                        if (!is.null(spec$predicate)) paste0(" WHERE ", spec$predicate) else "")
@@ -255,13 +299,7 @@
                      visit_place = "place_of_service_concept_id", month = "calendar_month", season = "season", age_band = "age_band", first_age_band = "age_band", spec$group))
   fields <- c(strata, if (spec$metric != "records") "value_band", "n_persons", if (spec$metric == "records") "n_records")
   counts <- intersect(c("n_persons", "n_records"), fields)
-  semantics <- paste(
-    if (spec$metric == "records") "Distinct-person-supported counts over the declared public strata." else
-      "Fixed public-bin histogram of one reduced value per person and stratum; exact dates, extrema, quantiles and person rows are not returned.",
-    if (!is.null(spec$concept)) "concept_id = 0 includes all concepts; a positive concept_id filters exactly that concept.",
-    spec$note %||% "",
-    if (identical(spec$group, "stop_reason")) "Source reasons are normalized into INVALID, COMPLETED, ADVERSE EVENT, LACK OF EFFICACY, PATIENT REQUEST, Other and Unknown; raw labels remain private."
-  )
+  semantics <- .omopQueryLibraryPatientSemantics(spec, strata)
   run <- local({ s <- spec; function(handle, ctx, params) .omopQueryLibraryPatientRun(handle, ctx, params, s) })
   disc <- .omopAnalysisDisclosure(unit = if (spec$metric == "records") "record" else "person",
                                  count_cols = counts, person_id_col = "n_persons")
@@ -282,5 +320,6 @@
     .omopAnalysisScope(TRUE, TRUE, 1L), meta = list(
       adapter = "querylibrary_catalogue", availability = "supported",
       querylibrary_semantics = semantics, querylibrary_original_output = "protected_variant",
+      querylibrary_variant = c(spec, list(histogram_edges = .omopQueryLibraryPatientBreaks(spec))),
       output_fields = fields, catalogue_pooling = .omopPoolingTabular(fields, sum_cols = counts)))
 }

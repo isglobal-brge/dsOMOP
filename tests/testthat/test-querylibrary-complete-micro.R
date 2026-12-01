@@ -86,3 +86,26 @@ test_that("the integrated catalogue discovers every pinned question", {
   expect_identical(alias$meta$alias_target, "dsomop:person.birth_month_distribution")
   expect_identical(alias$meta$adapter, "tools_auto")
 })
+
+test_that("automatic patient definitions state their actual metric and restrictions", {
+  entries <- dsOMOP:::.omopQueryLibraryCompleteEntries(list(target_dialect = "sqlite"))
+  for (id in names(dsOMOP:::.omopQueryLibraryPatientSpecs())) {
+    entry <- entries[[paste0("dsomop:querylibrary.", id)]]
+    text <- entry$meta$querylibrary_semantics
+    expect_match(text, "Input table:.*Reduced metric:.*Output strata:", info = id)
+    expect_match(text, "all available source history", info = id)
+    if (entry$meta$querylibrary_variant$metric != "records") {
+      expect_match(text, "fixed public edges", info = id)
+    }
+  }
+  expect_match(entries[["dsomop:querylibrary.CO12"]]$meta$querylibrary_semantics,
+               "MAX\\(calendar year of condition_end_date\\).*latest observed end year")
+  expect_match(entries[["dsomop:querylibrary.CO13"]]$meta$querylibrary_semantics,
+               "MIN\\(calendar year of condition_start_date\\).*earliest observed start year")
+  expect_match(entries[["dsomop:querylibrary.DEX07"]]$meta$querylibrary_semantics,
+               "record count, not distinct concepts")
+  expect_match(entries[["dsomop:querylibrary.DEX08"]]$meta$querylibrary_semantics,
+               "COUNT\\(DISTINCT drug_concept_id\\)")
+  expect_match(entries[["dsomop:querylibrary.CO25"]]$meta$querylibrary_semantics,
+               "Output strata: concept_id")
+})
