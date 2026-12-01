@@ -4,15 +4,20 @@
 \alias{omopAnalysisGetDS}
 \title{Get unified analysis catalog entry metadata (Aggregate)}
 \usage{
-omopAnalysisGetDS(omop_symbol, name)
+omopAnalysisGetDS(omop_symbol, name, route_guidance = FALSE)
 }
 \arguments{
 \item{omop_symbol}{Character; the OMOP handle symbol}
 
 \item{name}{Character; the entry name (pack-prefixed stable id)}
+
+\item{route_guidance}{Logical; include the public route declaration
+(default \code{FALSE}, preserving ordinary execution metadata).}
 }
 \value{
-Named list with entry metadata (no SQL / compute function)
+Named list with entry metadata, optionally its public
+  \code{route_guidance} declaration. No SQL, compute functions, support or
+  private DP state is returned.
 }
 \description{
 Returns full metadata for a single catalog entry: its parameter specs,
