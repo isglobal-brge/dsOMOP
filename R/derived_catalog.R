@@ -59,6 +59,9 @@
   if (x$kind == "recipe") {
     if (!is.list(x$plan) || !.isScalarString(x$population) || !grepl(.NAME_PATTERN, x$population))
       stop("A recipe plan and population name are required.", call. = FALSE)
+    if (!identical(.irPlanVersion(x$plan), 2L)) stop(
+      "Recipe attrition requires a language-2 plan; re-export with recipe_to_plan(..., version = 2).",
+      call. = FALSE)
     # Full plan validation occurs again against the actual CDM before reading.
     .irPrepare(x$plan)
   }
@@ -107,6 +110,7 @@
           call. = FALSE)
         scoped <- .planResolveScopeCohort(handle, variant, ctx = pctx)
         if (is.null(scoped)) stop("Recipe attrition scope could not be resolved.", call. = FALSE)
+        scoped <- .omopAnalysisResolveScope(handle, scoped)
         f <- .fragment("derived_attrition_scope", "candidates", "person",
           paste0("SELECT DISTINCT subject_id AS person_id FROM ", scoped),
           columns = list(person_id = .fragmentColumn("bigint", FALSE, "person_key")),

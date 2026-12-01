@@ -129,7 +129,9 @@
     built <- .dsomopReleaseRecordSql(conn, route$policy, route$protection, owner)
     st <- built$strata; out <- .omopAchillesCompleteEmpty(TRUE)
     if (nrow(st)) {
-      labels <- DBI::dbGetQuery(conn, "SELECT * FROM labels")
+      labels <- DBI::dbGetQuery(conn, paste0("SELECT l.* FROM labels l JOIN (SELECT stratum FROM contributions ",
+        "GROUP BY stratum HAVING COUNT(DISTINCT token) >= ", .dsomopReleaseSupport()$floor,
+        ") admitted ON admitted.stratum = l.stratum"))
       out <- data.frame(analysis_id = row$analysis_id,
         labels[match(st$stratum, labels$stratum), paste0("stratum_", 1:5), drop = FALSE],
         count_value = st$r_display, n_persons = st$n_display,
