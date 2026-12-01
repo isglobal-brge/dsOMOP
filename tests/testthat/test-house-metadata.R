@@ -36,3 +36,20 @@ test_that("reviewed Visit attributes are standard concepts in both CDM versions"
   }
   expect_true(.detectSensitiveColumns("admitting_source_value"))
 })
+
+test_that("source-named concept roles agree with both vendored CDM specifications", {
+  for (version in c("5.3", "5.4")) {
+    fields <- .loadCdmSpec(version)$field_level
+    fields <- fields[grepl("source", fields$cdmFieldName) &
+                       fields$fkTableName %in% "CONCEPT", , drop = FALSE]
+    for (i in seq_len(nrow(fields))) {
+      f <- fields[i, ]
+      standard <- f$fkDomain %in% "Visit"
+      expect_identical(.sourceConceptColumn(f$cdmFieldName), !standard,
+                       info = paste(version, f$cdmTableName, f$cdmFieldName))
+      expect_identical(.classifyConceptRole(f$cdmTableName, f$cdmFieldName,
+        "", f$fkDomain, TRUE, "CONCEPT"),
+        if (standard) "attribute_concept" else "source_concept")
+    }
+  }
+})
