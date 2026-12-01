@@ -46,6 +46,20 @@ Key features of the `dsOMOP` package include:
   criteria. The available operations are intentionally narrower than the full
   relational capabilities of the underlying database.
 
+## Clinical reference data
+
+WHO growth z-scores use the exported `anthro::anthro_zscores()` and
+`anthroplus::anthroplus_zscores()` functions. Both WHO packages install
+automatically as server dependencies; their reference tables stay in those
+packages. The public growth API, age domains, two-decimal results, flags and
+existing private execution/release path are retained. The Elixhauser mapping
+is independently transcribed from Quan (2005) and van Walraven (2009); see
+[its provenance](inst/clinical/README.md).
+
+[Reference-data licences](inst/REFERENCE_DATA_LICENSES.md) and the
+[file inventory](inst/REFERENCE_DATA_LICENSES.csv) cover every installed
+resource, including the Apache-2.0 HIP and OHDSI metadata resources.
+
 ## Structure
 
 The `dsOMOP` ecosystem comprises two essential components designed to work in tandem: the server-side package (`dsOMOP`) and the client-side package (`dsOMOPClient`). Each component plays a pivotal role in the integration of OMOP CDM databases within the DataSHIELD environment. For comprehensive details on installation, setup, and usage, please refer to the respective repositories:

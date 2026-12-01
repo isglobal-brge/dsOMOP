@@ -1,0 +1,25 @@
+Third-party reference resources distributed with dsOMOP
+
+OHDSI CommonDataModel, by Clair Blacketer and OHDSI contributors:
+https://github.com/OHDSI/CommonDataModel
+Versions v5.3.2 (dd85c0d30bb3dd4bd16c5dbef7dbf9dd93075fa2) and
+v5.4.2 (aa047a3c620b5c842b4370a0c965e2aa72203b1d), Apache License 2.0
+as declared in each pinned DESCRIPTION. Four upstream table/field CSVs in
+ohdsi/ are unmodified; cdm_columns.csv is a changed union of column identities.
+Source hashes: ohdsi/UPSTREAM_METADATA.json. Licence: APACHE-2.0.txt.
+
+OHDSI QueryLibrary, by Peter Rijnbeek, Maxim Moinat and OHDSI contributors:
+https://github.com/OHDSI/QueryLibrary
+Commit df8a21074b08519e581ca1afb7510468538117a4, Apache License 2.0.
+queries/upstream_querylibrary_audit.json adapts titles and public metadata
+into a dsOMOP audit catalogue with original risk classifications.
+It does not contain upstream SQL. Licence: APACHE-2.0.txt.
+
+DARWIN EU PregnancyIdentifier contributors:
+https://github.com/darwin-eu/PregnancyIdentifier
+Commit 47666d6043b483dc12cfe45a7d051f391a3c594d, Apache License 2.0.
+The three derived/pregnancy_hip_*.csv files are changed transformations of
+the upstream spreadsheets. Attribution, publication lineage and changes:
+derived/pregnancy_hip_SOURCE.md. Licence: derived/pregnancy_hip_APACHE-2.0.md.
+
+Original dsOMOP contributions are covered by the package's MIT licence.

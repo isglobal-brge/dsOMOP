@@ -1,4 +1,4 @@
-test_that("WHO LMS results match pinned official anthro and anthroplus implementations", {
+test_that("WHO results match pinned official anthro and anthroplus implementations", {
   reference<-read.csv(testthat::test_path("..","fixtures","who-growth-reference.csv"))
   for(i in seq_len(nrow(reference))) {
     x<-reference[i,]
@@ -14,10 +14,6 @@ test_that("WHO LMS results match pinned official anthro and anthroplus implement
     d$output<-"zscore"
     expect_equal(.growthValues(d,x[c("age","sex","height","weight")]),x$zscore)
   }
-  # The analytic L=0 limit and WHO's linear extension, independently computed.
-  expect_equal(.growthLms(10*exp(.1),0,10,.1,FALSE),1)
-  y<-10*(1+.1*3)+2*(10*(1+.1*3)-10*(1+.1*2))
-  expect_equal(.growthLms(y,1,10,.1),5)
   d<-list(reference="who2006",indicator="weight_for_age",age_unit="days",measure="height",output="zscore")
   f<-data.frame(age=c(-1,30,30,30),sex=c(1,0,1,1),height=60,weight=c(3,3,0,3),oedema=c(0,0,0,1))
   expect_true(all(is.na(.growthValues(d,f))))
