@@ -1,3 +1,53 @@
+# dsOMOP 2.10.11
+
+Released together with dsOMOPClient 2.10.11. No new DataSHIELD methods: the published method list is unchanged.
+The server now imports the WHO packages `anthro` and `anthroplus` (installed automatically).
+
+## New analyses and derived variables
+- Weighted comorbidity (Elixhauser, van Walraven weights) and bleeding-risk (HAS-BLED) scores, with explicit component
+  definitions and missing-value handling.
+- Clinical formulas: calculated LDL (Friedewald), QTc (Bazett, Fridericia), body surface area (Mosteller, DuBois),
+  corrected calcium and anion gap, each with explicit units and validity limits; glycated-haemoglobin and WHO anaemia
+  categories.
+- Acute kidney injury stages (KDIGO) from serial creatinine, with timed lookbacks and unit conversion.
+- Paediatric growth z-scores (WHO 2006 and 2007 references) with implausibility flags, computed through WHO's own
+  packages.
+- Cumulative and average daily ingredient doses with unit normalisation and an optional, analyst- or data-manager-
+  supplied DDD reference; ingredient and ATC polypharmacy counts.
+- Protected treatment-pathway counts (combinations, gaps, rare pathways pooled), outcome-anchored HIP pregnancy
+  episodes, and protected cohort and recipe attrition tables that keep suppressed steps visible as suppressed.
+- Complete, pinned catalogues: all OHDSI QueryLibrary and Achilles analyses and the exposed HADES and
+  FeatureExtraction definitions, each with a disclosure class, its rationale and its protection route (person-based
+  suppression, fixed coarsening or deterministic protected histograms). Unsafe individual outputs stay private.
+- Data-quality checks in the style of the DataQualityDashboard (completeness, conformance, plausibility) with the
+  upstream check IDs and thresholds, released as protected aggregates.
+- OHDSI interoperability on the server side: covariate, analysis and temporal reference identifiers, time-at-risk
+  conventions, results-model identities for supported aggregate results (including older CohortMethod exports),
+  negative-control outcomes with protected per-site estimates, and a wider Circe cohort-expression compiler.
+
+## Privacy and protection
+- Every catalogue analysis checks its scope's minimum size before computing anything; empty windows are valid
+  protected answers.
+- Every parameter that can move a patient-level boundary is snapped to the public grid, including nested literals;
+  quoted, exponent and hexadecimal numeric spellings cannot bypass it.
+- Zero and sub-threshold contributors return the same protected answer on every protected distribution route.
+- Outcome protection is owned by the canonical resolved outcome definition together with the realised contributions:
+  equivalent definitions replay the same values, while different definitions are no longer bit-identical when an added
+  concept changes nobody. This keeps the 2.10.10 behaviour; different definitions with identical outcomes give
+  separate draws, as before (see DISCLOSURE_CONTROL.md).
+- Statistics are never computed from source fields: data-quality checks on source fields return
+  `not_served_source_field`. Standard admission and discharge concepts are recognised across CDM 5.3 and 5.4 Visit
+  tables, and the exact name `source_concept_id` is protected like other source concepts.
+- Data-quality and Achilles analyses aggregate in SQL; medicine and pregnancy derivations use bounded streams.
+
+## Other changes
+- Numeric bins and other non-calendar ordered categories no longer carry a date-specific class.
+- Released codebooks report character and Date semantics from the final column type (Date unit `not_applicable`) and
+  include per-column interoperability declarations (concept roles, windows, CDM version, producing method).
+- Recipe attrition requires recipe language 2 (re-export with `recipe_to_plan(..., version = 2)`).
+- Every installed resource is listed with its licence, provenance and checksum in `REFERENCE_DATA_LICENSES.csv`; the
+  package contains no GPL-licensed files.
+
 # dsOMOP 2.10.10 (2026-11-23)
 
 - Version aligned with dsOMOPClient 2.10.10, which fixes pooled summary shapes,
