@@ -26,6 +26,12 @@
   add(c("DEX01", "DEX05"), de, concept = "drug_concept_id", by_concept = TRUE,
       note = "Distinct persons and supported exposure records; corrects upstream DEX01's record-count-as-person-count defect.")
   add(c("DER12", "DEX18"), de, concept = "drug_concept_id", group = "drug_type_concept_id")
+  add("DEX28", de, concept = "drug_type_concept_id", group = "drug_type_concept_id",
+      note = "Drug-type counts require a matching person's drug era for the exposure concept, replacing the source's cross-person concept-presence filter. The optional concept_id filters drug_type_concept_id exactly.")
+  out$DEX28$requires_drug_era <- TRUE
+  add("DEX06", de, metric = "distinct", concept = "drug_concept_id",
+      note = "A fixed-bin distribution of distinct standard RxNorm drugs per person replaces the global distinct-drug scalar; only public vocabulary Drug/RxNorm/standard-S concepts qualify.")
+  out$DEX06$rxnorm_only <- TRUE
   add("DEX39", de, concept = "drug_concept_id", by_concept = TRUE, group = "drug_type_concept_id")
   add("CO24", co, concept = "condition_concept_id", by_concept = TRUE, gender = TRUE)
   add("DER26", dr, concept = "drug_concept_id", by_concept = TRUE, gender = TRUE)
@@ -34,6 +40,8 @@
   add(c("DEX17", "DEX38"), de, group = "stop_reason")
   add("PE08", "person", group = "zip_prefix",
       note = "Only the leading numeric ZIP digit is returned; nonnumeric/missing geography is Unknown. Exact ZIPs and state/ZIP combinations remain private.")
+  add("PE07", "person", group = "zip_prefix",
+      note = "Alternative coarse geography: leading numeric ZIP digit replaces the original state-label counts. This does not estimate counts by state; arbitrary state labels remain private, and nonnumeric/missing ZIP is Unknown.")
   add("CO15", co, metric = "distinct", concept = "condition_concept_id")
   add(c("CO16", "CO17", "CO25"), co, metric = "count", concept = "condition_concept_id",
       note = "A public-bin distribution of condition record counts per person. CO16's original SQL counts records, despite its distinct-condition title; no person rows are returned.")
@@ -78,6 +86,8 @@
   add("DEX33", de, date = "drug_exposure_start_date", group = "month")
   add("OP17", op, date = "observation_period_end_date", group = "month")
   add("OP18", op, date = "observation_period_start_date", group = "month")
+  add("OP10", op, date = "observation_period_start_date", end = "observation_period_end_date", group = "coverage_month",
+      note = "Counts exact calendar-month occurrences touched by each valid observation period, summed by month-of-year. A multi-year period can contribute more than once to one month. Replaces the source's rounded 30-day month approximation and data-dependent month list with the fixed domain 1..12.")
   add("CE04", ce, concept = "condition_concept_id", date = "condition_era_start_date", group = "age_band", by_concept = TRUE, by_year = TRUE, gender = TRUE)
   add("DER21", dr, concept = "drug_concept_id", date = "drug_era_start_date", group = "age_band", by_concept = TRUE, by_year = TRUE, gender = TRUE)
   add("PP01", "payer_plan_period", metric = "duration", date = "payer_plan_period_start_date", end = "payer_plan_period_end_date",
@@ -148,7 +158,9 @@
 
 .omopQueryLibraryPatientSemantics <- function(spec, strata) {
   metric <- switch(spec$metric,
-    records = "COUNT(DISTINCT person_id) as n_persons and COUNT(*) as n_records within each stratum",
+    records = if (identical(spec$group, "coverage_month")) {
+      "COUNT(DISTINCT person_id) as n_persons and SUM(covered calendar-month occurrences per observation period) as n_records within each calendar_month stratum"
+    } else "COUNT(DISTINCT person_id) as n_persons and COUNT(*) as n_records within each stratum",
     count = "COUNT(*) per person and stratum (record count, not distinct concepts)",
     distinct = paste0("COUNT(DISTINCT ", spec$concept, ") per person and stratum"),
     value = paste0("AVG(", spec$column, ") over nonmissing records per person and stratum"),
@@ -175,10 +187,13 @@
     paste0("Input table: ", spec$table, "; only records with an existing person row qualify."),
     "Time coverage: all available source history, subject only to the declared private population scope and the restrictions below; there is no general time-window parameter.",
     paste0("Reduced metric: ", metric, "."), grouping, protection,
+    "People without qualifying source records are absent; numeric histograms are not zero-completed across all people.",
     if (!is.null(spec$concept)) paste0("concept_id=0 includes all concepts; a positive concept_id filters exactly ", spec$concept, ", without descendant expansion or a concept-set parameter."),
     if (isTRUE(spec$first_only)) paste0("Only records tied at the person's earliest ", spec$date, " qualify; tied durations are averaged before binning."),
     if (isTRUE(spec$full_year)) "Only periods covering January 1 through December 31 of calendar_year (default2011) qualify; calendar_year must be1900..2100.",
     if (isTRUE(spec$requires_era)) "Require existence of a condition_era with the same person and concept. This is a semijoin without era multiplication and without date-containment matching.",
+    if (isTRUE(spec$requires_drug_era)) "Require existence of a drug_era with the same person and drug concept, without date-containment matching.",
+    if (isTRUE(spec$rxnorm_only)) "Require a concept row with domain_id Drug (case-insensitive), vocabulary_id RxNorm and standard_concept S.",
     if (!is.null(spec$predicate)) paste0("After per-person reduction retain only values satisfying: ", spec$predicate, "."),
     if (identical(spec$group, "stop_reason")) "Source reasons are normalized into INVALID, COMPLETED, ADVERSE EVENT, LACK OF EFFICACY, PATIENT REQUEST, Other and Unknown; raw labels remain private.",
     spec$note %||% "")
@@ -212,12 +227,20 @@
   if (isTRUE(spec$requires_era)) where <- c(where, paste0("EXISTS (SELECT 1 FROM ",
     .qualifyTable(handle, "condition_era", handle$cdm_schema),
     " ce WHERE ce.person_id = x.person_id AND ce.condition_concept_id = x.condition_concept_id)"))
+  if (isTRUE(spec$requires_drug_era)) where <- c(where, paste0("EXISTS (SELECT 1 FROM ",
+    .qualifyTable(handle, "drug_era", handle$cdm_schema),
+    " dr WHERE dr.person_id = x.person_id AND dr.drug_concept_id = x.drug_concept_id)"))
+  if (isTRUE(spec$rxnorm_only)) where <- c(where, paste0("EXISTS (SELECT 1 FROM ",
+    .qualifyTable(handle, "concept", handle$vocab_schema %||% handle$cdm_schema),
+    " vocab WHERE vocab.concept_id = x.drug_concept_id AND LOWER(vocab.domain_id) = 'drug'",
+    " AND vocab.vocabulary_id = 'RxNorm' AND vocab.standard_concept = 'S')"))
   person <- if (spec$table == "person") "x" else "p"
   needs_person <- isTRUE(spec$gender) || identical(spec$metric, "age") || any(spec$group %in% c("age_band", "first_age_band"))
   if (needs_person && person == "p") {
     from <- paste0(from, " JOIN ", .qualifyTable(handle, "person", handle$cdm_schema), " p ON p.person_id = x.person_id")
   }
   strata <- list()
+  record_count <- "COUNT(*)"
   if (isTRUE(spec$by_concept)) strata$concept_id <- paste0("x.", spec$concept)
   if (isTRUE(spec$gender)) strata$gender_concept_id <- paste0(person, ".gender_concept_id")
   if (isTRUE(spec$by_year)) strata$calendar_year <- .omopYearExpr(handle, paste0("x.", spec$date))
@@ -232,6 +255,23 @@
       from <- paste0(from, " LEFT JOIN ", .qualifyTable(handle, "visit_occurrence", handle$cdm_schema), " vis ON vis.visit_occurrence_id = x.visit_occurrence_id AND vis.person_id = x.person_id",
                      " LEFT JOIN ", .qualifyTable(handle, "care_site", handle$cdm_schema), " cs ON cs.care_site_id = vis.care_site_id")
       strata$place_of_service_concept_id <- "cs.place_of_service_concept_id"
+    } else if (spec$group == "coverage_month") {
+      dual <- if (identical(handle$target_dialect, "oracle")) " FROM DUAL" else ""
+      months <- paste0("SELECT ", 1:12, " AS calendar_month", dual, collapse = " UNION ALL ")
+      from <- paste0(from, " CROSS JOIN (", months, ") months")
+      start_year <- .omopYearExpr(handle, paste0("x.", spec$date))
+      end_year <- .omopYearExpr(handle, paste0("x.", spec$end))
+      start_month <- paste0("(", .omopMonthKeySql(handle, paste0("x.", spec$date)), " - 100 * ", start_year, ")")
+      end_month <- paste0("(", .omopMonthKeySql(handle, paste0("x.", spec$end)), " - 100 * ", end_year, ")")
+      coverage <- paste0("(CASE WHEN ", start_year, " = ", end_year,
+        " THEN CASE WHEN months.calendar_month >= ", start_month,
+        " AND months.calendar_month <= ", end_month, " THEN 1 ELSE 0 END ELSE (",
+        end_year, " - ", start_year, " - 1) + CASE WHEN months.calendar_month >= ",
+        start_month, " THEN 1 ELSE 0 END + CASE WHEN months.calendar_month <= ",
+        end_month, " THEN 1 ELSE 0 END END)")
+      where <- c(where, paste0("x.", spec$end, " >= x.", spec$date), paste0(coverage, " > 0"))
+      strata$calendar_month <- "months.calendar_month"
+      record_count <- paste0("SUM(", coverage, ")")
     } else if (spec$group %in% c("month", "season")) {
       month <- paste0("(", .omopMonthKeySql(handle, paste0("x.", spec$date)), " - 100 * ", .omopYearExpr(handle, paste0("x.", spec$date)), ")")
       if (spec$group == "month") strata$calendar_month <- month else strata$season <- paste0(
@@ -264,7 +304,7 @@
   select_strata <- if (length(strata)) paste0(unlist(strata), " AS ", names(strata)) else character()
   from_where <- paste0(" FROM ", from, " WHERE ", paste(where, collapse = " AND "))
   if (spec$metric == "records") {
-    sql <- paste0("SELECT ", paste(c(select_strata, "COUNT(DISTINCT x.person_id) AS n_persons", "COUNT(*) AS n_records"), collapse = ", "), from_where,
+    sql <- paste0("SELECT ", paste(c(select_strata, "COUNT(DISTINCT x.person_id) AS n_persons", paste0(record_count, " AS n_records")), collapse = ", "), from_where,
                   if (length(group_by)) paste0(" GROUP BY ", paste(group_by, collapse = ", ")) else "")
   } else {
     metric <- switch(spec$metric,
@@ -296,7 +336,7 @@
               if (isTRUE(spec$by_year)) "calendar_year",
               switch(spec$group %||% "", gender = "gender_concept_id", care_site = "place_of_service_concept_id",
                      stop_reason = "reason_category", zip_prefix = "zip_leading_digit", specialty = "specialty_concept_id",
-                     visit_place = "place_of_service_concept_id", month = "calendar_month", season = "season", age_band = "age_band", first_age_band = "age_band", spec$group))
+                     visit_place = "place_of_service_concept_id", month = "calendar_month", coverage_month = "calendar_month", season = "season", age_band = "age_band", first_age_band = "age_band", spec$group))
   fields <- c(strata, if (spec$metric != "records") "value_band", "n_persons", if (spec$metric == "records") "n_records")
   counts <- intersect(c("n_persons", "n_records"), fields)
   semantics <- .omopQueryLibraryPatientSemantics(spec, strata)
@@ -311,7 +351,8 @@
                      if (any(spec$group %in% c("care_site", "visit_place"))) "care_site",
                      if (identical(spec$group, "visit_place")) "visit_occurrence",
                      if (identical(spec$group, "specialty")) "provider",
-                     if (identical(spec$group, "zip_prefix")) "location", if (isTRUE(spec$requires_era)) "condition_era"))
+                     if (identical(spec$group, "zip_prefix")) "location", if (isTRUE(spec$requires_era)) "condition_era",
+                     if (isTRUE(spec$requires_drug_era)) "drug_era", if (isTRUE(spec$rxnorm_only)) "concept"))
   params <- if (is.null(spec$concept)) list() else list(list(name = "concept_id", type = "concept_id", required = FALSE, default = 0L, min = 0L))
   if (isTRUE(spec$full_year)) params <- c(params, list(list(name = "calendar_year", type = "int", required = FALSE, default = 2011L, min = 1900L, max = 2100L)))
   .omopAnalysisEntry(paste0("dsomop:querylibrary.", id), paste(query$title, semantics),

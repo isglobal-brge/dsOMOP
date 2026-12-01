@@ -61,6 +61,13 @@ test_that("automatic QueryLibrary ports retain person support in every released 
   rare <- dsOMOP:::.omopAnalysisRun(h, "dsomop:querylibrary.CO20")
   expect_false("INVALID" %in% rare$reason_category)
   expect_true("concept_id" %in% names(dsOMOP:::.omopAnalysisRun(h, "dsomop:querylibrary.CO25")))
+  # A 2020-Feb through 2021-Mar period touches February and March twice,
+  # each other calendar month once. The month domain is independent of data.
+  DBI::dbExecute(con, "UPDATE observation_period SET observation_period_start_date='2020-02-01', observation_period_end_date='2021-03-01'")
+  periods <- DBI::dbGetQuery(con, "SELECT COUNT(*) AS n FROM observation_period")$n
+  coverage <- entries[["dsomop:querylibrary.OP10"]]$compute$fn(h, list(), list())
+  expect_setequal(coverage$calendar_month, 1:12)
+  expect_equal(coverage$n_records, ifelse(coverage$calendar_month %in% 2:3, 2, 1) * periods)
   # Dangling event keys cannot create phantom people or provide cell support.
   DBI::dbExecute(con, "UPDATE condition_occurrence SET person_id=person_id+100000")
   orphan <- dsOMOP:::.omopAnalysisRun(h, "dsomop:querylibrary.CO10")

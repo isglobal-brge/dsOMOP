@@ -143,6 +143,7 @@
     OP20 = c("observation_period.length_by_gender", "Protected per-person observation-duration distribution by gender; replaces raw period-level summaries."),
     DRC01 = c("drug_cost.cost_per_unit_stats", "Protected total-paid-per-unit summary by drug and currency; raw extrema are withheld."),
     DRC03 = c("drug_cost.out_of_pocket_stats", "Protected paid-by-patient summary by drug and currency."),
+    DRC07 = c("achilles.1503", "Protected bounded coinsurance histogram for drug-linked costs, separated by drug concept and currency. Includes the native route's eligible values rather than the source's strictly-positive-only filter; at most 10 records per person and fixed signed 1-2-5 bins replace raw moments/extrema. The original source SQL reads costs from all domains; this variant is drug-specific."),
     OP01 = c("observation_period.long_period_count", "Distinct persons with an observation period longer than the declared threshold."),
     CO14 = c("condition_occurrence.type_distribution", "Condition-type record counts with distinct-person support."),
     CO22 = c("condition_occurrence.type_distribution", "Condition-type record counts with distinct-person support.")
