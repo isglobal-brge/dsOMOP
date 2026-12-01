@@ -211,7 +211,47 @@
     spec$note %||% "")
 }
 
+.omopQueryLibraryPatientColumns <- function(spec) {
+  required <- list(person = "person_id")
+  add <- function(table, columns) {
+    required[[table]] <<- unique(c(required[[table]], columns))
+  }
+  group <- spec$group %||% ""
+  # Clinical sources have their own derived column names. Their physical
+  # tables are admitted centrally and missing joined columns are sanitized by
+  # the narrow schema handler; do not mistake a derived column for a CDM one.
+  if (is.null(spec$clinical_id)) {
+    add(spec$table, c("person_id", spec$concept, spec$column, spec$date, spec$end))
+    if (identical(spec$metric, "era_gap")) add(spec$table, c("drug_era_id", "drug_concept_id"))
+    keys <- switch(group, gender = "gender_concept_id", care_site = "care_site_id",
+      specialty = "provider_id", visit_place = "visit_occurrence_id",
+      visit_condition = "visit_occurrence_id", zip_prefix = "location_id",
+      zip_outcome = "location_id", coverage_month = NULL, month = NULL,
+      season = NULL, age_band = NULL, first_age_band = NULL,
+      if (nzchar(group)) group else NULL)
+    add(spec$table, keys)
+    if (isTRUE(spec$ancestor_filter)) add(spec$table, "drug_concept_id")
+    if (isTRUE(spec$requires_drug_era)) add(spec$table, "drug_concept_id")
+  }
+  if (isTRUE(spec$gender)) add("person", "gender_concept_id")
+  if (identical(spec$metric, "age") || group %in% c("age_band", "first_age_band"))
+    add("person", "year_of_birth")
+  if (group %in% c("care_site", "visit_place"))
+    add("care_site", c("care_site_id", "place_of_service_concept_id"))
+  if (group == "specialty") add("provider", c("provider_id", "specialty_concept_id"))
+  if (group == "visit_place") add("visit_occurrence", c("visit_occurrence_id", "person_id", "care_site_id"))
+  if (group == "visit_condition") add("condition_occurrence", c("person_id", "visit_occurrence_id", "condition_concept_id"))
+  if (group %in% c("zip_prefix", "zip_outcome")) add("location", c("location_id", "zip"))
+  if (isTRUE(spec$requires_era)) add("condition_era", c("person_id", "condition_concept_id"))
+  if (isTRUE(spec$requires_drug_era)) add("drug_era", c("person_id", "drug_concept_id"))
+  if (isTRUE(spec$rxnorm_only)) add("concept", c("concept_id", "domain_id", "vocabulary_id", "standard_concept"))
+  if (isTRUE(spec$ancestor_filter)) add("concept_ancestor", c("ancestor_concept_id", "descendant_concept_id"))
+  if (isTRUE(spec$death_window)) add("death", c("person_id", "death_date"))
+  required
+}
+
 .omopQueryLibraryPatientRun <- function(handle, ctx, params, spec) {
+  .omopAnalysisRequireColumns(handle, .omopQueryLibraryPatientColumns(spec))
   from <- if (!is.null(spec$clinical_id)) {
     paste0("(", .omopQueryLibraryClinicalSource(handle, spec$clinical_id, params), ") x")
   } else paste0(.qualifyTable(handle, spec$table, handle$cdm_schema), " x")
