@@ -93,6 +93,7 @@ test_that("automatic patient definitions state their actual metric and restricti
   for (id in names(dsOMOP:::.omopQueryLibraryPatientSpecs())) {
     entry <- entries[[paste0("dsomop:querylibrary.", id)]]
     text <- entry$meta$querylibrary_semantics
+    expect_identical(anyDuplicated(names(entry$meta$querylibrary_variant)), 0L, info = id)
     expect_match(text, "Input table:.*Reduced metric:.*Output strata:", info = id)
     expect_match(text, if (is.null(entry$meta$querylibrary_variant$clinical_id)) "all available source history" else "clinical selection and explicit time windows", info = id)
     if (entry$meta$querylibrary_variant$metric != "records") {

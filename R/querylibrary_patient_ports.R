@@ -387,6 +387,8 @@
   fields <- c(strata, if (spec$metric != "records") "value_band", "n_persons", if (spec$metric == "records") "n_records")
   counts <- intersect(c("n_persons", "n_records"), fields)
   semantics <- .omopQueryLibraryPatientSemantics(spec, strata)
+  variant <- spec
+  variant["histogram_edges"] <- list(.omopQueryLibraryPatientBreaks(spec))
   run <- local({ s <- spec; function(handle, ctx, params) .omopQueryLibraryPatientRun(handle, ctx, params, s) })
   disc <- .omopAnalysisDisclosure(unit = if (spec$metric == "records") "record" else "person",
                                  count_cols = counts, person_id_col = "n_persons")
@@ -413,6 +415,6 @@
     .omopAnalysisScope(TRUE, TRUE, 1L), meta = list(
       adapter = "querylibrary_catalogue", availability = "supported",
       querylibrary_semantics = semantics, querylibrary_original_output = "protected_variant",
-      querylibrary_variant = c(spec, list(histogram_edges = .omopQueryLibraryPatientBreaks(spec))),
+      querylibrary_variant = variant,
       output_fields = fields, catalogue_pooling = .omopPoolingTabular(fields, sum_cols = counts)))
 }
