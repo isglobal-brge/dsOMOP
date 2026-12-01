@@ -2656,17 +2656,27 @@ omopAnalysisListDS <- function(omop_symbol, domain = NULL) {
 #'
 #' @param omop_symbol Character; the OMOP handle symbol
 #' @param name Character; the entry name (pack-prefixed stable id)
-#' @return Named list with entry metadata (no SQL / compute function)
+#' @param route_guidance Logical; include the public route declaration
+#'   (default \code{FALSE}, preserving ordinary execution metadata).
+#' @return Named list with entry metadata, optionally its public
+#'   \code{route_guidance} declaration. No SQL, compute functions, support or
+#'   private DP state is returned.
 #' @examples
 #' \dontrun{
 #' meta <- omopAnalysisGetDS("omop", "dsomop:achilles.401")
 #' }
 #' @export
-omopAnalysisGetDS <- function(omop_symbol, name) {
+omopAnalysisGetDS <- function(omop_symbol, name, route_guidance = FALSE) {
   handle <- .getHandle(omop_symbol)
   name <- .ds_arg(name)
   if (is.list(name)) name <- name[[1]]
-  .omopAnalysisGet(handle, name)
+  if (!is.logical(route_guidance) || length(route_guidance) != 1L || is.na(route_guidance)) {
+    stop("route_guidance must be TRUE or FALSE.", call. = FALSE)
+  }
+  out <- .omopAnalysisGet(handle, name)
+  if (route_guidance) out$route_guidance <- .omopAnalysisRouteDeclaration(
+      .omopAnalysisResolve(handle, name))
+  out
 }
 
 #' Validate one public cohort-scope reference
