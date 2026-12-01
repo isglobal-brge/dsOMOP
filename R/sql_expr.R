@@ -96,6 +96,7 @@
   interval = c("date_add_days", "date_diff_days", "window_frames"),
   interval.ingredient = character(0),
   interval.stockpile = character(0),
+  population.circe = c("date_add_days", "date_diff_days", "least_greatest", "calendar", "window_frames"),
   population.index = c("date_add_days", "least_greatest", "date_text"),
   population.first_eligible = character(0),
   population.any_of = character(0),

@@ -22,7 +22,9 @@
 Fragment with \code{row_key}, \code{person_id}, \code{start_date},
   \code{end_date}: one row per distinct observed segment of each roster row
   (two observation-period records with the same dates in one component are
-  one segment; consumers take the union of overlapping segments).
+  one segment; consumers take the union of overlapping segments). Circe-era
+  rows use actual recorded periods in the requested reduction window,
+  including separate components crossed by ERA padding; gap days never count.
 }
 \description{
 The recorded observation periods of the row's selected coverage component

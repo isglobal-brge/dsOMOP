@@ -408,7 +408,9 @@
 #' @return Fragment with \code{row_key}, \code{person_id}, \code{start_date},
 #'   \code{end_date}: one row per distinct observed segment of each roster row
 #'   (two observation-period records with the same dates in one component are
-#'   one segment; consumers take the union of overlapping segments).
+#'   one segment; consumers take the union of overlapping segments). Circe-era
+#'   rows use actual recorded periods in the requested reduction window,
+#'   including separate components crossed by ERA padding; gap days never count.
 #' @keywords internal
 .compileObservedSegments <- function(ctx, cov, roster_fragment, phase, name = NULL) {
   spec <- .rosterSpec(roster_fragment, phase)
@@ -437,6 +439,23 @@
                    " INNER JOIN ", rec$name, " o ON o.person_id = r.", spec$person,
                    " AND o.component_id = c.component_id")
     deps <- c(spec$name, opc$name, rec$name)
+  }
+  if (length(cov$circe_rosters)) {
+    # Circe eras can cross observation gaps. Full typed episode identity,
+    # rather than a recycled component ID, propagates this private domain
+    # through children and set operations. Consumers intersect these actual
+    # periods with their requested windows; padding never adds observed days.
+    identity <- c("subject_id", "cohort_start_date", "cohort_end_date", .POP_KEY_COLUMNS)
+    same <- paste(vapply(identity, function(k) paste0("(cr.", k, " = r.", k,
+      " OR (cr.", k, " IS NULL AND r.", k, " IS NULL))"), ""), collapse = " AND ")
+    marked <- paste(vapply(cov$circe_rosters, function(cr) paste0("EXISTS (SELECT 1 FROM ",
+      cr$name, " cr WHERE ", same, ")"), ""), collapse = " OR ")
+    periods <- .coverageSource(ctx)
+    body <- paste0(body, " WHERE NOT (", marked, ") UNION ALL SELECT DISTINCT r.", spec$key,
+      " AS row_key, r.", spec$person, " AS person_id, o.start_date AS start_date, o.end_date AS end_date FROM ",
+      spec$name, " r INNER JOIN ", periods$name, " o ON o.person_id = r.", spec$person,
+      " WHERE ", marked)
+    deps <- c(deps, periods$name, vapply(cov$circe_rosters, `[[`, "", "name"))
   }
   f <- .fragment(name, "coverage", "row", body,
                  columns = list(row_key = .fragmentColumn(spec$key_type, FALSE, "episode_key"),

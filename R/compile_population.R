@@ -227,6 +227,8 @@
       add("cand", p, "raw")
       add("cand", p)
       add("cand", p, "crit")
+      if (!is.null(pops[[p]]$index$circe)) for (stage in c("primary", "qualify", "qualified", "include", "included", "ends", "mark", "group", "collapsed", paste0("censor", seq_along(pops[[p]]$index$circe$censors))))
+        add("cand", p, paste0("circe_", stage))
     }
     if (kind %in% c("index", "criteria", "setop")) add("pop", p, "sel")
     if (identical(kind, "setop")) add("pop", p, "all")
@@ -717,7 +719,8 @@
   policy <- .coveragePolicy(node[["coverage"]], paste0(base, "/coverage"))
   cov <- .compileCoverage(ctx, name, policy, f_raw, "candidate")
   .coverageAssertUnambiguous(ctx, cov, name)
-  end <- .populationEndSql(h, idx[["end"]], "r", base)
+  end <- if (!is.null(idx[["circe"]])) "r.cohort_end_date" else
+    .populationEndSql(h, idx[["end"]], "r", base)
   rank_order <- c(.populationOrder(h, "r", c("cohort_start_date", "source_order", "source_rank",
                                              "key_1", "key_2", "key_3")))
   rank_asc <- .sqlRowNumber(h, "r.subject_id", rank_order)
@@ -737,6 +740,9 @@
     extra = list(source_order = col("integer", FALSE, "private"),
                  rank_asc = col("integer", FALSE, "private"),
                  rank_last = col("integer", FALSE, "private")))
+
+  if (!is.null(idx[["circe"]]))
+    return(.compileCircePopulation(ctx, name, node, f_cand, f_raw, cov, policy))
 
   # criteria per candidate, then selection
   select <- idx[["select"]] %||% "first"
@@ -829,10 +835,12 @@
 #' @param restrict Optional SQL predicate on \code{c} restricting the rows
 #'   evaluated (first/last/nth selection).
 #' @param carry Extra candidate columns carried to the result.
+#' @param indexed Whether candidates carry episode anchors.
+#' @param suffix Allocated private fragment suffix for this criteria stage.
 #' @return The fragment.
 #' @keywords internal
 .populationCriteriaFragment <- function(ctx, pop, where, cand, raw, policy, restrict = NULL,
-                                        carry = character(0), indexed = TRUE) {
+                                        carry = character(0), indexed = TRUE, suffix = "crit") {
   h <- .compileDialect(ctx)
   state <- new.env(parent = emptyenv())
   state$joins <- character(0)
@@ -850,7 +858,7 @@
                  if (length(state$joins)) paste0(" ", paste(unname(state$joins), collapse = " ")),
                  if (!is.null(restrict)) paste0(" WHERE ", restrict))
   extra$crit_true <- .fragmentColumn("integer", FALSE, "private")
-  .populationCandidateFragment(ctx, pop, "crit", body, state$deps, indexed = indexed, extra = extra,
+  .populationCandidateFragment(ctx, pop, suffix, body, state$deps, indexed = indexed, extra = extra,
                                start_nullable = cand$columns$cohort_start_date$nullable)
 }
 
@@ -871,6 +879,13 @@
       if (length(parts) == 1L) parts else
         paste0("(", paste(parts, collapse = if (identical(key, "and")) " AND " else " OR "), ")")
     },
+    circe_group = {
+      parts <- vapply(seq_along(value$criteria), function(i) walk(value$criteria[[i]], paste0(path, "/circe_group/criteria/", i - 1L)), "")
+      # Circe groups count the rows whose criteria evaluate true. SQL NULL
+      # contributes zero, including the negated AT_MOST comparison.
+      total <- paste(paste0("CASE WHEN ", parts, " THEN 1 ELSE 0 END"), collapse = " + ")
+      paste0("((", total, ") ", if (value$type == "AT_LEAST") ">=" else "<=", " ", .sqlIntegerLiteral(h, as.integer(value$count)), ")")
+    },
     not = paste0("(NOT ", walk(value, paste0(path, "/not")), ")"),
     has = .populationHasSql(ctx, value, cand, "candidate", "c", pop, state, paste0(path, "/has")),
     person = {
@@ -878,6 +893,7 @@
       cat <- .predicateTableCatalogue(ctx[["handle"]], "person", what = "population person criteria")
       .predicateSql(h, value, cat, "pp", paste0(path, "/person"))
     },
+    circe_demographic = .circeDemographicSql(ctx, value, state),
     age = .populationAgeSql(ctx, value, state, paste0(path, "/age")),
     observed = .populationObservedSql(ctx, value, raw, pop, state, paste0(path, "/observed")),
     cohort = {
@@ -944,6 +960,7 @@
   nonmissing <- leaf[["nonmissing"]]
   if (is.list(nonmissing)) nonmissing <- unlist(nonmissing)
   conds <- .windowStartPredicateSql(win, "e.start_date")
+  if (!is.null(leaf[["circe"]])) conds <- c(conds, .circeWindowSql(h, leaf[["circe"]], alias))
   if (!is.null(nonmissing)) {
     column <- .populationSourceColumn(ctx, src_kind, src_name, nonmissing, paste0(path, "/nonmissing"))
     conds <- c(conds, paste0("e.", column, " IS NOT NULL"))
@@ -1125,7 +1142,8 @@
                     "sc.cohort_definition_id = ", .sqlIntegerLiteral(h, as.integer(cohort)),
                     " AND sc.subject_id = p.subject_id)")
   }
-  raw_over <- .populationNulls(h, c("op_start", "op_end", "op_component_id"))
+  inherit_circe <- indexed && length(parent$coverage$circe_rosters) > 0L && identical(policy, parent$coverage$policy)
+  raw_over <- if (inherit_circe) list() else .populationNulls(h, c("op_start", "op_end", "op_component_id"))
   raw_body <- paste0("SELECT p.cohort_row_id AS cand_key, ",
                      paste(.populationSelect("p", raw_over), collapse = ", "), " FROM ",
                      parent$roster$name, " p",
@@ -1133,7 +1151,7 @@
   f_raw <- .populationCandidateFragment(ctx, name, "raw", raw_body, parent$roster$name,
                                         indexed = indexed, start_nullable = start_nullable)
   cov <- NULL
-  if (indexed) {
+  if (indexed && !inherit_circe) {
     cov <- .compileCoverage(ctx, name, policy, f_raw, "candidate")
     .coverageAssertUnambiguous(ctx, cov, name)
     over <- list(op_start = "o.op_start", op_end = "o.op_end", op_component_id = "o.component_id")
@@ -1157,6 +1175,7 @@
     start_nullable = start_nullable)
   roster <- .populationRosterFragment(ctx, name, .rankedRosterSql(h, f_sel$name), f_sel$name,
                                       indexed = indexed, start_nullable = start_nullable)
+  if (inherit_circe) cov <- .populationDerivedCoverage(ctx, name, list(parent$coverage), roster)
   list(candidates = f_cand, roster = roster, coverage = cov, segments = NULL)
 }
 
@@ -1296,6 +1315,7 @@
                                       indexed = indexed, start_nullable = start_nullable)
   covs <- Filter(Negate(is.null), lapply(members, function(m) m$coverage))
   cov <- if (length(covs)) .populationDerivedCoverage(ctx, name, covs, roster) else NULL
+  if (!is.null(cov) && op != "union") cov$circe_rosters <- members[[1L]]$coverage$circe_rosters
   list(candidates = NULL, roster = roster, coverage = cov, segments = NULL)
 }
 
@@ -1394,8 +1414,10 @@
                      private_columns = c("row_key", "op_count", "component_id"))
   .sqlAssertTypedSql(h, f_opc$select_body)
   .fragmentRegister(ctx, f_opc)
+  circe <- do.call(c, lapply(covs, function(x) x$circe_rosters))
+  if (length(circe)) circe <- circe[!duplicated(vapply(circe, `[[`, "", "name"))]
   list(coverage = f_opc, segments = f_seg, recorded = f_rec, policy = policies[[1L]], pop = name,
-       suffix = NULL)
+       suffix = NULL, circe_rosters = circe)
 }
 
 # --- the population stage of a plan --------------------------------------------------

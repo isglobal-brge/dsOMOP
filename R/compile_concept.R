@@ -13,7 +13,7 @@
 # is memoised per plan on the canonical JSON of the node.
 
 .CONCEPT_SET_FIELDS <- c("concepts", "include_descendants", "include_mapped",
-                         "exclude", "validity_policy")
+                         "exclude", "validity_policy", "union")
 .CONCEPT_STATES <- c("all", "set", "none")
 
 # Maximum nesting of object-valued exclusions (inline objects only; a deeper
@@ -72,6 +72,10 @@
                                           include_mapped = mapped)),
       error = function(e) .irReject(conditionMessage(e), field = path))
   }
+  if (!is.null(node[["union"]])) {
+    for (part in .jsonArrayItems(node[["union"]]))
+      included <- union(included, .conceptExpandNode(handle, part, paste0(path, "/union"), depth + 1L))
+  }
   excl <- node[["exclude"]]
   excluded <- if (is.null(excl)) {
     integer(0)
@@ -85,6 +89,7 @@
       paste0(path, "/exclude")) else ids
   }
   ids <- setdiff(unique(as.integer(included)), as.integer(excluded))
+  if (length(ids) > .extractionCap("dsomop.max_filter_values", 10000L)) .irReject("expanded concept set exceeds the structural size limit", field = path)
   sort(as.integer(ids), method = "radix")
 }
 
@@ -157,6 +162,21 @@
 #' @keywords internal
 .resolveConceptSetNode <- function(handle, node, path = "/concept_set") {
   if (is.null(node)) return(list(ids = NULL, state = "all"))
+  # Bound the literal union tree before any public vocabulary reads, including
+  # duplicate branches whose final deduplicated result would otherwise be small.
+  nodes <- 0L; values <- 0L
+  inspect <- function(x, depth = 0L) {
+    nodes <<- nodes + 1L
+    values <<- values + length(unlist(x$concepts, use.names = FALSE))
+    if (depth > .CONCEPT_EXCLUDE_DEPTH || nodes > .extractionCap("dsomop.max_filter_nodes", 1024L) ||
+        values > .extractionCap("dsomop.max_filter_values", 10000L))
+      .irReject("concept-set tree exceeds the existing structural limits", field = path)
+    for (part in x$union) inspect(part, depth + 1L)
+    if (is.list(x$exclude) && !is.null(names(x$exclude))) inspect(x$exclude, depth + 1L)
+    else values <<- values + length(x$exclude)
+  }
+  if (is.list(node)) inspect(node)
+  if (values > .extractionCap("dsomop.max_filter_values", 10000L)) .irReject("concept-set values exceed the existing structural limit", field = path)
   ids <- .conceptExpandNode(handle, node, path, 0L)
   list(ids = ids, state = if (length(ids)) "set" else "none")
 }
