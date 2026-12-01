@@ -486,7 +486,7 @@ omopBindRowsDS <- function(x, y) {
   y <- y[, names(x), drop = FALSE]
   # Shared concept factors bind only with identical levels; rbind keeps their
   # codes but drops their classes, which row verbs require.
-  shared <- c("dsomop_concept_factor", "dsomop_category_factor", "dsomop_date_factor")
+  shared <- c("dsomop_concept_factor", "dsomop_category_factor", "dsomop_date_factor", "dsomop_ordered_factor")
   concept_cols <- names(x)[vapply(names(x), function(col)
     inherits(x[[col]], shared) || inherits(y[[col]], shared), logical(1))]
   for (col in concept_cols) {

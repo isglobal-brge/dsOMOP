@@ -9,9 +9,11 @@
     category<-attr(frame,"omop_concepts")[[key]]
     number<-numbers[[key]]
     value<-frame[[name]]
-    semantic<-if(!is.null(category))category$kind %||% "concept" else if(.categoryFlag(v,c))"flag" else if(role %in% c("person_key","episode_key","analytic_key"))"key" else if(role %in% c("measure","value"))"numeric" else if(inherits(value,"Date"))"date" else "structural"
-    unit<-number$unit %||% attr(c,"number_origin")$unit %||% if(!is.null(v)&&semantic %in% c("flag","numeric")) .categoryDeclaredUnit(ctx$ir,v) else "not_applicable"
     presentation <- .presentationDescribe(value,domains=FALSE)
+    semantic<-if(!is.null(category))category$kind %||% "concept" else if(.categoryFlag(v,c))"flag" else if(role %in% c("person_key","episode_key","analytic_key"))"key" else if(role %in% c("measure","value"))"numeric" else if(inherits(value,"Date"))"date" else "structural"
+    semantic <- .presentationSemantic(presentation$r_type, semantic)
+    unit<-number$unit %||% attr(c,"number_origin")$unit %||% if(!is.null(v)&&semantic %in% c("flag","numeric")) .categoryDeclaredUnit(ctx$ir,v) else "not_applicable"
+    if (semantic %in% c("date", "character", "logical")) unit <- "not_applicable"
     c(list(stable_key=key,name=name,meaning=if(length(owner))paste("Declared variable",owner) else paste("Output role",role),
       semantic_type=semantic,
       unit=unit,
