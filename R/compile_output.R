@@ -51,7 +51,10 @@
         tars <- .outputTars(node)
         outs <- .outputSortedNames(opts[["outcomes"]])
         cens <- seq_along(.irItems(opts[["censor"]]))
-        for (ti in seq_along(tars)) for (ki in seq_along(outs)) add(o, paste0("k_", ti, "_", ki))
+        for (ti in seq_along(tars)) for (ki in seq_along(outs)) {
+          add(o, paste0("k_", ti, "_", ki))
+          if (!is.null(opts[["prior_outcome"]][["window"]])) add(o, paste0("p_", ti, "_", ki))
+        }
         for (ci in cens) add(o, paste0("c_", ci))
       },
       long = , intervals = , temporal_covariates = , sparse = {
@@ -791,19 +794,26 @@
   }
   fmt <- opts[["format"]] %||% "survival"
   prior <- opts[["prior_outcome"]]
-  list(
+  out <- list(
     entries = entries,
     cohort_end_cap = legacy,
     observation = if (legacy) {
       if ("observation_end" %in% kinds) "containing_period_end" else "none"
+    } else if (identical(opts[["observation_anchor"]], "index")) {
+      "containing_index_period"
     } else if (identical(fmt, "counting_process") &&
                identical(opts[["gap_policy"]] %||% "censor_at_gap", "reenter")) {
       "reenter_at_next_observed_segment"
     } else "last_observed_day_before_first_gap",
     prior_outcome = if (is.null(prior)) list(action = "ignore") else
-      list(action = prior[["action"]] %||% "exclude", lookback = prior[["lookback"]]),
+      c(list(action = prior[["action"]] %||% "exclude"),
+        if (!is.null(prior[["window"]])) list(window = prior[["window"]]) else list(lookback = prior[["lookback"]])),
     same_day_priority = opts[["same_day_priority"]] %||% "event"
   )
+  controls <- intersect(names(opts), c("min_days_at_risk", "max_days_at_risk",
+    "next_risk_window", "observation_anchor", "day_count"))
+  if (length(controls)) out$risk_controls <- opts[controls]
+  out
 }
 
 # The censor dates of one censor item for every roster row (NA = none) and
@@ -938,6 +948,8 @@
   seg <- .reduceFetch(ctx, .compileObservedSegments(ctx, cons$coverage, pop$roster, "final"),
                       order = c("row_key", "start_date"), field = field)
   blocks <- .survivalBlocks(seg, keys)
+  observation_anchor <- opts[["observation_anchor"]] %||% "entry"
+  if (identical(observation_anchor, "index")) blocks <- .survivalIndexObservationBlocks(roster)
   censors <- .irItems(opts[["censor"]])
   specs <- lapply(censors, .survivalCensorSpec)
   needs_death <- any(vapply(specs, function(x) identical(x$kind, "death"), logical(1)))
@@ -948,9 +960,11 @@
   prior <- opts[["prior_outcome"]]
   prior_action <- if (is.null(prior)) "ignore" else prior[["action"]] %||% "exclude"
   lookback <- if (is.null(prior)) NULL else prior[["lookback"]]
+  prior_window <- if (is.null(prior)) NULL else prior[["window"]]
   washout <- as.integer(unlist(opts[["washout_days"]] %||% 0L))
-  extend <- if (!identical(prior_action, "ignore") && is.null(lookback)) NA_integer_ else
-    max(washout, if (!identical(prior_action, "ignore")) as.integer(unlist(lookback)) else 0L)
+  extend <- if (!is.null(prior_window)) washout else
+    if (!identical(prior_action, "ignore") && is.null(lookback)) NA_integer_ else
+      max(washout, if (!identical(prior_action, "ignore")) as.integer(unlist(lookback)) else 0L)
   # an unavailable censor source cannot be evaluated: the output is
   # published with status "unavailable" (section 2.3), as for an outcome
   censor_unavailable <- FALSE
@@ -997,7 +1011,9 @@
       bl <- blocks[[i]]
       if (!nrow(bl)) NA_real_ else as.numeric(max(bl$end))
     }, numeric(1)), origin = "1970-01-01")
-    eligible <- !is.na(entry) & !is.na(in_block)
+    eligible <- if (identical(observation_anchor, "index")) {
+      !is.na(entry) & !is.na(roster$op_start) & !is.na(roster$op_end)
+    } else !is.na(entry) & !is.na(in_block)
     exit <- b$hi
     cap <- function(d) {
       d <- as.Date(d)
@@ -1012,9 +1028,11 @@
       eligible <- eligible & !res$ineligible
     }
     if (isTRUE(unlist(opts[["legacy_cohort_end_cap"]]))) cap(roster$cohort_end_date)
-    cap(if (gap_reenter) last_obs else block_end)
+    cap(if (identical(observation_anchor, "index")) as.Date(roster$op_end) else
+      if (gap_reenter) last_obs else block_end)
     # outcome events per outcome (declared order is the outcome priority)
     events <- list()
+    prior_window_hit <- rep(FALSE, n)
     for (k in outcome_names) {
       ki <- match(k, sorted_outcomes)
       src <- .reduceSource(ctx, opts[["outcomes"]][[k]])
@@ -1030,9 +1048,16 @@
       st <- .reduceStream(ctx, cons, src, win, .fragmentName("ox", name, paste0("k_", ti, "_", ki), ctx = ctx))
       events[[k]] <- .reduceStreamRows(ctx, cons, st, win, paste0(field, "/outcomes/", k))$rows
       attr(events[[k]], "source_ordering") <- st$ordering
+      if (!is.null(prior_window) && !identical(prior_action, "ignore")) {
+        prior_window_hit <- prior_window_hit | .survivalPriorWindowHit(ctx, cons, src,
+          prior_window, .fragmentName("ox", name, paste0("p_", ti, "_", ki), ctx = ctx),
+          paste0(field, "/prior_outcome/window"), roster, observation_anchor)
+      }
     }
     # prior outcome: any declared outcome in [entry - lookback, entry)
-    if (!identical(prior_action, "ignore")) {
+    if (!is.null(prior_window) && !identical(prior_action, "ignore")) {
+      eligible <- eligible & !prior_window_hit
+    } else if (!identical(prior_action, "ignore")) {
       lb <- if (is.null(lookback)) NA_integer_ else as.integer(unlist(lookback))
       prior_hit <- rep(FALSE, n)
       for (k in outcome_names) {
@@ -1045,7 +1070,8 @@
       }
       eligible <- eligible & !prior_hit
     }
-    eligible <- eligible & !is.na(exit) & exit >= entry
+    risk <- .survivalApplyRiskControls(entry, exit, eligible, roster, opts)
+    entry <- risk$entry; exit <- risk$exit; eligible <- risk$eligible
     entry[!eligible] <- NA
     exit[!eligible] <- NA
     retained <- lapply(outcome_names, function(k) {
@@ -1059,7 +1085,7 @@
       comp <- family[[part_name]]
       frame <- rows[[part_name]]
       .outputRowCap(nrow(frame), name)
-      columns <- .survivalColumns(part_name, cons, fmt)
+      columns <- .survivalColumns(part_name, cons, fmt, opts)
       grain <- if (identical(part_name, "transition_ref")) "none" else "episode"
       if (identical(grain, "none") && any(vapply(parts, function(p) identical(p$candidate$component, comp),
                                                  logical(1)))) next
@@ -1140,7 +1166,7 @@
 
 # Declared columns of a survival component (A-5; v1 shapes for the counting
 # process and the multi-state risk set).
-.survivalColumns <- function(part, cons, fmt) {
+.survivalColumns <- function(part, cons, fmt, opts = list()) {
   id <- .outputIdentityColumns(cons)
   int <- function() .fragmentColumn("integer", TRUE, "measure")
   switch(part,
@@ -1149,7 +1175,8 @@
                  interval_number = int(), interval_start_days = int(), interval_end_days = int()))
     } else {
       c(id, list(outcome_name = .fragmentColumn("text", TRUE, "measure"), event = int(),
-                 entry_days_from_index = int(), exit_days_from_index = int(), follow_up_days = int()))
+                 entry_days_from_index = int(), exit_days_from_index = int(), follow_up_days = int()),
+        if (identical(opts[["day_count"]], "inclusive")) list(time_at_risk = int()))
     },
     events = c(id, list(outcome_name = .fragmentColumn("text", TRUE, "measure"), event = int(),
                         event_number = int(), outcome_event_number = int(),
@@ -1214,28 +1241,32 @@
   }
   empty_ident <- data.frame(row_id = keys[0], cohort_row_id = keys[0], person_id = person[0],
                             stringsAsFactors = FALSE)
+  inclusive <- identical(opts[["day_count"]], "inclusive")
   single <- function(i, ev, outcome_label) {
     entry_d <- days(entry[[i]], i)
-    if (nrow(ev)) {
+    result <- if (nrow(ev)) {
       pick <- if (identical(order_mode, "last")) {
         ev[order(-as.numeric(ev$date), ev$priority, -ev$source_order, method = "radix"), , drop = FALSE][1L, ]
       } else ev[1L, ]
       exit_d <- days(pick$date, i)
       cbind(ident(i), data.frame(outcome_name = outcome_label %||% pick$outcome, event = 1L,
                                  entry_days_from_index = entry_d, exit_days_from_index = exit_d,
-                                 follow_up_days = exit_d - entry_d, stringsAsFactors = FALSE))
+                                 follow_up_days = exit_d - entry_d + as.integer(inclusive), stringsAsFactors = FALSE))
     } else {
       exit_d <- days(exit[[i]], i)
       cbind(ident(i), data.frame(outcome_name = if (is.null(outcome_label)) NA_character_ else outcome_label,
                                  event = 0L, entry_days_from_index = entry_d,
-                                 exit_days_from_index = exit_d, follow_up_days = exit_d - entry_d,
+                                 exit_days_from_index = exit_d, follow_up_days = exit_d - entry_d + as.integer(inclusive),
                                  stringsAsFactors = FALSE))
     }
+    if (inclusive) result$time_at_risk <- days(exit[[i]], i) - entry_d + 1L
+    result
   }
   single_template <- cbind(empty_ident, data.frame(outcome_name = character(0), event = integer(0),
                                                    entry_days_from_index = integer(0),
                                                    exit_days_from_index = integer(0),
                                                    follow_up_days = integer(0), stringsAsFactors = FALSE))
+  if (inclusive) single_template$time_at_risk <- integer(0)
   switch(fmt,
     survival = {
       rows <- list()

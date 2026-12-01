@@ -3,6 +3,7 @@
 
 # The frozen operation and reducer vocabularies of section 4.4.
 .RECIPE_OPERATIONS <- c(
+  "variable.feature_extraction",
   "vocabulary.ohdsi_import_validity",
   "category.presentation", "category.rollup", "category.indicators", "category.reduce", "layout.repeated", "output.codebook_metadata",
   "number.growth", "number.aki", "number.daily", "number.presentation", "number.rows", "number.count", "number.change", "number.expression", "number.columns",
@@ -13,7 +14,7 @@
   "population.coverage.union", "criteria.not", "criteria.age",
   "window.anchor.source", "variable.reducer", "variable.derived",
   "variable.raw", "variable.population_column", "output.wide", "output.long",
-  "output.long.event_log", "output.survival", "output.survival.censor_source",
+  "output.long.event_log", "output.survival", "output.survival.censor_source", "output.survival.risk_controls",
   "output.intervals", "output.temporal_covariates", "output.person_period",
   "output.person_period.partition", "output.sparse", "output.membership",
   "output.dictionary", "output.joined", "publish.roots",
@@ -40,6 +41,8 @@
                             ".compileOutput", ".planContext",
                             ".publishPrepare", ".publishCommit")
 .RECIPE_OPERATION_FUNCTIONS <- list(
+  variable.feature_extraction = c(".fe_settings", ".fe_record"),
+  output.survival.risk_controls = c(".survivalApplyRiskControls", ".survivalPriorWindowHit"),
   vocabulary.ohdsi_import_validity = c(".ohdsiPreflightValidity", ".ohdsiExpandValidConcepts"),
   output.codebook_metadata = ".categoryReleaseSchema",
   layout.repeated = ".repeatedRecord",

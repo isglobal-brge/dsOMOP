@@ -2355,6 +2355,66 @@
                       "default": null
                     }
                   }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind",
+                    "settings",
+                    "analysis_id",
+                    "concept_id"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "const": "feature_extraction"
+                    },
+                    "settings": {
+                      "type": "string",
+                      "minLength": 2,
+                      "maxLength": 1048576
+                    },
+                    "analysis_id": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999
+                    },
+                    "concept_id": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483647
+                    },
+                    "unit_concept_id": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483647
+                    },
+                    "range_group": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483647
+                    },
+                    "value_as_concept_id": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483647
+                    },
+                    "value_id": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483647
+                    },
+                    "time_id": {
+                      "type": "integer",
+                      "minimum": -2147483647,
+                      "maximum": 2147483647
+                    },
+                    "event_year": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483647
+                    }
+                  }
                 }
               ]
             },
@@ -3052,10 +3112,32 @@
             {
               "type": "object",
               "additionalProperties": false,
-              "required": [
-                "lookback"
+              "oneOf": [
+                {
+                  "required": [
+                    "lookback"
+                  ],
+                  "not": {
+                    "required": [
+                      "window"
+                    ]
+                  }
+                },
+                {
+                  "required": [
+                    "window"
+                  ],
+                  "not": {
+                    "required": [
+                      "lookback"
+                    ]
+                  }
+                }
               ],
               "properties": {
+                "window": {
+                  "$ref": "#/$defs/window"
+                },
                 "lookback": {
                   "$ref": "#/$defs/nullable_int"
                 },
@@ -3093,6 +3175,35 @@
             "first",
             "last",
             "all"
+          ]
+        },
+        "min_days_at_risk": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "max_days_at_risk": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "next_risk_window": {
+          "enum": [
+            "none",
+            "entry",
+            "start_offset"
+          ]
+        },
+        "observation_anchor": {
+          "enum": [
+            "entry",
+            "index"
+          ]
+        },
+        "day_count": {
+          "enum": [
+            "elapsed",
+            "inclusive"
           ]
         },
         "washout_days": {

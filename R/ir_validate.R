@@ -489,6 +489,16 @@
       has_tars <- length(opts[["tars"]] %||% list()) > 0L
       if (has_tar == has_tars) add(base, ": survival takes exactly one of tar or tars")
       fmt <- opts[["format"]]; ord <- opts[["event_order"]]; tie <- opts[["tie_policy"]]
+      risk_fields <- c("min_days_at_risk", "max_days_at_risk", "next_risk_window", "observation_anchor", "day_count")
+      if (any(risk_fields %in% names(opts)) && !identical(fmt, "survival")) {
+        add(base, ": risk-duration and day-count controls require format survival")
+      }
+      if (identical(opts[["observation_anchor"]], "index")) {
+        coverage_policy <- .populationCoveragePolicy(ir, out[["rows"]])
+        if (identical(coverage_policy[["policy"]], "union")) {
+          add(base, ": index observation anchor needs one containing observation period, not union coverage")
+        }
+      }
       if (identical(fmt, "survival") && identical(ord, "all")) add(base, "/event_order: survival requires event_order first or last")
       if (identical(fmt, "competing_risk") && !identical(ord, "first")) add(base, "/event_order: competing_risk requires event_order first")
       if (fmt %in% c("recurrent_events", "counting_process") && identical(ord, "last")) add(base, "/event_order: recurrent/counting formats require event_order first or all")
@@ -713,6 +723,7 @@
       if (identical(v[["reducer"]][["coverage"]], "effective_supply")) op("reducer.covered_days.effective_supply")
     }
     if (!is.null(v[["derived"]])) op("variable.derived")
+    if (identical(v$derived$kind, "feature_extraction")) op("variable.feature_extraction")
     if (!is.null(v[["raw"]])) op("variable.raw")
     if (!is.null(v[["population_column"]])) op("variable.population_column")
   }
@@ -720,6 +731,10 @@
     op(paste0("output.", o[["format"]]))
     if (identical(o[["format"]], "long") && isTRUE(o[["options"]][["event_log"]])) op("output.long.event_log")
     if (identical(o[["format"]], "survival")) {
+      if (any(c("min_days_at_risk", "max_days_at_risk", "next_risk_window", "observation_anchor", "day_count") %in%
+              names(o[["options"]])) || !is.null(o[["options"]][["prior_outcome"]][["window"]])) {
+        op("output.survival.risk_controls")
+      }
       if (any(vapply(.irItems(o[["options"]][["censor"]]), function(c) is.list(c) && (!is.null(c[["censor"]]) || !is.null(c[["event"]]) || !is.null(c[["interval"]])), logical(1)))) {
         op("output.survival.censor_source")
       }
