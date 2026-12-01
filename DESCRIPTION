@@ -28,6 +28,8 @@ Encoding: UTF-8
 Depends:
     R (>= 4.1.0)
 Imports:
+    anthro (>= 1.1.0),
+    anthroplus (>= 1.1.0),
     bit64,
     DBI,
     R6,
@@ -40,6 +42,7 @@ Imports:
     stats,
     utils
 Suggests:
+    comorbidity,
     arrow,
     gmp,
     RPostgres,

@@ -17,4 +17,7 @@ weight_in_kg=weight, oedema="n")`; extract zhfa/zwfa/zbfa and fhfa/fwfa/fbfa.
 Inputs exercise both sexes, daily and fractional monthly references,
 length/height conversion, length interpolation, the 731-day boundary,
 5/10/19-year boundaries, missing out-of-range results, tails beyond +/-3 SD,
-and implausibility flags. Reference data source/licence: inst/growth/README.md.
+and implausibility flags. These synthetic input/output observations are test
+results, not copies of WHO reference tables or implementation code. dsOMOP now
+calls the exported functions from the imported CRAN packages `anthro` and
+`anthroplus`; the frozen expected values remain unchanged.
