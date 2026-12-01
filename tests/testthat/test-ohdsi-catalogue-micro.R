@@ -50,7 +50,8 @@ test_that("all new Achilles kernels execute on a complete tiny CDM", {
                             nfilter.tab = 3, dsomop.nfilter.band = 5))
   h <- .catalogue_micro_handle(); on.exit(cleanup_handle(h))
   registry <- suppressWarnings(.omopAnalysisRegistry(h))
-  entries <- Filter(function(e) identical(e$meta$adapter, "achilles_complete"), registry)
+  entries <- Filter(function(e) identical(e$meta$adapter, "achilles_complete") &&
+    grepl("^dsomop:achilles[.]", e$name), registry)
   expect_equal(length(entries), 224L)
   for (e in entries) {
     if (e$meta$availability == "private_only") {
@@ -215,17 +216,18 @@ test_that("new QueryLibrary aliases cannot borrow support from orphan keys", {
   .release_state()
   h <- .catalogue_micro_handle(); on.exit(cleanup_handle(h))
   spec <- .dsomopToolsReviewedQueries()[["condition.duration_stats"]]
+  record_spec <- .dsomopToolsReviewedQueries()[["condition_era.length_stats"]]
   expect_equal(nrow(.dsomopToolsPersonValues(h, spec, NULL)), 40L)
-  expect_equal(nrow(.omopReleaseRecordSubstrate(h, spec, NULL, "concept")), 40L)
+  expect_equal(nrow(.omopReleaseRecordSubstrate(h, record_spec, NULL, "concept")), 40L)
   DBI::dbExecute(h$conn, "UPDATE condition_occurrence SET condition_type_concept_id = 8507")
   DBI::dbExecute(h$conn, "UPDATE payer_plan_period SET plan_concept_id = 8507")
   for (id in c("PP02", "CO14", "CO22")) {
     expect_true(nrow(suppressWarnings(.omopAnalysisRun(h, paste0("querylibrary.", id)))) > 0)
   }
-  for (table in c("condition_occurrence", "payer_plan_period", "observation_period"))
+  for (table in c("condition_occurrence", "condition_era", "payer_plan_period", "observation_period"))
     DBI::dbExecute(h$conn, paste0("UPDATE ", table, " SET person_id = person_id + 100000"))
   expect_equal(nrow(.dsomopToolsPersonValues(h, spec, NULL)), 0L)
-  expect_equal(nrow(.omopReleaseRecordSubstrate(h, spec, NULL, "concept")), 0L)
+  expect_equal(nrow(.omopReleaseRecordSubstrate(h, record_spec, NULL, "concept")), 0L)
   for (id in c("PP02", "CO14", "CO22")) {
     expect_equal(nrow(suppressWarnings(.omopAnalysisRun(h, paste0("querylibrary.", id)))), 0L)
   }
