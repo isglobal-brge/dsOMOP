@@ -14,9 +14,10 @@ test_that("every protected contract exports only its public declaration", {
     expect_identical(declared$contract$fixed_basis, isTRUE(contracts[[id]]$fixed_basis), info = id)
     expect_identical(declared$contract$has_mechanism,
       is.function(contracts[[id]]$run) || isTRUE(contracts[[id]]$mixed), info = id)
+    expect_identical(declared$contract$standard_compat, isTRUE(contracts[[id]]$compat), info = id)
     expect_true(inert(declared), info = id)
     expect_setequal(names(declared$contract), c("name", "class", "has_mechanism",
-      "fixed_basis", "mixed", "protected_always", "masked_scoped", "masked_always"))
+      "fixed_basis", "mixed", "protected_always", "standard_compat", "masked_scoped", "masked_always"))
   }
 })
 

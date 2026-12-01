@@ -21,6 +21,7 @@
       fixed_basis = isTRUE(contract$fixed_basis),
       mixed = isTRUE(contract$mixed),
       protected_always = isTRUE(contract$protected_always),
+      standard_compat = isTRUE(contract$compat),
       masked_scoped = contract$masked_scoped %||% character(0),
       masked_always = contract$masked_always %||% character(0)
     )
