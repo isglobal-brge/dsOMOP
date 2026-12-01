@@ -20,6 +20,7 @@ test_that("every upstream QueryLibrary definition has an honest disclosure route
     identical(e$meta$availability, "private_only")
   }, logical(1))), 4L)
   expect_false(entries[["dsomop:querylibrary.DEX12"]]$disclosure$disclosive)
+  expect_true(entries[["dsomop:querylibrary.CS01"]]$disclosure$disclosive)
   expect_true(entries[["dsomop:querylibrary.DER02"]]$disclosure$disclosive)
   expect_match(entries[["dsomop:querylibrary.PE08"]]$disclosure$class, "coarse")
 })

@@ -263,7 +263,7 @@
       if (prepared) entry$meta$sticky_mapping <- as.list(row[1L, , drop = FALSE])
       entry$meta$querylibrary_original_output <- if (prepared) "protected_variant" else "private_only"
     }
-    entry$disclosure$disclosive <- !public
+    entry$disclosure$disclosive <- !public || identical(id, "CS01")
     entry$meta$querylibrary_id <- id
     entry$meta$upstream <- source
     entry$meta$definition <- definition
