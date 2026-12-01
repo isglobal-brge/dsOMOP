@@ -4,6 +4,8 @@
 # test-vendor-db-integration-sql-expr.R.
 
 .ws3_all_operations <- c(
+  "variable.feature_extraction", "number.growth", "number.aki",
+  "population.circe", "population.pregnancy_hip", "output.survival.risk_controls",
   "vocabulary.ohdsi_import_validity",
   "category.presentation", "category.rollup", "category.indicators",
   "category.reduce", "layout.repeated", "output.codebook_metadata",
@@ -364,7 +366,10 @@ test_that("every capability operation maps to constructs", {
   expect_setequal(names(.SQL_OPERATION_CONSTRUCTS), .ws3_all_operations)
   all <- .sqlPlanConstructs(.ws3_all_operations)
   expect_true(all(all %in% .SQL_CONSTRUCTS))
-  expect_false("session_table" %in% all)
+  expect_true("session_table" %in% all)
+  needs_session <- names(.SQL_OPERATION_CONSTRUCTS)[vapply(
+    .SQL_OPERATION_CONSTRUCTS, function(x) "session_table" %in% x, logical(1))]
+  expect_identical(needs_session, "population.pregnancy_hip")
   expect_false("sha256_sql" %in% all)  # matching falls back to R (section 6.10)
   expect_true(all(.SQL_BASELINE_CONSTRUCTS %in% .sqlPlanConstructs()))
   expect_true("window_frames" %in% .sqlPlanConstructs("interval"))
@@ -375,10 +380,13 @@ test_that("every capability operation maps to constructs", {
 test_that("preflight refuses missing constructs before any query", {
   constructs <- .sqlPlanConstructs(.ws3_all_operations)
   for (f in .SQL_FAMILIES) {
-    expect_s3_class(.sqlDialectPreflight(f, constructs), "dsomop_sql_dialect")
+    expect_s3_class(.sqlDialectPreflight(f, setdiff(constructs, "session_table")),
+                   "dsomop_sql_dialect")
   }
   for (f in c("sqlserver", "oracle", "redshift", "bigquery", "snowflake",
               "spark")) {
+    expect_s3_class(tryCatch(.sqlDialectPreflight(f, constructs), error = identity),
+                   "dsomop_dialect_unsupported")
     err <- tryCatch(.sqlDialectPreflight(f, constructs, session_tables = TRUE,
                                          output = "baseline"),
                     error = identity)
@@ -387,6 +395,7 @@ test_that("preflight refuses missing constructs before any query", {
     expect_identical(err$output, "baseline")
   }
   for (f in c("postgresql", "sqlite", "duckdb", "mysql")) {
+    expect_silent(.sqlDialectPreflight(f, constructs))
     expect_silent(.sqlDialectPreflight(f, constructs, session_tables = TRUE))
   }
   err <- tryCatch(.sqlDialectPreflight("sqlite", "sha256_sql"),

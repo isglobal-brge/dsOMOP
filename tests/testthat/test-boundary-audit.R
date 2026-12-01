@@ -82,6 +82,10 @@ test_that("person support gates occur only at audited boundaries", {
   # an authenticated context. Aggregate paths retain their own controls.
   creation <- c(".cohortCreate", ".cohortCombine", ".applyInclusionCriteria",
                 ".resolveCohortTable", ".cohortFromTokenFrame")
+  # HIP creates a session-owned cohort, then applies inclusion criteria through
+  # an authenticated private context. Its one final standalone gate has the
+  # same contract as the ordinary cohort creator, exercised below.
+  derived_creation <- ".derivedPregnancyCohort"
   aggregate <- c(
     ".omopAnalysisDemoEntries", ".omopDiagAssertPersons", ".omopDiagIncidenceRate",
     ".omopDiagTimeDistribution", ".omopDiagFollowupDistribution",
@@ -105,7 +109,7 @@ test_that("person support gates occur only at audited boundaries", {
     ".omopReleaseTimeInCohortValues", ".omopReleaseComorbidity",
     ".omopReleaseRunTimeDistribution", ".omopReleaseRunFollowup"
   )
-  expect_setequal(setdiff(gated, c(creation, aggregate, publication,
+  expect_setequal(setdiff(gated, c(creation, derived_creation, aggregate, publication,
                                  protected_parent)), character(0))
   for (helper in protected_parent) {
     body <- functions[[helper]]
@@ -130,6 +134,27 @@ test_that("person support gates occur only at audited boundaries", {
     expect_true(".cohortPrivateContext" %in% all.names(functions[[helper]]),
                 info = helper)
   }
+  expect_true(.boundaryAuditReaches(functions, derived_creation,
+                                   ".cohortPrivateContext"))
+})
+
+test_that("HIP cohort creation gates standalone releases and authenticates private contexts", {
+  handle <- create_test_handle(n_persons = 15L)
+  on.exit(cleanup_handle(handle))
+  DBI::dbExecute(handle$conn, "UPDATE person SET gender_concept_id = 8532, year_of_birth = 1990, month_of_birth = 1, day_of_birth = 1 WHERE person_id = 1")
+  DBI::dbExecute(handle$conn, "DELETE FROM condition_occurrence")
+  DBI::dbExecute(handle$conn, "INSERT INTO condition_occurrence (condition_occurrence_id, person_id, condition_concept_id, condition_start_date) VALUES (91001, 1, 73019, '2020-10-07')")
+  ctx <- .planContext(handle, list())
+  on.exit(.planContextClose(ctx), add = TRUE)
+  spec <- list(type = "pregnancy_hip")
+  withr::local_options(list(nfilter.subset = 3))
+  expect_error(.cohortCreate(handle, spec, cohort_id = 733L), "Disclosive")
+  cohort <- .cohortCreate(handle, spec, cohort_id = 734L, ctx = ctx)
+  expect_equal(.executeQuery(handle, paste0("SELECT COUNT(DISTINCT subject_id) AS n FROM ", cohort))$n, 1L)
+  expect_error(.resolveCohortTable(handle, cohort), "Disclosive")
+  expect_identical(.resolveCohortTable(handle, cohort, ctx = ctx), cohort)
+  expect_error(.cohortCreate(handle, spec, cohort_id = 735L, ctx = list(private = TRUE)),
+    "execution context")
 })
 
 test_that("private cohort intermediates are small without granting a public bypass", {

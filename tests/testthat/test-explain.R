@@ -135,7 +135,10 @@ test_that("the capability block declares the language (A-E7)", {
   expect_identical(rl$schema_id, "https://isglobal-brge.github.io/dsOMOP/schema/plan-v2.json")
   expect_true(is.character(rl$operations))
   expect_true(all(rl$operations %in% .RECIPE_OPERATIONS))
-  expect_identical(length(.RECIPE_OPERATIONS), 60L)
+  expect_identical(length(.RECIPE_OPERATIONS), 66L)
+  expect_true(all(c("variable.feature_extraction", "number.growth", "number.aki",
+    "population.circe", "population.pregnancy_hip", "output.survival.risk_controls") %in%
+    .RECIPE_OPERATIONS))
   expect_true(all(c("vocabulary.ohdsi_import_validity", "number.daily", "number.presentation", "number.rows", "number.count",
                     "number.change", "number.expression", "number.columns",
                     "category.presentation", "category.rollup", "category.indicators",

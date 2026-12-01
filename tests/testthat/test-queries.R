@@ -174,7 +174,7 @@ test_that("DP redesign registry pins primitive coverage without authorizing SQL"
     registry$scope$registry_role,
     "typed_algorithm_allowlist"
   )
-  expect_identical(registry$scope$typed_redesigns_enabled, 129L)
+  expect_identical(registry$scope$typed_redesigns_enabled, 143L)
   expect_identical(registry$scope$literal_upstream_sql_enabled, 0L)
   expect_identical(registry$privacy_contract$adjacency, "add_remove_person")
   expect_identical(
@@ -222,10 +222,7 @@ test_that("DP redesign registry pins primitive coverage without authorizing SQL"
     registry$blocked,
     vapply(registry$blocked, `[[`, character(1L), "reason")
   )
-  expect_setequal(names(blocked), c(
-    "source_or_free_text_labels", "exact_zip",
-    "patient_event_or_assignment_rows"
-  ))
+  expect_setequal(names(blocked), "patient_event_or_assignment_rows")
   expect_true(all(vapply(registry$blocked, function(block) {
     identical(block$status, "blocked_from_dp_release") && nzchar(block$rule)
   }, logical(1L))))
@@ -240,20 +237,29 @@ test_that("DP redesign registry pins primitive coverage without authorizing SQL"
   assignment_ids <- audited_ids[vapply(audited, function(query) {
     identical(query$triage_class, "patient_rows_assignment_only")
   }, logical(1L))]
-  expect_setequal(
-    unlist(blocked$source_or_free_text_labels$upstream_ids,
-           use.names = FALSE),
-    source_ids
-  )
-  expect_setequal(
-    unlist(blocked$exact_zip$upstream_ids, use.names = FALSE),
-    zip_ids
-  )
-  expect_setequal(
-    unlist(blocked$patient_event_or_assignment_rows$upstream_ids,
-           use.names = FALSE),
-    assignment_ids
-  )
+  # Source text and exact ZIP values remain forbidden outputs. These upstream
+  # questions now have explicit bounded alternatives with a public domain;
+  # their mapping does not authorize literal SQL or observed source labels.
+  catalog <- .omopQueryLibraryStickyCatalog()
+  source <- catalog[match(source_ids, catalog$upstream_id), ]
+  expect_true(all(!is.na(source$upstream_id)))
+  expect_true(all(source$redesign_scope == "public_domain_aggregate"))
+  expect_true(all(source$statistic == "categorical_histogram"))
+  expect_true(all(source$record_cap_required & source$order_by_required))
+  zip <- catalog[match(zip_ids, catalog$upstream_id), ]
+  expect_true(all(!is.na(zip$upstream_id)))
+  expect_true(all(zip$redesign_scope == "coarse_public_geography"))
+  expect_true(all(zip$statistic == "numeric_histogram"))
+  expect_false(any(c(source$literal_sql_authorized, zip$literal_sql_authorized)))
+  blocked_assignments <- unlist(
+    blocked$patient_event_or_assignment_rows$upstream_ids, use.names = FALSE)
+  expect_setequal(blocked_assignments, c("CO06", "DER01", "DER02", "DER04"))
+  aggregate_ids <- setdiff(assignment_ids, blocked_assignments)
+  aggregate <- catalog[match(aggregate_ids, catalog$upstream_id), ]
+  expect_true(all(!is.na(aggregate$upstream_id)))
+  expect_true(all(aggregate$redesign_scope == "aggregate_of_private_rows"))
+  expect_true(all(aggregate$statistic %in% c("count", "numeric_histogram")))
+  expect_false(any(aggregate$literal_sql_authorized))
 
   allowlist <- dsOMOP:::.ql_load_allowlist("dsOMOP")
   templates <- dsOMOP:::.ql_load_queries("dsOMOP")
