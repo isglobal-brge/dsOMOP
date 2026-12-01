@@ -5531,7 +5531,12 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     if (two_population) {
       scoped_pair <- .omopAnalysisResolveScopePair(handle, scope, combine)
     } else {
-      scoped <- .omopAnalysisResolveScope(handle, scope, combine)
+      # These native derivations keep scope materialisation private. Their
+      # existing final assignment/aggregate gate is the support boundary.
+      scope_ctx <- if (entry$name %in% paste0("dsomop:derived.",
+        c("dose", "polypharmacy", "pregnancy", "pathways"))) .planContext(handle, NULL) else NULL
+      if (!is.null(scope_ctx)) on.exit(.planContextClose(scope_ctx), add = TRUE)
+      scoped <- .omopAnalysisResolveScope(handle, scope, combine, ctx = scope_ctx)
     }
   }
 

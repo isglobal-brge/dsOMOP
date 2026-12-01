@@ -20,5 +20,7 @@ test_that("only closed native structured parameters bypass scalar sanitization",
   expect_error(.omopAnalysisSanitizeParams(forged, list(ddd_reference = ref)), "scalar")
   expect_error(.omopAnalysisSanitizeParams(entries[["dsomop:derived.pathways"]],
     list(start_date = "2020-02-31")), "valid YYYY")
+  expect_error(.omopAnalysisSanitizeParams(entries[["dsomop:derived.pathways"]],
+    list(gap_days = 2147483648)), "max|above|<=|range")
   expect_error(.derivedAttritionSpec(list(kind = "cohort", cohort = list(), sql = "SELECT person_id")), "fields")
 })
