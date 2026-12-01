@@ -4845,6 +4845,7 @@
 #' @return List with source_vocabulary and categories
 #' @keywords internal
 .getScoreDefinitions <- function(score_type) {
+  if (identical(score_type, "elixhauser")) return(.elixhauserCodes())
   if (score_type == "dcsi") {
     list(
       source_vocabulary = "ICD9CM",

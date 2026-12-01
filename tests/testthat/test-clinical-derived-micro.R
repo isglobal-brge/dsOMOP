@@ -1,0 +1,56 @@
+test_that("WHO LMS results match pinned official anthro and anthroplus implementations", {
+  reference<-read.csv(testthat::test_path("..","fixtures","who-growth-reference.csv"))
+  for(i in seq_len(nrow(reference))) {
+    x<-reference[i,]
+    d<-as.list(x[c("reference","indicator","age_unit","measure")])
+    frame<-x[c("age","sex","height","weight")]
+    for(output in c("zscore","flag")) {
+      d$output<-output
+      expect_equal(.growthValues(d,frame),x[[output]],info=paste(i,output))
+    }
+  }
+  for(indices in split(seq_len(nrow(reference)),interaction(reference$reference,reference$indicator,reference$measure,drop=TRUE))) {
+    x<-reference[indices,];d<-as.list(x[1,c("reference","indicator","age_unit","measure")])
+    d$output<-"zscore"
+    expect_equal(.growthValues(d,x[c("age","sex","height","weight")]),x$zscore)
+  }
+  # The analytic L=0 limit and WHO's linear extension, independently computed.
+  expect_equal(.growthLms(10*exp(.1),0,10,.1,FALSE),1)
+  y<-10*(1+.1*3)+2*(10*(1+.1*3)-10*(1+.1*2))
+  expect_equal(.growthLms(y,1,10,.1),5)
+  d<-list(reference="who2006",indicator="weight_for_age",age_unit="days",measure="height",output="zscore")
+  f<-data.frame(age=c(-1,30,30,30),sex=c(1,0,1,1),height=60,weight=c(3,3,0,3),oedema=c(0,0,0,1))
+  expect_true(all(is.na(.growthValues(d,f))))
+})
+
+test_that("KDIGO Table 10 A-E and exact lookback boundaries are reproduced", {
+  # Published baseline/day 1/2/3/7 examples; no retrospective future minimum.
+  cases<-list(c(1,1.3,1.5,2,1),c(1,1.1,1.2,1.4,1),c(.4,.5,.6,.7,.4),
+              c(1,1.1,1.2,1.3,1.5),c(1,1.3,1.5,1.8,2.2))
+  expect_equal(vapply(cases,function(x)max(.akiStages(x,c(0,1,2,3,7)*86400),na.rm=TRUE),0),c(2,1,1,1,2))
+  expect_identical(.akiStages(c(1,1.3),c(0,48*3600)),c(NA_integer_,1L))
+  expect_identical(.akiStages(c(1,1.3),c(0,48*3600+1)),c(NA_integer_,0L))
+  expect_identical(.akiStages(c(1,1.5),c(0,7*86400)),c(NA_integer_,1L))
+  expect_true(all(is.na(.akiStages(c(1,1.5),c(0,7*86400+1)))))
+  expect_true(all(is.na(.akiStages(c(1,2),c(0,0)))))
+  expect_equal(.akiStages(c(1,2,3),c(0,1,2)),c(NA,2,3))
+  expect_equal(.akiStages(c(3.8,4,4.1),c(0,1,2)),c(NA,0,3))
+  expect_equal(.akiStages(c(2,1.5,1),c(0,1,2)),c(NA,0,0))
+  expect_true(all(is.na(.akiTime(c("2020-01-01","2020-02-30 01:00:00","not a date")))))
+  expect_equal(diff(.akiTime(c("2020-01-01T12:00:00Z","2020-01-03 12:00:00"))),172800)
+  # Unsorted rows, invalid values, and an older low outside 48h/7d.
+  expect_equal(.akiStages(c(1.3,1,NA,0),c(100,0,50,20)),c(1,NA,NA,NA))
+  expect_equal(.akiPriorMin(c(0,1,2,10,11),c(1,3,2,4,5),3),c(NA,1,1,NA,4))
+})
+
+test_that("van Walraven weights, negative points and tumour exclusion are retained", {
+  codes<-.elixhauserCodes()
+  weights<-setNames(vapply(codes$categories,function(x)x$weight,0L),vapply(codes$categories,function(x)x$category,""))
+  expect_equal(unname(weights[c("chf","carit","ld","lymph","metacanc","obes","drug","depre")]),c(7,5,11,9,12,-4,-7,-3))
+  entries<-lapply(seq_along(weights),function(i)list(category=names(weights)[i],concepts=i,weight=weights[i],excluded_by=if(names(weights)[i]=="solidtum")"metacanc" else NULL))
+  index<-function(...)match(c(...),names(weights))
+  def<-list(mode="simple_weighted",entries=entries)
+  expect_equal(.comorbidityScoreRows(def,rep(1,3),index("chf","obes","depre"),1:2),c(0,0))
+  expect_equal(.comorbidityScoreRows(def,rep(1,3),index("solidtum","metacanc","lymph"),1),21)
+  expect_equal(.comorbidityScoreRows(def,c(1,1),index("drug","drug"),1),-7)
+})
