@@ -25,7 +25,23 @@
 .omopHadesCountRun <- function(model, spec) {
   force(model); force(spec)
   function(handle, ctx, params) {
-    columns <- unique(c(spec$keys, spec$counts))
+    keys <- spec$keys
+    info <- .listColumnsRaw(handle, model$table, .effectiveResultsSchema(handle))
+    have <- tolower(as.character(info$column_name))
+    current <- "database_id" %in% have
+    if (current) {
+      allowed <- vapply(model$columns, `[[`, "", "column_name")
+      keys <- c("database_id", keys)
+      if (anyDuplicated(have) || length(setdiff(have, allowed)))
+        stop("Unsupported HADES physical result schema.", call. = FALSE)
+      types <- stats::setNames(.ohdsiSchemaType(info$data_type), have)
+      text <- intersect(keys, c("database_id", "setting_id", "cohort_type"))
+      if (length(setdiff(c(keys, spec$counts), have)) ||
+          any(types[text] != "text") || any(types[setdiff(keys, text)] != "integer") ||
+          any(!types[spec$counts] %in% c("integer", "number")))
+        stop("Unsupported HADES physical identity/count types.", call. = FALSE)
+    }
+    columns <- unique(c(keys, spec$counts))
     # Exact columns of the checked-in release schema, never an analyst's SQL,
     # arbitrary strings, model coefficients, dates or source labels.
     sql <- paste0("SELECT ", paste(columns, collapse = ", "), " FROM ",
@@ -33,25 +49,38 @@
     x <- tryCatch(.omopReleaseFetch(handle, sql), error = function(e)
       stop("The pinned HADES result table is unavailable or has a different schema.", call. = FALSE))
     if (!nrow(x)) return(x)
-    if (!identical(names(x), columns) || anyDuplicated(x[spec$keys]))
+    if (!identical(names(x), columns) || anyDuplicated(x[keys]))
       stop("HADES result keys must identify one row on this connection.", call. = FALSE)
     # Study IDs and coordinates in these contracts are numeric; local text
     # labels are not a public vocabulary and are never admitted by coercion.
     for (column in columns) {
       v <- x[[column]]
+      if (current && column %in% c("database_id", "setting_id")) {
+        if (!is.character(v) || anyNA(v) || any(!nzchar(v)))
+          stop("Invalid HADES text study identity.", call. = FALSE)
+        next
+      }
       if (column == "cohort_type" && is.character(v) &&
           all(!is.na(v) & v %in% c("case", "non-case", "non_case"))) next
+      if (current && column %in% spec$counts) {
+        if (!is.numeric(v) || any(!is.na(v) & (!is.finite(v) | v != floor(v))))
+          stop("Invalid HADES count.", call. = FALSE)
+        x[[column]][!is.na(v) & v < 0] <- NA_real_
+        next
+      }
       if (!is.numeric(v) || any(!is.finite(v)) ||
           any(v != floor(v)) || (column %in% spec$counts && any(v < 0)))
         stop("HADES result violates its numeric identity/count contract.", call. = FALSE)
     }
     s <- .omopDisclosureSettings(); floor <- max(s$nfilter_subset, s$nfilter_tab)
-    safe <- x[[spec$persons]] >= floor
+    safe <- !is.na(x[[spec$persons]]) & x[[spec$persons]] >= floor
     if (!is.null(spec$sequence)) {
-      group_keys <- setdiff(spec$keys, spec$sequence)
-      keys <- vapply(seq_len(nrow(x)), function(i)
+      group_keys <- setdiff(keys, spec$sequence)
+      groups <- vapply(seq_len(nrow(x)), function(i)
         .dsomopFrame(as.list(x[i, group_keys, drop = FALSE])), character(1))
-      for (indices in split(seq_len(nrow(x)), keys)) {
+      for (indices in split(seq_len(nrow(x)), groups)) {
+        indices <- indices[!is.na(x[[spec$persons]][indices])]
+        if (!length(indices)) next
         indices <- indices[order(x[[spec$sequence]][indices])]
         values <- x[[spec$persons]][indices]
         if (any(diff(values) > 0)) stop("HADES attrition must be monotone.", call. = FALSE)
@@ -87,10 +116,10 @@
     route <- if (!is.null(spec)) "same_row_person_gate_and_banding" else
       if (private) "private_assignment_then_reviewed_aggregate" else "reviewed_native_or_typed_recipe"
     rationale <- if (!is.null(spec))
-      paste0("Numeric study-identity variant. Released columns: ",
+      paste0("Physical study identities (including database_id and text setting_id in current exports). Released measures and legacy keys: ",
         paste(c(spec$keys, spec$counts), collapse = ", "),
         ". Each released count has its own person support; small cells are suppressed and counts banded. ",
-        "Text setting identities require the separate interoperability adapter. Event totals are omitted from attrition and time-to-event tables because they lack a distinct outcome/loss-person basis.") else
+        "Event totals are omitted from attrition and time-to-event tables because they lack a distinct outcome/loss-person basis.") else
       "An upstream table name does not establish person support or public labels. Use a reviewed native estimand or a protected recipe; physical result identity adapters are a separate interoperability contract."
     unavailable <- local({ reason <- rationale; function(handle, ctx, params)
       stop(reason, call. = FALSE) })
@@ -104,10 +133,10 @@
       list(kind = "r", fn = if (!is.null(spec)) .omopHadesCountRun(model, spec) else unavailable),
       list(tables = character(), packages = character()), disc,
       .omopAnalysisScope(FALSE, FALSE, 0L), meta = list(
-        adapter = "hades_catalogue", availability = if (!is.null(spec)) "supported_numeric_identity_variant" else
+        adapter = "hades_catalogue", availability = if (!is.null(spec)) "supported_physical_identity_variant" else
           if (private) "private_only" else "interoperability_required",
         definition = list(table = model$table, columns = model$columns,
-          released_columns = if (!is.null(spec)) c(spec$keys, spec$counts) else character(),
+          released_columns = if (!is.null(spec)) c("database_id", spec$keys, spec$counts) else character(),
           native_variant = rationale),
         upstream = model[c("repository", "release", "commit", "source_path", "source_sha256")],
         route_instructions = rationale,

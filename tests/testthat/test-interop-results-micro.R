@@ -57,3 +57,45 @@ test_that("CM lookup integrity is checked before any caller slice", {
   expect_error(.ohdsiGetResults(h, "cm_result"), "unsupported_results_schema")
   expect_error(.ohdsiGetResults(h, "cm_propensity_model"), "registered|contract")
 })
+
+test_that("SCCS current identities keep private exposure support behind the gate", {
+  h <- create_test_handle(); on.exit(cleanup_handle(h))
+  withr::local_options(list(nfilter.subset = 5, nfilter.tab = 3))
+  x <- data.frame(analysis_id = 1L, exposures_outcome_set_id = 2L, covariate_id = 3L,
+    database_id = c("site-a", "site-b"), outcome_subjects = 40L, outcome_events = 20L,
+    covariate_subjects = c(30L, 2L), covariate_outcomes = 10L, rr = 1.2,
+    log_rr = log(1.2), se_log_rr = .2, observed_days = 1000L)
+  DBI::dbWriteTable(h$conn, "sccs_result", x, overwrite = TRUE); h$blueprint <- NULL
+  out <- .ohdsiGetResults(h, "sccs_result")
+  expect_equal(nrow(out), 2)
+  expect_setequal(out$database_id, c("site-a", "site-b"))
+  expect_equal(out$rr[out$database_id == "site-a"], 1.2)
+  expect_true(is.na(out$rr[out$database_id == "site-b"]))
+  expect_false(any(c("covariate_subjects", "covariate_outcomes", "observed_days") %in% names(out)))
+  DBI::dbExecute(h$conn, "UPDATE sccs_result SET covariate_outcomes = -5")
+  expect_true(all(is.na(.ohdsiGetResults(h, "sccs_result", columns = "rr")$rr)))
+})
+
+test_that("current count identities remain distinct by database and text setting", {
+  h <- create_test_handle(); on.exit(cleanup_handle(h))
+  withr::local_options(list(nfilter.subset = 5, nfilter.tab = 3, dsomop.nfilter.band = 5))
+  models <- .omopHadesModels(); specs <- .omopHadesCountSpecs()
+  for (model in models) {
+    spec <- specs[[paste(model$package, model$table, sep = "/")]]
+    if (is.null(spec)) next
+    keys <- stats::setNames(rep(list(1L), length(spec$keys)), spec$keys)
+    counts <- stats::setNames(rep(list(40L), length(spec$counts)), spec$counts)
+    x <- as.data.frame(c(keys, counts))
+    if ("setting_id" %in% names(x)) x$setting_id <- "settings-a"
+    if ("cohort_type" %in% names(x)) x$cohort_type <- "case"
+    x <- x[rep(1, 3), ]; x$database_id <- c("one", "two", "small")
+    x[[spec$persons]][3] <- 2L
+    DBI::dbWriteTable(h$conn, model$table, x, overwrite = TRUE)
+    e <- .omopHadesCatalogueEntries(h, list())[[paste0("dsomop:hades.", tolower(model$package), ".", model$table)]]
+    out <- .omopAnalysisGate(h, e$compute$fn(h, list(), list()), e)
+    expect_equal(nrow(out), 2, info = model$table)
+    expect_setequal(out$database_id, c("one", "two"))
+    DBI::dbExecute(h$conn, paste0("UPDATE ", model$table, " SET database_id = 'one'"))
+    expect_error(e$compute$fn(h, list(), list()), "keys", info = model$table)
+  }
+})

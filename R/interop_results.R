@@ -2,6 +2,23 @@
 # No reference table, calibrated result, coefficient or free text is released.
 # Sources: CohortMethod 5.2.0/5.3.0/6.0.3 resultsDataModelSpecification.csv.
 .ohdsiInteropLayout <- function(canonical, info) {
+  if (identical(canonical, "sccs_result") && "database_id" %in% tolower(info$column_name)) {
+    contract <- .ohdsiReviewedContracts()$sccs$sccs_result
+    keys <- c("analysis_id", "exposures_outcome_set_id", "covariate_id", "database_id")
+    model <- Filter(function(x) x$package == "SelfControlledCaseSeries" && x$table == canonical,
+      .omopHadesModels())[[1L]]
+    allowed <- vapply(model$columns, `[[`, "", "column_name")
+    columns <- tolower(as.character(info$column_name))
+    types <- stats::setNames(.ohdsiSchemaType(info$data_type), columns)
+    required <- c(keys, contract$count_columns)
+    valid <- !anyDuplicated(columns) && !length(setdiff(columns, allowed)) &&
+      !length(setdiff(required, columns)) &&
+      all(types[setdiff(keys, "database_id")] == "integer") &&
+      identical(unname(types["database_id"]), "text") &&
+      all(types[setdiff(columns, keys)] %in% c("integer", "number"))
+    return(list(valid = valid, lookup = FALSE, keys = keys,
+      layout_id = "sccs-inline-database-2", contract = contract))
+  }
   if (!identical(canonical, "cm_result")) return(NULL)
   columns <- tolower(as.character(info$column_name))
   if (!any(c("database_id", "target_comparator_id") %in% columns)) return(NULL)
@@ -64,7 +81,7 @@
   info <- .listColumnsRaw(handle, physical$table_name, .effectiveResultsSchema(handle))
   layout <- .ohdsiInteropLayout(resolved$canonical_table, info)
   if (is.null(layout)) return(NULL)
-  if (!isTRUE(layout$valid)) stop("unsupported_results_schema: incomplete CohortMethod physical export or unknown columns.", call. = FALSE)
+  if (!isTRUE(layout$valid)) stop("unsupported_results_schema: incomplete physical export or unknown columns.", call. = FALSE)
   .ohdsiIdentityTypes(handle, physical, layout$keys)
   .ohdsiValidateUniqueResultKeys(handle, physical, layout$keys)
   contract <- layout$contract
@@ -77,18 +94,20 @@
     contract$public_columns <- c(contract$public_columns, "target_comparator_id")
   }
   contract$public_columns <- c(contract$public_columns, "database_id")
-  keys <- unique(c(layout$keys, "target_id", "comparator_id"))
+  arm_keys <- if (resolved$canonical_table == "cm_result") c("target_id", "comparator_id") else character()
+  keys <- unique(c(layout$keys, arm_keys))
   contract$filter_columns <- contract$order_columns <- keys
-  projected <- intersect(contract$public_columns, c(actual_cols, "target_id", "comparator_id"))
+  basis <- .ohdsiStatisticBasisColumns(contract$statistic_basis)
+  projected <- intersect(unique(c(contract$public_columns, basis)), c(actual_cols, arm_keys))
   expr <- paste0("r.", projected)
   if (layout$lookup) expr[projected %in% c("target_id", "comparator_id")] <-
     paste0("t.", projected[projected %in% c("target_id", "comparator_id")])
   # Upstream uses -minCellCount for suppressed cells, never a zero.
-  for (col in contract$count_columns) expr[projected == col] <-
+  for (col in intersect(unique(c(contract$count_columns, basis)), projected)) expr[projected == col] <-
     paste0("CASE WHEN r.", col, " < 0 THEN NULL ELSE r.", col, " END AS ", col)
   physical$qualified_name <- paste0("(SELECT ", paste(expr, collapse = ", "), " FROM ",
     physical$qualified_name, " r", if (layout$lookup) paste0(" JOIN ", ref$qualified_name,
-      " t ON r.target_comparator_id = t.target_comparator_id") else "", ") dsomop_cm")
+      " t ON r.target_comparator_id = t.target_comparator_id") else "", ") dsomop_result")
   list(physical = physical, columns = projected, keys = keys, contract = contract,
     schema = .ohdsiInspectResultSchema(handle, physical$table_name, resolved$tool_id))
 }

@@ -1,4 +1,4 @@
-test_that("the pinned CohortMethod 6.0.3 schema refuses without reading results", {
+test_that("the pinned CohortMethod 6.0.3 schema accepts the closed lookup layout", {
   h <- create_test_handle()
   on.exit(cleanup_handle(h))
   spec <- read.csv(test_path("..", "fixtures", "ohdsi-audit", "cohortmethod-6.0.3-schema.csv"))
@@ -9,9 +9,9 @@ test_that("the pinned CohortMethod 6.0.3 schema refuses without reading results"
       paste(cols$column_name, cols$data_type, collapse = ", "), ")"))
   }
   .buildBlueprint(h)
-  local_mocked_bindings(.executeQuery = function(...) stop("RESULT_ROWS_READ"))
-  expect_error(.ohdsiGetResults(h, "cm_result"), "unsupported_results_schema.*cm_target_comparator")
-  expect_error(.ohdsiResultPoolingContract(h, "cm_result"), "unsupported_results_schema")
+  expect_equal(nrow(.ohdsiGetResults(h, "cm_result")), 0L)
+  expect_identical(.ohdsiResultPoolingContract(h, "cm_result")$pooling_contract$strategy,
+    "not_poolable")
 })
 
 test_that("missing mandatory identities refuse before optional completion even for empty tables", {
