@@ -113,7 +113,7 @@
     # absent (e.g. device_exposure absent -> achilles.2100).
     if (!.omopAchillesTablePresent(handle, spec$table)) return(data.frame())
 
-    tbl     <- .qualifyTable(handle, spec$table)
+    tbl     <- .omopAchillesObservedTable(handle, spec$table)
     concept <- .qualifyTable(handle, "concept",
                              handle$vocab_schema %||% handle$cdm_schema)
     sj      <- .omopScopeJoin(ctx, "e", "person_id")

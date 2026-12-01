@@ -1,0 +1,18 @@
+The upstream analysis definitions and result-model dictionaries in this
+directory are derived from Achilles, Characterization, CohortDiagnostics,
+CohortGenerator, CohortIncidence, CohortMethod, FeatureExtraction,
+PatientLevelPrediction, SelfControlledCaseSeries, and TreatmentPatterns.
+Copyright remains with their respective upstream authors and contributors.
+These upstream sources are licensed under Apache License 2.0.
+
+Repository URLs, release tags, exact source commits, source paths and SHA256
+digests accompany the definitions. See upstream.json, achilles.csv,
+hades-result-models.json and feature-extraction.json. EvidenceSynthesis and
+Hades are compared for provenance; no implementation code is copied from them.
+
+Modifications: extract published analysis/result definitions; normalize CSV
+column names; add dsOMOP disclosure classes, availability and native protected
+variant descriptions. Upstream patient SQL is not included or executed.
+The native dsOMOP execution kernels are separately authored package code.
+
+QueryLibrary attribution and its Apache License are in ../queries.

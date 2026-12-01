@@ -154,7 +154,7 @@
       return(data.frame())
     }
 
-    tbl <- .qualifyTable(handle, spec$table)
+    tbl <- .omopAchillesObservedTable(handle, spec$table)
     sj  <- .omopScopeJoin(ctx, "e", "person_id")
 
     # Self-gate the scoped + filtered population over the domain table BEFORE
@@ -202,6 +202,7 @@
         " LEFT JOIN ", ucept,
         " uc ON uc.concept_id = e.unit_concept_id", sj$join,
         " WHERE e.value_as_number IS NOT NULL",
+        " AND e.unit_concept_id IS NOT NULL",
         " AND e.range_low IS NOT NULL AND e.range_high IS NOT NULL",
         " GROUP BY e.measurement_concept_id, mc.concept_name, ",
         "e.unit_concept_id, uc.concept_name, ", bucket,

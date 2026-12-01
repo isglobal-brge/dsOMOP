@@ -110,7 +110,7 @@
     # no-result, whereas hitting a missing table surfaces a raw "no such table"
     # SQL error that leaks which CDM tables are absent.
     if (!.omopAchillesTablePresent(handle, spec$table)) return(data.frame())
-    table <- .qualifyTable(handle, spec$table)
+    table <- .omopAchillesObservedTable(handle, spec$table)
 
     # Defence-in-depth: assert the scoped (or cohort-wide) population rests on
     # >= nfilter persons BEFORE materialising per-person counts in R.
@@ -312,7 +312,7 @@
     # CDM (e.g. device_exposure absent -> achilles.2106), mirroring
     # .omopAchillesRecordFn: an empty frame is a disclosure-safe no-result.
     if (!.omopAchillesTablePresent(handle, spec$table)) return(data.frame())
-    table   <- .qualifyTable(handle, spec$table)
+    table   <- .omopAchillesObservedTable(handle, spec$table)
     person  <- .qualifyTable(handle, "person")
     concept <- .qualifyTable(handle, "concept",
                              handle$vocab_schema %||% handle$cdm_schema)
@@ -362,7 +362,7 @@
 #' @keywords internal
 .omopAchillesAgeAtDeathFn <- function() {
   function(handle, ctx, params) {
-    death   <- .qualifyTable(handle, "death")
+    death   <- .omopAchillesObservedTable(handle, "death")
     person  <- .qualifyTable(handle, "person")
     concept <- .qualifyTable(handle, "concept",
                              handle$vocab_schema %||% handle$cdm_schema)
@@ -596,7 +596,7 @@
     if (!.omopAchillesColumnPresent(handle, "drug_exposure", field)) {
       return(data.frame())
     }
-    table   <- .qualifyTable(handle, "drug_exposure")
+    table   <- .omopAchillesObservedTable(handle, "drug_exposure")
     concept <- .qualifyTable(handle, "concept",
                              handle$vocab_schema %||% handle$cdm_schema)
 

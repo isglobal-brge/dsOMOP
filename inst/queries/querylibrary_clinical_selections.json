@@ -1,0 +1,657 @@
+{
+  "schema_version": 1,
+  "source_commit": "df8a21074b08519e581ca1afb7510468538117a4",
+  "implementation_sha256": "4efc68b97bc6898b23d883601de4a0bc73bc11e163840bca75a7d9765c6f4902",
+  "queries": [
+    {
+      "upstream_id": "CE07",
+      "source_sha256": "3100526cdb8dcaff2ac6140d0b087411a93b8dd8f6934030265940cbb21c0d70",
+      "tables": ["condition_era", "concept", "concept_ancestor", "concept_relationship", "person"],
+      "parameters": [
+        {
+          "name": "index_ancestor_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 0,
+          "min": 0,
+          "max": 2147483647
+        }
+      ],
+      "metric": "records",
+      "strata": "concept_id",
+      "histogram_edges": null,
+      "definition": "Index descendants use index_ancestor_id, or the pinned SNOMED code73211009 when zero. Use first-ever observed index onset per person; count distinct persons with non-index comorbidity concepts strictly after that onset. No raw top-ten ranking is applied; all supported concepts are served.",
+      "protection": "fixed_coarsening_distinct_person_suppression_and_banding"
+    },
+    {
+      "upstream_id": "CE08",
+      "source_sha256": "05aec845d659ca8ae2214a14fcacffab6b257ce6183a8fc409d098ec007ecd47",
+      "tables": ["condition_era", "concept", "concept_ancestor", "concept_relationship", "person"],
+      "parameters": [
+        {
+          "name": "index_ancestor_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 0,
+          "min": 0,
+          "max": 2147483647
+        },
+        {
+          "name": "calendar_year",
+          "type": "int",
+          "required": false,
+          "default": 2008,
+          "min": 1900,
+          "max": 2100
+        },
+        {
+          "name": "calendar_month",
+          "type": "int",
+          "required": false,
+          "default": 1,
+          "min": 1,
+          "max": 12
+        }
+      ],
+      "metric": "value",
+      "strata": null,
+      "histogram_edges": [0, 1, 2, 5, 10, 20, 50, 100],
+      "definition": "Use the first index onset within calendar_year/calendar_month (defaults2008/1), not first-ever onset. Both index and non-index eras must start in that month. Count distinct non-index concepts strictly after onset per person; people without a qualifying comorbidity are excluded as in the source. Index ancestor zero resolves pinned SNOMED code73211009.",
+      "protection": "fixed_coarsening_distinct_person_suppression_and_banding"
+    },
+    {
+      "upstream_id": "CO07",
+      "source_sha256": "1836e09b84e6538cd1b5fd87dd48c8944f4291862620d92fc8338fb0f492085d",
+      "tables": ["condition_era", "condition_occurrence", "visit_occurrence", "care_site", "person"],
+      "parameters": [
+        {
+          "name": "condition_concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 31967,
+          "min": 0,
+          "max": 2147483647
+        },
+        {
+          "name": "inpatient_concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 8717,
+          "min": 0,
+          "max": 2147483647
+        }
+      ],
+      "metric": "value",
+      "strata": null,
+      "histogram_edges": [0, 1, 2, 5, 10, 20, 50, 100],
+      "definition": "Count distinct selected-condition eras overlapping condition occurrences linked to a same-person inpatient visit. This preserves the source's era count, despite its hospitalization-count title. Overlap requires era start <= occurrence end and an absent era end or era end >= occurrence start; visit place defaults8717 and condition defaults31967.",
+      "protection": "fixed_coarsening_distinct_person_suppression_and_banding"
+    },
+    {
+      "upstream_id": "CO08",
+      "source_sha256": "8d6cc1c63141db35c0d3da274a5d865d7db8b8e3e1f77f4a93dbf5ea83946010",
+      "tables": ["condition_occurrence", "visit_occurrence", "care_site", "person"],
+      "parameters": [
+        {
+          "name": "condition_concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 31967,
+          "min": 0,
+          "max": 2147483647
+        },
+        {
+          "name": "inpatient_concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 8717,
+          "min": 0,
+          "max": 2147483647
+        }
+      ],
+      "metric": "value",
+      "strata": null,
+      "histogram_edges": [0, 1, 7, 30, 90, 180, 365, 730, 1825, 3650, 10957],
+      "definition": "Select distinct same-person inpatient visits linked by visit ID to the selected condition (defaults31967/8717). No extra condition-date containment is invented. Inclusive visit duration=end-start+1 is reduced to a person mean and public day bins; duplicate condition/site rows cannot multiply a visit.",
+      "protection": "fixed_coarsening_distinct_person_suppression_and_banding"
+    },
+    {
+      "upstream_id": "DER05",
+      "source_sha256": "0a88633925bd64d76cd12d256e4275e1ace7bbb4d8905538021913e02135b582",
+      "tables": ["drug_era", "concept", "concept_ancestor", "concept_relationship", "person"],
+      "parameters": [
+        {
+          "name": "indication_concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 21001738,
+          "min": 0,
+          "max": 2147483647
+        }
+      ],
+      "metric": "records",
+      "strata": "concept_id",
+      "histogram_edges": null,
+      "definition": "Distinct person/drug-concept memberships (normally ingredient-level in drug_era): DER05 uses the pinned indication relationship allowlist plus ancestor linkage (default indication21001738); DER06 uses descendants of the selected ancestor (default4324992). Only valid relationships are used. Protected membership counts replace raw percentages; a person can belong to multiple drug concepts, so a sum of memberships is not a distinct-person denominator. Derive percentages only over the admitted protected membership counts.",
+      "protection": "fixed_coarsening_distinct_person_suppression_and_banding"
+    },
+    {
+      "upstream_id": "DER06",
+      "source_sha256": "1a6980a8458fdc52ee244cf9cab5f62df4720db5932de076753131c97c616820",
+      "tables": ["drug_era", "concept", "concept_ancestor", "concept_relationship", "person"],
+      "parameters": [
+        {
+          "name": "ancestor_concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 4324992,
+          "min": 0,
+          "max": 2147483647
+        }
+      ],
+      "metric": "records",
+      "strata": "concept_id",
+      "histogram_edges": null,
+      "definition": "Distinct person/drug-concept memberships (normally ingredient-level in drug_era): DER05 uses the pinned indication relationship allowlist plus ancestor linkage (default indication21001738); DER06 uses descendants of the selected ancestor (default4324992). Only valid relationships are used. Protected membership counts replace raw percentages; a person can belong to multiple drug concepts, so a sum of memberships is not a distinct-person denominator. Derive percentages only over the admitted protected membership counts.",
+      "protection": "fixed_coarsening_distinct_person_suppression_and_banding"
+    },
+    {
+      "upstream_id": "DEX10",
+      "source_sha256": "c933064c7fd48bddff55c00a4d2ddc80f83772b7c63f3bb48e7c8518bf18e7f1",
+      "tables": ["drug_exposure", "concept", "person"],
+      "parameters": [
+        {
+          "name": "index_drug_id_1",
+          "type": "concept_id",
+          "required": false,
+          "default": 1336825,
+          "min": 0,
+          "max": 2147483647
+        },
+        {
+          "name": "index_drug_id_2",
+          "type": "concept_id",
+          "required": false,
+          "default": 19047763,
+          "min": 0,
+          "max": 2147483647
+        },
+        {
+          "name": "calendar_year",
+          "type": "int",
+          "required": false,
+          "default": 2008,
+          "min": 1900,
+          "max": 2100
+        }
+      ],
+      "metric": "records",
+      "strata": "concept_id",
+      "histogram_edges": null,
+      "definition": "Select people exposed to either index_drug_id_1 or index_drug_id_2 in calendar_year (defaults1336825,19047763,2008). Count distinct person/other-drug memberships starting within that same inclusive calendar year, excluding the matching index drug and concept zero. Corrects the source's undefined start_date to the declared window start.",
+      "protection": "fixed_coarsening_distinct_person_suppression_and_banding"
+    },
+    {
+      "upstream_id": "DEX11",
+      "source_sha256": "f3693ef2c70d82f98043c7c9b491916f56bf2439267a2cb721ac1b2e7f7eed03",
+      "tables": ["drug_exposure", "concept", "concept_relationship", "person"],
+      "parameters": [
+        {
+          "name": "generic_concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 35606533,
+          "min": 0,
+          "max": 2147483647
+        }
+      ],
+      "metric": "records",
+      "strata": "concept_id",
+      "histogram_edges": null,
+      "definition": "Follow Clinical Drug -> Has tradename, reverse Constitutes, then Has brand name to Brand Name for generic_concept_id (default35606533). concept_id is the brand. Count actual exposures and distinct people, not vocabulary-only LEFT JOIN rows. Valid deduplicated mapping pairs prevent vocabulary duplicates multiplying exposures. Raw brand percentages become protected counts; memberships across brands may overlap.",
+      "protection": "fixed_coarsening_distinct_person_suppression_and_banding"
+    },
+    {
+      "upstream_id": "DEX14",
+      "source_sha256": "dd80533ce0dae47959c0a298250dc6c3e787e88a6f617333ffb54ee3e37c5dcf",
+      "tables": ["drug_exposure", "concept_ancestor", "person"],
+      "parameters": [
+        {
+          "name": "first_ancestor_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 1539403,
+          "min": 0,
+          "max": 2147483647
+        },
+        {
+          "name": "second_ancestor_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 974166,
+          "min": 0,
+          "max": 2147483647
+        }
+      ],
+      "metric": "records",
+      "strata": "case_status",
+      "histogram_edges": null,
+      "definition": "Among people exposed to descendants of first_ancestor_id (default1539403), case_status1 means at least one same-person exposure to descendants of second_ancestor_id (default974166) with strict interval overlap: second start < first end and second end > first start. Null ends do not match. Release disjoint supported status0/1 counts; corrects the source LEFT JOIN that counted nonmatches. No unprotected overall denominator is returned.",
+      "protection": "fixed_coarsening_distinct_person_suppression_and_banding"
+    },
+    {
+      "upstream_id": "DEX15",
+      "source_sha256": "3ed2ed04c6cc9983dd44fd2402df0639b64ab2d8d9c72751ab12f26cfade6db2",
+      "tables": ["drug_exposure", "observation_period", "concept_ancestor", "person"],
+      "parameters": [
+        {
+          "name": "ancestor_concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 1539403,
+          "min": 0,
+          "max": 2147483647
+        },
+        {
+          "name": "prior_days",
+          "type": "int",
+          "required": false,
+          "default": 180,
+          "min": 0,
+          "max": 10957
+        },
+        {
+          "name": "followup_days",
+          "type": "int",
+          "required": false,
+          "default": 365,
+          "min": 0,
+          "max": 10957
+        }
+      ],
+      "metric": "value",
+      "strata": null,
+      "histogram_edges": [0, 1, 7, 30, 90, 180, 365, 730, 1825, 3650, 10957],
+      "definition": "Anchor at the first-ever observed selected-class exposure (ancestor default1539403). Require a same-person observation period with strictly more than prior_days before and followup_days after (defaults180/365). Use the maximum follow-up days among eligible periods per person; fixed day bins replace source year frequencies and avoid duplicate overlapping-period counts.",
+      "protection": "fixed_coarsening_distinct_person_suppression_and_banding"
+    },
+    {
+      "upstream_id": "DEX16",
+      "source_sha256": "f2cdb83c88af8b441330da92f7329495ae8224ba1733a7fc365d9c99cec3325c",
+      "tables": ["drug_era", "drug_exposure", "concept", "concept_ancestor", "person"],
+      "parameters": [
+        {
+          "name": "ingredient_concept_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 996416,
+          "min": 0,
+          "max": 2147483647
+        },
+        {
+          "name": "minimum_era_days",
+          "type": "int",
+          "required": false,
+          "default": 100,
+          "min": 0,
+          "max": 10957
+        }
+      ],
+      "metric": "value",
+      "strata": "measure_code",
+      "histogram_edges": [0, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 5, 10, 30, 90, 180, 365, 730, 1825, 3650, 10957],
+      "definition": "Ingredient default996416: select ingredient eras longer than minimum_era_days (default100), with positive days-supply descendant-drug exposures starting within the inclusive era interval. Reduce each era's days-supply sum/duration, then person means. measure_code1 is adherence ratio;2 is duration in days. Fixed public bins, including overflow, protect both measures; no raw era total or exact mean is returned. Distinct era IDs prevent equal-start eras merging.",
+      "protection": "fixed_coarsening_distinct_person_suppression_and_banding"
+    },
+    {
+      "upstream_id": "DEX19",
+      "source_sha256": "1b744f6d53c5c52628634ec7c63e850c2c5edb70ec08140bc800197b46786290",
+      "tables": ["drug_exposure", "concept", "concept_ancestor", "concept_relationship", "person"],
+      "parameters": [
+        {
+          "name": "indication_ancestor_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 0,
+          "min": 0,
+          "max": 2147483647
+        }
+      ],
+      "metric": "records",
+      "strata": null,
+      "histogram_edges": null,
+      "definition": "Count distinct people exposed to standard RxNorm Drug descendants of indication_ancestor_id. Zero selects the pinned public concept name Tuberculosis with class Ind / CI; a positive ID supplies the explicit ancestor. No free-text input is accepted.",
+      "protection": "fixed_coarsening_distinct_person_suppression_and_banding"
+    },
+    {
+      "upstream_id": "DEX20",
+      "source_sha256": "282b70469bbc3271a0c0ab77d7afd853f1aab60408167d711f326b6bce810887",
+      "tables": ["drug_exposure", "condition_occurrence", "concept", "concept_ancestor", "concept_relationship", "person"],
+      "parameters": [
+        {
+          "name": "indication_ancestor_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 0,
+          "min": 0,
+          "max": 2147483647
+        },
+        {
+          "name": "condition_ancestor_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 0,
+          "min": 0,
+          "max": 2147483647
+        }
+      ],
+      "metric": "records",
+      "strata": null,
+      "histogram_edges": null,
+      "definition": "Derive first qualifying treatment and first qualifying diagnosis per person, then require diagnosis <= treatment. Treatment uses standard RxNorm Drug descendants; zero indication ancestor selects public Tuberculosis / Ind / CI and zero condition ancestor selects public Tuberculosis concepts. Positive ancestors override those pinned sets.",
+      "protection": "fixed_coarsening_distinct_person_suppression_and_banding"
+    },
+    {
+      "upstream_id": "DEX21",
+      "source_sha256": "0783d85d9aced88152e6f9fead2142bd7c191c95f6ff62a9b39ca41c23d871ac",
+      "tables": ["drug_exposure", "condition_occurrence", "concept_relationship", "person"],
+      "parameters": [],
+      "metric": "records",
+      "strata": null,
+      "histogram_edges": null,
+      "definition": "Count distinct people with a drug's valid Has CI -> Ind/CI - SNOMED relationship to the same person's condition, with condition start <= exposure start. Semijoins prevent repeated relationship/condition rows multiplying people.",
+      "protection": "fixed_coarsening_distinct_person_suppression_and_banding"
+    },
+    {
+      "upstream_id": "COC01",
+      "source_sha256": "d8dbf0e7afb5dd5d5d616d29fd2d2c4795f4e2fb8b8a46ba8e1b2b1e93fc8feb",
+      "tables": ["condition_era", "drug_era", "observation_period", "concept", "concept_ancestor", "concept_relationship", "person"],
+      "parameters": [
+        {
+          "name": "condition_ancestor_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 432791,
+          "min": 0,
+          "max": 2147483647
+        },
+        {
+          "name": "indication_ancestor_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 21003378,
+          "min": 0,
+          "max": 2147483647
+        },
+        {
+          "name": "prior_days",
+          "type": "int",
+          "required": false,
+          "default": 180,
+          "min": 0,
+          "max": 10957
+        },
+        {
+          "name": "followup_days",
+          "type": "int",
+          "required": false,
+          "default": 180,
+          "min": 0,
+          "max": 10957
+        },
+        {
+          "name": "treatment_days",
+          "type": "int",
+          "required": false,
+          "default": 30,
+          "min": 0,
+          "max": 10957
+        }
+      ],
+      "metric": "records",
+      "strata": "concept_id",
+      "histogram_edges": null,
+      "definition": "Use every qualifying condition era (ancestor default432791), not first-ever onset; require prior/follow-up observation (defaults180/180 days inclusive) and an indicated ingredient era starting0..treatment_days later (default30; indication ancestor21003378, Ingredient class). Count unique person/ingredient/drug-era memberships; overlapping eligible index episodes or observation periods cannot multiply one drug era.",
+      "protection": "fixed_coarsening_distinct_person_suppression_and_banding"
+    },
+    {
+      "upstream_id": "COC02",
+      "source_sha256": "7b783f61771d760e1afa8b31d9a3f1f480420144b9b8f38dc28f800ff77bbdd1",
+      "tables": ["condition_era", "drug_era", "observation_period", "concept", "concept_ancestor", "concept_relationship", "person"],
+      "parameters": [
+        {
+          "name": "prior_days",
+          "type": "int",
+          "required": false,
+          "default": 180,
+          "min": 0,
+          "max": 10957
+        },
+        {
+          "name": "followup_days",
+          "type": "int",
+          "required": false,
+          "default": 180,
+          "min": 0,
+          "max": 10957
+        },
+        {
+          "name": "treatment_days",
+          "type": "int",
+          "required": false,
+          "default": 30,
+          "min": 0,
+          "max": 10957
+        }
+      ],
+      "metric": "value",
+      "strata": "concept_id",
+      "histogram_edges": [0, 1, 7, 30, 90, 180, 365, 730, 1825, 3650, 10957],
+      "definition": "Use the pinned34 anemia condition IDs and valid Ingredient descendants of public Indication concepts whose names contain anemia. Every eligible condition era has prior/follow-up observation (defaults180/180 days), then an ingredient era starting0..treatment_days later (default30). Deduplicate drug eras across eligible index episodes; inclusive therapy duration becomes a person/ingredient mean in fixed day bins.",
+      "protection": "fixed_coarsening_distinct_person_suppression_and_banding"
+    },
+    {
+      "upstream_id": "COC05",
+      "source_sha256": "2ee1bc5efa96c29ee3c5dc8b3139d0945c85d5c37d1519974b443e1adc9495e6",
+      "tables": ["condition_era", "observation_period", "death", "concept", "concept_ancestor", "concept_relationship", "person"],
+      "parameters": [
+        {
+          "name": "phenotype_ancestor_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 0,
+          "min": 0,
+          "max": 2147483647
+        },
+        {
+          "name": "prior_days",
+          "type": "int",
+          "required": false,
+          "default": 180,
+          "min": 0,
+          "max": 10957
+        },
+        {
+          "name": "followup_days",
+          "type": "int",
+          "required": false,
+          "default": 360,
+          "min": 0,
+          "max": 10957
+        },
+        {
+          "name": "outcome_days",
+          "type": "int",
+          "required": false,
+          "default": 360,
+          "min": 0,
+          "max": 10957
+        }
+      ],
+      "metric": "records",
+      "strata": "case_status",
+      "histogram_edges": null,
+      "definition": "First eligible infarction era after prior_days observation and with followup_days remaining (defaults180/360), not first-ever infarction. Phenotype ancestor zero resolves valid HOI - SNOMED descendants of OMOP Acute Myocardial Infarction1. case_status1 means death0..outcome_days after index (default360); deaths before index are excluded. Disjoint supported0/1 counts replace the unsafe numerator/total pair.",
+      "protection": "fixed_coarsening_distinct_person_suppression_and_banding"
+    },
+    {
+      "upstream_id": "COC06",
+      "source_sha256": "795c4a2bba4bb352f79edc1139b76feed2553cdcfa3117895d900ab35ec54919",
+      "tables": ["condition_era", "observation_period", "death", "concept", "concept_ancestor", "concept_relationship", "person"],
+      "parameters": [
+        {
+          "name": "phenotype_ancestor_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 0,
+          "min": 0,
+          "max": 2147483647
+        },
+        {
+          "name": "prior_days",
+          "type": "int",
+          "required": false,
+          "default": 180,
+          "min": 0,
+          "max": 10957
+        }
+      ],
+      "metric": "value",
+      "strata": null,
+      "histogram_edges": [0, 1, 7, 30, 90, 180, 365, 730, 1825, 3650, 10957],
+      "definition": "First eligible infarction era with prior_days observation (default180) and index contained in that period. Phenotype default is the pinned OMOP Acute Myocardial Infarction1 HOI mapping. Select first death on/after index, without a fixed outcome horizon; public elapsed-day bins replace exact years/extrema. Corrects source deaths preceding diagnosis and ties/duplicate observation periods.",
+      "protection": "fixed_coarsening_distinct_person_suppression_and_banding"
+    },
+    {
+      "upstream_id": "COC07",
+      "source_sha256": "c56301010fff108892a67f553c067cfae37bbda26d05a12368ce98a1396d46c5",
+      "tables": ["condition_era", "procedure_occurrence", "concept", "concept_ancestor", "concept_relationship", "person"],
+      "parameters": [
+        {
+          "name": "phenotype_ancestor_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 0,
+          "min": 0,
+          "max": 2147483647
+        },
+        {
+          "name": "procedure_prior_days",
+          "type": "int",
+          "required": false,
+          "default": 60,
+          "min": 0,
+          "max": 10957
+        }
+      ],
+      "metric": "records",
+      "strata": null,
+      "histogram_edges": null,
+      "definition": "Count distinct people with a qualifying aplastic-anemia era and a pinned bone-marrow procedure in the inclusive0..procedure_prior_days before index (default60). Phenotype ancestor zero resolves OMOP Aplastic Anemia1 through valid HOI - SNOMED relationships; no individual event/date rows are released.",
+      "protection": "fixed_coarsening_distinct_person_suppression_and_banding"
+    },
+    {
+      "upstream_id": "COC08",
+      "source_sha256": "602150c4f9195a996e1071e4cc94ffd35b18ce682735ecab749b7bd0a044efe6",
+      "tables": ["condition_era", "measurement", "concept", "concept_ancestor", "concept_relationship", "person"],
+      "parameters": [
+        {
+          "name": "phenotype_ancestor_id",
+          "type": "concept_id",
+          "required": false,
+          "default": 0,
+          "min": 0,
+          "max": 2147483647
+        },
+        {
+          "name": "measurement_window_days",
+          "type": "int",
+          "required": false,
+          "default": 7,
+          "min": 0,
+          "max": 10957
+        },
+        {
+          "name": "measurement_upper",
+          "type": "number",
+          "required": false,
+          "default": 3.5,
+          "min": 0,
+          "max": 1000
+        }
+      ],
+      "metric": "records",
+      "strata": null,
+      "histogram_edges": null,
+      "definition": "Count distinct people with a qualifying aplastic-anemia era and measurement concepts3000905,3003282,3010813, unit8961, value <= measurement_upper (default3.5), within plus/minus measurement_window_days (default7), inclusive. Phenotype zero uses the pinned HOI mapping. No individual measurement/date rows are released.",
+      "protection": "fixed_coarsening_distinct_person_suppression_and_banding"
+    },
+    {
+      "upstream_id": "COC09",
+      "source_sha256": "c2c67dbbfa15d4245cd5910982c3478e84eb3b9304bce285854aef2438b57c8c",
+      "tables": ["person", "location", "condition_era", "concept", "concept_relationship"],
+      "parameters": [],
+      "metric": "records",
+      "strata": ["zip_leading_digit", "case_status"],
+      "histogram_edges": null,
+      "definition": "People must have a linked location. case_status1 uses valid Mapped from relationships from condition eras to ICD9CM088.81 or ICD10CM A69.2-prefix concepts. Release disjoint status0/1 counts by fixed leading ZIP digit0..9/Unknown instead of arbitrary state labels. Calculate a regional rate only when both protected status cells are present; no raw denominator/percentage is returned.",
+      "protection": "fixed_coarsening_distinct_person_suppression_and_banding"
+    },
+    {
+      "upstream_id": "COC10",
+      "source_sha256": "ec0e13cc38f3470251b09709fc884e6c1490c318cbab0c3ddcc42d7cd5a478cc",
+      "tables": ["condition_era", "drug_era", "procedure_occurrence", "concept", "concept_ancestor", "concept_relationship", "person"],
+      "parameters": [
+        {
+          "name": "treatment_days",
+          "type": "int",
+          "required": false,
+          "default": 60,
+          "min": 0,
+          "max": 10957
+        },
+        {
+          "name": "calendar_year",
+          "type": "int",
+          "required": false,
+          "default": 2011,
+          "min": 1900,
+          "max": 2100
+        }
+      ],
+      "metric": "value",
+      "strata": "treatment_class",
+      "histogram_edges": [0, 1, 7, 30, 90, 180, 365, 730, 1825, 3650, 10957],
+      "definition": "Pinned back-pain mapping ICD9CM724-prefix -> valid Maps to standard SNOMED descendants. Index dates strictly after January1 of calendar_year (default2011); merge same-person/same-date eras using maximum duration. Evaluate pinned surgery, drug and therapy sets0..treatment_days later (default60). Class3=surgery,2=drug+therapy,1=drug only,0=otherwise (including therapy alone, as in source). Person/class mean condition duration uses fixed day bins. Corrects source22614* to CPT422614.",
+      "protection": "fixed_coarsening_distinct_person_suppression_and_banding"
+    },
+    {
+      "upstream_id": "COC11",
+      "source_sha256": "7f5668d04d91155fe19aa9371d48f30b852a601c7647a7e5e5c7ccafcbcc0f62",
+      "tables": ["condition_era", "drug_era", "procedure_occurrence", "concept", "concept_ancestor", "concept_relationship", "person"],
+      "parameters": [
+        {
+          "name": "treatment_days",
+          "type": "int",
+          "required": false,
+          "default": 60,
+          "min": 0,
+          "max": 10957
+        },
+        {
+          "name": "calendar_year",
+          "type": "int",
+          "required": false,
+          "default": 2011,
+          "min": 1900,
+          "max": 2100
+        }
+      ],
+      "metric": "records",
+      "strata": "treatment_class",
+      "histogram_edges": null,
+      "definition": "Same pinned back-pain mapping, calendar-year lower bound, index-date merge and inclusive treatment window as COC10. Class3=surgery,2=drug+therapy,1=drug only,0=otherwise including therapy alone. n_persons is distinct people per class; n_records is qualifying merged index episodes. Flags use same-person semijoins before classification, avoiding Cartesian treatment multiplication.",
+      "protection": "fixed_coarsening_distinct_person_suppression_and_banding"
+    }
+  ]
+}

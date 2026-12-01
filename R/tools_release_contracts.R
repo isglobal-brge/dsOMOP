@@ -381,7 +381,7 @@
     if (!.omopAchillesTablePresent(handle, spec$table)) {
       return(list(df = data.frame(), built = list()))
     }
-    table <- .qualifyTable(handle, spec$table)
+    table <- .omopAchillesObservedTable(handle, spec$table)
     .omopDiagAssertPersons(handle, ctx, table, "e", "person_id")
     sj <- .omopScopeJoin(ctx, "e", "person_id")
     raw <- .omopReleaseFetch(handle, paste0(
@@ -426,7 +426,7 @@
     if (!.omopAchillesTablePresent(handle, spec$table)) {
       return(list(df = data.frame(), built = list()))
     }
-    table <- .qualifyTable(handle, spec$table)
+    table <- .omopAchillesObservedTable(handle, spec$table)
     person <- .qualifyTable(handle, "person")
     concept <- .qualifyTable(handle, "concept",
                              handle$vocab_schema %||% handle$cdm_schema)
@@ -471,7 +471,7 @@
 # 506: one death per person (the earliest death date), so the basis is
 # persons, never duplicated death rows.
 .omopReleaseRunAgeAtDeath <- function(handle, ctx, params, route, snap) {
-  death <- .qualifyTable(handle, "death")
+  death <- .omopAchillesObservedTable(handle, "death")
   person <- .qualifyTable(handle, "person")
   .omopDiagAssertPersons(handle, ctx, death, "e", "person_id",
                          where_sql = "e.death_date IS NOT NULL")
@@ -512,7 +512,7 @@
     if (!.omopAchillesColumnPresent(handle, "drug_exposure", field)) {
       return(list(df = data.frame(), built = list()))
     }
-    table <- .qualifyTable(handle, "drug_exposure")
+    table <- .omopAchillesObservedTable(handle, "drug_exposure")
     concept <- .qualifyTable(handle, "concept",
                              handle$vocab_schema %||% handle$cdm_schema)
     .omopDiagAssertPersons(handle, ctx, table, "e", "person_id")
@@ -635,7 +635,8 @@
 .omopReleaseUnavailableLongPeriod <- function(handle, params) {
   obs <- .qualifyTable(handle, "observation_period")
   n <- .omopReleaseFetch(handle, paste0(
-    "SELECT COUNT(DISTINCT op.person_id) AS n FROM ", obs, " op"))$n
+    "SELECT COUNT(DISTINCT op.person_id) AS n FROM ", obs, " op WHERE EXISTS (SELECT 1 FROM ",
+    .qualifyTable(handle, "person"), " vp WHERE vp.person_id = op.person_id)"))$n
   if (!length(n) || is.na(n) ||
       as.numeric(n[[1L]]) < .dsomopReleaseSupport()$floor) {
     .dsomopReleaseDisclosive()
@@ -650,7 +651,8 @@
                                   "op.observation_period_start_date")
   raw <- .omopReleaseFetch(handle, paste0(
     "SELECT op.person_id AS person_id, MAX(", length_sql, ") AS v FROM ", obs,
-    " op GROUP BY op.person_id"))
+    " op WHERE EXISTS (SELECT 1 FROM ", .qualifyTable(handle, "person"),
+    " vp WHERE vp.person_id = op.person_id) GROUP BY op.person_id"))
   grid <- .dsomopReleaseGrid("duration_days")
   owner <- .dsomopReleaseOwner(
     id = "querylibrary/observation_period.longest-period-days/v1",
@@ -839,6 +841,16 @@
 #' @keywords internal
 .omopToolsReleaseContract <- function(entry) {
   adapter <- entry$meta$adapter %||% ""
+  if (identical(adapter, "achilles_complete") &&
+      identical(entry$disclosure$unit, "dist")) {
+    rows <- .omopAchillesUpstream()
+    row <- rows[rows$analysis_id == entry$meta$analysis_id, , drop = FALSE]
+    if (nrow(row) != 1L || !is.null(.omopAchillesCompleteRestriction(row))) return(NULL)
+    return(list(name = entry$meta$alias_target %||% entry$name, class = "C7", fixed_basis = FALSE,
+      run = .omopAchillesCompleteRelease(row),
+      masked_always = .DSOMOP_RELEASE_DIST_FIELDS,
+      masked_scoped = .DSOMOP_RELEASE_DIST_FIELDS))
+  }
   if (!adapter %in% .DSOMOP_RELEASE_BUILTIN_ADAPTERS) return(NULL)
   name <- entry$meta$alias_target %||% entry$name
   contract <- .omopToolsReleaseContracts()[[name]]

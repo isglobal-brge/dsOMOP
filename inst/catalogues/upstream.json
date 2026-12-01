@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "checked_on": "2026-12-01",
+  "sources": {
+    "Achilles": {
+      "repository": "https://github.com/OHDSI/Achilles",
+      "release": "v1.7.2",
+      "commit": "86741da9c8ad74a5be7785d7b9da24aacfa4c09e",
+      "published": "2023-05-18T14:14:09Z"
+    },
+    "Characterization": {
+      "repository": "https://github.com/OHDSI/Characterization",
+      "release": "v4.1.0",
+      "commit": "0b7e342535f41292990c228e3063cc09ea9259c6",
+      "published": "2026-09-16T02:14:54Z"
+    },
+    "CohortDiagnostics": {
+      "repository": "https://github.com/OHDSI/CohortDiagnostics",
+      "release": "v3.4.2",
+      "commit": "fc4ad94e47d80da583d6cbede94e563d1c13330e",
+      "published": "2025-09-02T21:54:58Z"
+    },
+    "CohortGenerator": {
+      "repository": "https://github.com/OHDSI/CohortGenerator",
+      "release": "v1.1.1",
+      "commit": "fa42dd734bb46e194bd8aba93083ad131565b41e",
+      "published": "2026-07-10T13:12:52Z"
+    },
+    "CohortIncidence": {
+      "repository": "https://github.com/OHDSI/CohortIncidence",
+      "release": "v4.2.0",
+      "commit": "fc39a9d42cb20a3dd620400d7373bc036ea59e40",
+      "published": "2026-08-27T22:36:33Z"
+    },
+    "CohortMethod": {
+      "repository": "https://github.com/OHDSI/CohortMethod",
+      "release": "v6.0.3",
+      "commit": "dd1a2a856ef608547a99d3db2d60d5c872f80dc6",
+      "published": "2026-06-22T07:17:24Z"
+    },
+    "EvidenceSynthesis": {
+      "repository": "https://github.com/OHDSI/EvidenceSynthesis",
+      "release": "v1.1.0",
+      "commit": "b578ba20e95a5ab8dbc430c50e48ee27b67dd2f8",
+      "published": "2025-10-15T13:27:42Z"
+    },
+    "FeatureExtraction": {
+      "repository": "https://github.com/OHDSI/FeatureExtraction",
+      "release": "v3.14.0",
+      "commit": "53266f0233c2ee7cae127e8669ad35b0d60406ae",
+      "published": "2026-06-28T12:02:32Z"
+    },
+    "Hades": {
+      "repository": "https://github.com/OHDSI/Hades",
+      "release": "v1.23.0",
+      "commit": "69c3f0cb4135d6abfe5a43b9af93f4ab2f0f8207",
+      "published": "2026-09-28T06:33:21Z"
+    },
+    "PatientLevelPrediction": {
+      "repository": "https://github.com/OHDSI/PatientLevelPrediction",
+      "release": "v6.7.1",
+      "commit": "10743fb580db0a16cc19c3b27e37df729b75d501",
+      "published": "2026-11-20T12:00:26Z"
+    },
+    "SelfControlledCaseSeries": {
+      "repository": "https://github.com/OHDSI/SelfControlledCaseSeries",
+      "release": "v6.1.5",
+      "commit": "d3c3b489ebae5dc9f812da10d043822a5c22aef7",
+      "published": "2026-05-08T12:04:30Z"
+    },
+    "TreatmentPatterns": {
+      "repository": "https://github.com/darwin-eu/TreatmentPatterns",
+      "release": "v3.1.2",
+      "commit": "fb4437f21a1f4c4e495dfc5d42cba869bce1b809",
+      "published": "2026-02-11T08:23:43Z"
+    }
+  },
+  "achilles": {
+    "definition_path": "inst/csv/achilles/achilles_analysis_details.csv",
+    "analyses": 294,
+    "definition_sha256": "5423b30cb6583ba7a25451f47e782856a9560be606be39522c5d3547c376df7c"
+  },
+  "scope": "Release inventories. New interoperability adapters are tracked separately."
+}

@@ -35,9 +35,10 @@ requested and effective threshold.
 ## Query
 
 ```sql
-SELECT COUNT(DISTINCT person_id) AS n_persons
-FROM @cdm.observation_period
-WHERE DATEDIFF(day, observation_period_start_date, observation_period_end_date) >= @min_days
+SELECT COUNT(DISTINCT op.person_id) AS n_persons
+FROM @cdm.observation_period op
+WHERE DATEDIFF(day, op.observation_period_start_date, op.observation_period_end_date) >= @min_days
+  AND EXISTS (SELECT 1 FROM @cdm.person vp WHERE vp.person_id = op.person_id)
 ```
 
 ## Sensitive Fields

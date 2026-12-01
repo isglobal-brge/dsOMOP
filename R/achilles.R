@@ -297,6 +297,22 @@
 #' @keywords internal
 .achillesListAnalyses <- function(handle, domain = NULL) {
   catalog <- .achilles_catalog_static()
+  upstream <- .omopAchillesUpstream()
+  extra <- upstream[!upstream$analysis_id %in% catalog$analysis_id, , drop = FALSE]
+  extra$domain <- tolower(gsub(" ", "_", extra$category))
+  extra$result_table <- ifelse(extra$distribution == 1L, "achilles_results_dist", "achilles_results")
+  extra$unit <- ifelse(extra$distribution == 1L, "dist", "record")
+  catalog <- rbind(catalog, extra[, names(catalog)])
+  catalog$catalogue_id <- paste0("dsomop:achilles.", catalog$analysis_id)
+  catalog$execution_route <- ifelse(catalog$analysis_id %in% extra$analysis_id,
+                                    "analysis.run", "analysis.run_or_reviewed_reader")
+  entries <- .omopAnalysisAttachDisclosureClasses(.omopAnalysisAchillesEntries(handle))
+  catalog$disclosure_class <- vapply(catalog$catalogue_id,
+    function(id) entries[[id]]$disclosure$class, character(1))
+  catalog$protection_route <- vapply(catalog$catalogue_id,
+    function(id) entries[[id]]$disclosure$protection, character(1))
+  catalog$availability <- vapply(catalog$catalogue_id,
+    function(id) entries[[id]]$meta$availability %||% "supported", character(1))
 
   if (!is.null(domain)) {
     domain <- tolower(trimws(domain))

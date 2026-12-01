@@ -1,0 +1,810 @@
+{
+  "schema_version": 1,
+  "source_commit": "df8a21074b08519e581ca1afb7510468538117a4",
+  "queries": [
+    {
+      "upstream_id": "CS01",
+      "definition": "This query is used to count the care sites associated with the place of service type."
+    },
+    {
+      "upstream_id": "CS02",
+      "definition": "This query is used to count patients per care site place of service."
+    },
+    {
+      "upstream_id": "C01",
+      "definition": "Find condition by condition ID is the lookup for obtaining condition or disease concept details associated with a concept identifier. This query is a tool for quick reference for the name, class, level and source vocabulary details associated with a concept identifier, either SNOMED-CT clinical finding or MedDRA. This query is equivalent to G01, but if the concept is not in the condition domain the query still returns the concept details with the Is_Disease_Concept_Flag field set to 'No'."
+    },
+    {
+      "upstream_id": "C02",
+      "definition": "This query enables search of vocabulary entities by keyword. The query does a search of standard concepts names in the CONDITION domain (SNOMED-CT clinical findings and MedDRA concepts) and their synonyms to return all related concepts. It does not require prior knowledge of where in the logic of the vocabularies the entity is situated."
+    },
+    {
+      "upstream_id": "C03",
+      "definition": "This query accepts a SNOMED-CT concept ID as input and returns details of the equivalent MedDRA concepts. The relationships in the vocabulary associate MedDRA 'Preferred Term' to SNOMED-CT 'clinical findings'. The respective hierarchy for MedDRA and SNOMED-CT can be used to traverse up and down the hierarchy of each of these individual vocabularies. Also, not all SNOMED-CT clinical findings are mapped to a MedDRA concept in the vocabulary."
+    },
+    {
+      "upstream_id": "C04",
+      "definition": "This query accepts a MedDRA concept ID as input and returns details of the equivalent SNOMED-CT concepts. The existing relationships in the vocabulary associate MedDRA 'Preferred Term' to SNOMED-CT 'clinical findings'. The respective hierarchy for MedDRA and SNOMED-CT can be used to traverse up and down the hierarchy of each of these individual vocabularies."
+    },
+    {
+      "upstream_id": "C05",
+      "definition": "This query enables to search all Standard SNOMED-CT concepts that are mapped to a condition (disease) source code. It can be used to translate e.g. ICD-9-CM, ICD-10-CM or Read codes to SNOMED-CT. Source codes are not unique across different source vocabularies, therefore the source vocabulary ID must also be provided. The following source vocabularies have condition/disease codes that map to SNOMED-CT concepts: - ICD-9-CM - Read - OXMIS - ICD-10-CM"
+    },
+    {
+      "upstream_id": "C06",
+      "definition": "This query allows to search all source codes that are mapped to a SNOMED-CT clinical finding concept. It can be used to translate SNOMED-CT to ICD-9-CM, ICD-10-CM, Read or OXMIS codes."
+    },
+    {
+      "upstream_id": "C07",
+      "definition": "This query enables a search of all pathogens using a keyword as input. The resulting concepts could be used in query C09 to identify diseases caused by a certain pathogen."
+    },
+    {
+      "upstream_id": "C08",
+      "definition": "This query enables a search of various agents that can cause disease by keyword as input. Apart from pathogens (see query C07), these agents can be SNOMED-CT concepts of the following classes: - Pharmaceutical / biologic product - Physical object - Special concept - Event - Physical force - Substance The resulting concepts could be used in query C09 to identify diseases caused by the agent."
+    },
+    {
+      "upstream_id": "C09",
+      "definition": "This query accepts a SNOMED-CT pathogen ID as input and returns all conditions caused by the pathogen or disease causing agent identified using queries C07](http://vocabqueries.omop.org/condition-queries/c7) or [C08."
+    },
+    {
+      "upstream_id": "C10",
+      "definition": "This query enables a search of all anatomical sites using a keyword entered as input. The resulting concepts could be used in query C11 to identify diseases occurring at a certain anatomical site."
+    },
+    {
+      "upstream_id": "C11",
+      "definition": "This query accepts a SNOMED-CT body structure ID as input and returns all conditions occurring in the anatomical site, which can be identified using query C10."
+    },
+    {
+      "upstream_id": "CE01",
+      "definition": "Compute minimum, maximum an average length of the medical condition."
+    },
+    {
+      "upstream_id": "CE02",
+      "definition": "List of patient counts of specific age and gender for specific medical condition"
+    },
+    {
+      "upstream_id": "CE03",
+      "definition": "Calculates the min, max, and average lenght of a condition and stratifies by age and gender."
+    },
+    {
+      "upstream_id": "CE04",
+      "definition": "This query is used to count conditions (condition_concept_id) across all condition era records stratified by year, age group and gender (gender_concept_id). The age groups are calculated as 10 year age bands from the age of a person at the condition era start date. The input to the query is a value (or a comma-separated list of values) of a condition_concept_id , year, age_group (10 year age band) and gender_concept_id. If the input is ommitted, all existing value combinations are summarized.."
+    },
+    {
+      "upstream_id": "CE05",
+      "definition": "This query is used to count conditions (condition_concept_id) across all condition era records stratified by year, age group and gender (gender_concept_id). The age groups are calculated as 10 year age bands from the age of a person at the condition era start date. The input to the query is a value (or a comma-separated list of values) of a condition_concept_id , year, age_group (10 year age band) and gender_concept_id. If the input is ommitted, all existing value combinations are summarized.."
+    },
+    {
+      "upstream_id": "CE06",
+      "definition": "| Most prevalent conditions within thirty days of death"
+    },
+    {
+      "upstream_id": "CE07",
+      "definition": "This query counts the top ten comorbidities for patients with diabetes"
+    },
+    {
+      "upstream_id": "CE08",
+      "definition": "Calculated the number of comorbidities for patients with a specific condition"
+    },
+    {
+      "upstream_id": "CE09",
+      "definition": "This query is used to count conditions (condition_concept_id) across all condition era records. The input to the query is a value (or a comma-separated list of values) of a condition_concept_id. If the input is omitted, all possible values are summarized."
+    },
+    {
+      "upstream_id": "CE10",
+      "definition": "This query is used to count the persons with any number of eras of a certain condition (condition_concept_id). The input to the query is a value (or a comma-separated list of values) of a condition_concept_id. If the input is omitted, all possible values are summarized."
+    },
+    {
+      "upstream_id": "CE11",
+      "definition": "This query is used to to provide summary statistics for condition era end dates (condition_era_end_date) across all condition era records: the mean, the standard deviation, the minimum, the 25th percentile, the median, the 75th percentile, the maximum and the number of missing values. No input is required for this query."
+    },
+    {
+      "upstream_id": "CE12",
+      "definition": "This query is used to to provide summary statistics for condition era start dates (condition_era_start_date) across all condition era records: the mean, the standard deviation, the minimum, the 25th percentile, the median, the 75th percentile, the maximum and the number of missing values. No input is required for this query."
+    },
+    {
+      "upstream_id": "CE13",
+      "definition": "This query is used to to provide summary statistics for condition occurrence counts (condition_occurrence_count) across all condition era records: the mean, the standard deviation, the minimum, the 25th percentile, the median, the 75th percentile, the maximum and the number of missing values. No input is required for this query."
+    },
+    {
+      "upstream_id": "CE16",
+      "definition": "This query is used to provide summary statistics for the condition era length across all condition era records stratified by condition (condition_concept_id) and condition type (condition_type_concept_id, in CDM V2 condition_occurrence_type): the mean, the standard deviation, the minimum, the 25th percentile, the median, the 75th percentile, the maximum and the number of missing values. The length of an era is defined as the difference between the start date and the end date. The input to the query is a value (or a comma-separated list of values) of a condition_concept_id and a condition_type_concept_id. If the input is omitted, all existing value combinations are summarized."
+    },
+    {
+      "upstream_id": "CE17",
+      "definition": "This query is used to provide summary statistics for condition occurrence count (condition_occurrence_count) across all condition era records stratified by condition (condition_concept_id) and condition type (condition_type_concept_id, in CDM V2 condition_occurrence_type): the mean, the standard deviation, the minimum, the 25th percentile, the median, the 75th percentile, the maximum and the number of missing values. The input to the query is a value (or a comma-separated list of values) of a condition_concept_id and a condition_type_concept_id. If the input is omitted, all existing value combinations are summarized."
+    },
+    {
+      "upstream_id": "CO01",
+      "definition": "Returns the distribution of a certain condition duration in days."
+    },
+    {
+      "upstream_id": "CO02",
+      "definition": "Determines the onset of a condition in a dataset."
+    },
+    {
+      "upstream_id": "CO03",
+      "definition": "Returns the distribution of the physician's specialty who diagnosed a certain condition."
+    },
+    {
+      "upstream_id": "CO04",
+      "definition": "Returns the distribution of the visit place of service where the condition was reported."
+    },
+    {
+      "upstream_id": "CO05",
+      "definition": "Returns the distribution of condition breakouts per gender and age."
+    },
+    {
+      "upstream_id": "CO06",
+      "definition": "Returns all coexisting conditions for a given person as defined in the condition_era table."
+    },
+    {
+      "upstream_id": "CO07",
+      "definition": "Returns the distribution of number of times a person has been hospitalized where a certain condition was reported."
+    },
+    {
+      "upstream_id": "CO08",
+      "definition": "Returns the the average length in days of all hospitalizations where a certain condition was reported"
+    },
+    {
+      "upstream_id": "CO09",
+      "definition": "Returns the distribution of condition occurrence per season in the northern hemisphere, defined in the following way: | Season | Temporal period | | --- | --- | | Spring | March 21 - June 21 | | Summer | June 22 - September 22 | | Fall | September 23 - December 21 | | Winter | December 22 - March 20 |"
+    },
+    {
+      "upstream_id": "CO10",
+      "definition": "Returns the distribution of condition occurrence per season in the northern hemisphere, defined in the following way:"
+    },
+    {
+      "upstream_id": "CO11",
+      "definition": "This query is used to count the persons with any number of occurrences of a certain condition (condition_concept_id). The input to the query is a value of a condition_concept_id."
+    },
+    {
+      "upstream_id": "CO12",
+      "definition": "This query is used to to provide summary statistics for condition occurrence end dates (condition_occurrence_end_date) across all condition occurrence records: the mean, the standard deviation, the minimum, the 25th percentile, the median, the 75th percentile, the maximum and the number of missing values. No input is required for this query."
+    },
+    {
+      "upstream_id": "CO13",
+      "definition": "This query is used to to provide summary statistics for condition occurrence start dates (condition_occurrence_start_date) across all condition occurrence records: the mean, the standard deviation, the minimum, the 25th percentile, the median, the 75th percentile, the maximum and the number of missing values. No input is required for this query."
+    },
+    {
+      "upstream_id": "CO14",
+      "definition": "This query is used to count the condition type concepts (condition_type_concept_id, in the CDM V2 condition_occurrence_type) across all condition occurrence records. The input to the query is a value of a condition_type_concept_id."
+    },
+    {
+      "upstream_id": "CO15",
+      "definition": "This query is used to provide summary statistics for the number of different distinct conditions (condition_concept_id) of all persons: the mean, the standard deviation, the minimum, the 25th percentile, the median, the 75th percentile, the maximum and the number of missing values. No input is required for this query."
+    },
+    {
+      "upstream_id": "CO16",
+      "definition": "This query is used to count the number of different distinct conditions (condition_concept_id) of all persons. The input to the query is a value for a concept identifier."
+    },
+    {
+      "upstream_id": "CO17",
+      "definition": "This query is used to provide summary statistics for the number of condition occurrence records (condition_occurrence_id) for all persons: the mean, the standard deviation, the minimum, the 25th percentile, the median, the 75th percentile, the maximum and the number of missing values. There is no input required for this query."
+    },
+    {
+      "upstream_id": "CO18",
+      "definition": "This query is used to count the number of condition occurrence records (condition_occurrence_id) for all persons. The input to the query is a condition concept identifier."
+    },
+    {
+      "upstream_id": "CO19",
+      "definition": "This query is used to count the condition occurrence records stratified by observation month."
+    },
+    {
+      "upstream_id": "CO20",
+      "definition": "This query is used to count stop reasons (stop_reason) across all condition occurrence records."
+    },
+    {
+      "upstream_id": "CO21",
+      "definition": "This query is used to provide summary statistics for the age across all condition occurrence records stratified by condition (condition_concept_id): the mean, the standard deviation, the minimum, the 25th percentile, the median, the 75th percentile, the maximum and the number of missing values. The age value is defined by the earliest condition occurrence. The input to the query is a value (or a comma-separated list of values) of a condition_concept_id."
+    },
+    {
+      "upstream_id": "CO22",
+      "definition": "This query is used to count conditions across all condition occurrence records stratified by condition occurrence type"
+    },
+    {
+      "upstream_id": "CO23",
+      "definition": "This query is used to summary statistics of the condition month/year start dates across all condition occurrence records, stratified by condition (condition_concept_id). The input to the query is a value of a condition_concept_id."
+    },
+    {
+      "upstream_id": "CO24",
+      "definition": "This query is used to count all genders (gender_concept_id), stratified by condition (condition_concept_id). All existing value combinations are summarized. Since some of the conditions have values only for one of the genders, in order not to present the concept id and name twice, a CASE clause is used."
+    },
+    {
+      "upstream_id": "CO25",
+      "definition": "Count number of condition occurrences per person stratified by condition."
+    },
+    {
+      "upstream_id": "COC01",
+      "definition": "COC01: Determines first line of therapy for a condition"
+    },
+    {
+      "upstream_id": "COC02",
+      "definition": "COC02: Determines length of course of therapy for a condition"
+    },
+    {
+      "upstream_id": "COC05",
+      "definition": "COC05: Mortality rate after initial diagnosis"
+    },
+    {
+      "upstream_id": "COC06",
+      "definition": "COC06: Time until death after initial diagnosis"
+    },
+    {
+      "upstream_id": "COC07",
+      "definition": "Aplastic Anemia AND Occurrence of at least one diagnostic procedure code for bone marrow aspiration or biopsy within 60 days prior to the diagnostic code."
+    },
+    {
+      "upstream_id": "COC08",
+      "definition": "COC08: Patients with condition and some measurement criteria some number of days prior to or after initial condition"
+    },
+    {
+      "upstream_id": "COC09",
+      "definition": "COC09: Condition that is regionally dependent"
+    },
+    {
+      "upstream_id": "COC10",
+      "definition": "COC10: Lenght of condition as function of treatment"
+    },
+    {
+      "upstream_id": "COC11",
+      "definition": "COC11: Given a condition, what treatment did patient receive"
+    },
+    {
+      "upstream_id": "D01",
+      "definition": "This is the lookup for obtaining drug concept details associated with a concept identifier. This query is intended as a tool for quick reference for the name, class, level and source vocabulary details associated with a concept identifier. This query is equivalent to G01, but if the concept is not in the drug domain the query still returns the concept details with the Is_Drug_Concept_Flag field set to 'No'."
+    },
+    {
+      "upstream_id": "D02",
+      "definition": "This query enables search of vocabulary entities in the drug domain by keyword. The query does a search of standard concepts names in the DRUG domain including the following: - RxNorm standard drug concepts - ETC, ATC therapeutic classes - NDF-RT mechanism of action, physiological effect, chemical structure concepts - Synonyms of drug concepts - Mapped drug codes from NDC, GPI, Multum, Multilex"
+    },
+    {
+      "upstream_id": "D03",
+      "definition": "This query is designed to accept a drug concept (both clinical or branded) as input and return the list of ingredients that constitute them. Drug concept IDs can be obtained using query G03 or D02."
+    },
+    {
+      "upstream_id": "D04",
+      "definition": "This query is designed to extract all drugs that contain a specified ingredient. The query accepts an ingredient concept ID as the input and returns all drugs that have the ingredient. It should be noted that the query returns both generics that have a single ingredient (i.e. the specified ingredient) and those that are combinations which include the specified ingredient. The query requires the ingredient concept ID as the input. A list of these ingredient concepts can be extracted by querying the concept table for concept class of 'Ingredient', e.g. using query D02."
+    },
+    {
+      "upstream_id": "D05",
+      "definition": "This query is designed to extract all generic drugs that have a specified ingredient. The query accepts an ingredient concept ID as the input and returns all generic (not branded) drugs that have the ingredient. It should be noted that the query returns both generics that have a single ingredient (i.e. the specified ingredient) and those that are combinations which include the specified ingredient. The query requires the ingredient concept ID as the input. A list of these ingredient concepts can be extracted by querying the CONCEPT table for concept class of 'Ingredient'"
+    },
+    {
+      "upstream_id": "D06",
+      "definition": "This query is designed to extract all branded drugs that have a specified ingredient. The query accepts an ingredient concept ID as the input and returns all branded drugs that have the ingredient. It should be noted that the query returns both generics that have a single ingredient (i.e. the specified ingredient) and those that are combinations which include the specified ingredient. The query requires the ingredient concept ID as the input. A list of these ingredient concepts can be extracted by querying the CONCEPT table for concept class of 'Ingredient'."
+    },
+    {
+      "upstream_id": "D07",
+      "definition": "This query accepts accepts an ingredient concept ID and returns all drugs which contain only one ingredient specified in the query. This query is useful when studying drug outcomes for ingredients where the outcome or drug-drug interaction effect of other ingredients needs to be avoided."
+    },
+    {
+      "upstream_id": "D08",
+      "definition": "This query is designed to return the therapeutic classes that associated with a drug. The query accepts a standard drug concept ID (e.g. as identified from query G03) as the input. The drug concept can be a clinical or branded drug or pack (concept_level=1), or an ingredient (concept_level=2). The query returns one or more therapeutic classes associated with the drug based on the following classifications.). - Enhanced Therapeutic Classification (ETC) - Anatomical Therapeutic Chemical classification (ATC) - NDF-RT Mechanism of Action (MoA) - NDF-RT Physiologic effect - NDF-RT Chemical structure - VA Class By default, the query returns therapeutic classes based on all the classification systems listed above. Additional clauses can be added to restrict the query to a single classification system."
+    },
+    {
+      "upstream_id": "D09",
+      "definition": "This query is designed to extract all drugs that belong to a therapeutic class. The query accepts a therapeutic class concept ID as the input and returns all drugs that are included under that class . Therapeutic classes could be obtained using query D02 and are derived from one of the following: - Enhanced Therapeutic Classification (FDB ETC) - Anatomical Therapeutic Chemical classification (WHO ATC) – NDF-RT Mechanism of Action (MoA), Concept Class = 'Mechanism of Action' – NDF-RT Physiologic effect (PE), Concept Class = 'Physiologic Effect' – NDF-RT Chemical Structure, Concept Class = 'Chemical Structure' - VA Class"
+    },
+    {
+      "upstream_id": "D10",
+      "definition": "This query is designed to extract all ingredients that belong to a therapeutic class. The query accepts a therapeutic class concept ID as the input and returns all drugs that are included under that class. Therapeutic classes could be obtained using query D02 and are derived from one of the following: - Enhanced Therapeutic Classification (FDB ETC) - Anatomical Therapeutic Chemical classification (WHO ATC) – NDF-RT Mechanism of Action (MoA), Concept Class = 'Mechanism of Action' – NDF-RT Physiologic effect (PE), Concept Class = 'Physiologic Effect' – NDF-RT Chemical Structure, Concept Class = 'Chemical Structure' - VA Class"
+    },
+    {
+      "upstream_id": "D11",
+      "definition": "This query is designed to extract codes from a non-standard drug vocabulary that belong to a therapeutic class. The query accepts a therapeutic class concept ID and the vocabualry ID of the desired source vocabulary as input and returns all codes that are included under that class and that belong to a source vocabulary. This query could be used to derive e.g. all NDC codes that belong to a certain drug class."
+    },
+    {
+      "upstream_id": "D14",
+      "definition": "This query provides all clinical or branded drugs that are indicated for a certain indication. Indications have to be given as FDB indicationsor NDF-RT indications. Indications can be identified using the generic query G03](http://vocabqueries.omop.org/general-queries/g3), or, if at least one drug is known for this indication, query [D04."
+    },
+    {
+      "upstream_id": "D15",
+      "definition": "This query provides all clinical/branded drugs that are indicated for a certain indication. Indications have to be provided as SNOMED-CT concept."
+    },
+    {
+      "upstream_id": "D16",
+      "definition": "This query provides all drugs that are indicated for a certain condition. In addition, it provides the type of indication: FDA-approved, off-label (both based on FDB indication classes) and may treat and may prevent (both based on NDF-RT). Indications have to be provided as FDB indicationsor NDF-RT."
+    },
+    {
+      "upstream_id": "D17",
+      "definition": "This query provides ingredients that are designated for a certain indication. Indications have to be given as FDB indicationsor NDF-RT indications. Indications can be identified using the generic query G03](http://vocabqueries.omop.org/general-queries/g3), or, if at least one drug is known for this indication, query [D04."
+    },
+    {
+      "upstream_id": "D18",
+      "definition": "This query provides all ingredients that are indicated for a certain indication. Indications have to be provided as SNOMED-CT concept ID."
+    },
+    {
+      "upstream_id": "D19",
+      "definition": "This query provides all ingredients that are indicated for a certain condition. In addition, it provides the type of indication: FDA-approved, off-label (both based on FDB indication classes) and may treat and may prevent (both based on NDF-RT). Indications have to be provided as FDB indicationsor NDF-RT."
+    },
+    {
+      "upstream_id": "D20",
+      "definition": "This query accepts concept IDs for a drug product (clinical or branded drug or pack) and identifies the dose form. The query relies on RxNorm concept relationship 'RxNorm has dose form' for this."
+    },
+    {
+      "upstream_id": "D22",
+      "definition": "This query is designed to return a list of drug concept IDs that belong to a drug class and are of a certain dose form. The query ties together: - Concept ancestor data to link drug concepts to therapeutic class - RxNorm concept relationship 'RxNorm has dose form' The results are combined to present a list of drugs from a specific therapeutic class with a specific dose form."
+    },
+    {
+      "upstream_id": "D24",
+      "definition": "This query is designed to identify branded drug concepts from a list of standard drug concept IDs. The query identifies branded drugs from the Concept table based on a concept class setting of 'Branded Drug'"
+    },
+    {
+      "upstream_id": "D25",
+      "definition": "This query is designed to identify generic drug concepts among from a list of standard drug concept IDs. The query identifies branded drugs from the CONCEPT table based on a concept class setting of 'Clinical Drug'"
+    },
+    {
+      "upstream_id": "D26",
+      "definition": "This query is designed to accept a drug concept (both clinical and branded) as input and return a the brand name (or branded ingredient) associated with it. The query is useful to check for a brand names associated with a clinical drug. Drug concepts can be obtained using queries G03](http://vocabqueries.omop.org/general-queries/g3) or [D02."
+    },
+    {
+      "upstream_id": "D27",
+      "definition": "This query is designed to extract all clinical and branded drugs associated with a branded ingredient (or simply a brand name). Since the brand names are not part of the standard drug hierarchy in the OMOP vocabulary, the association between brand name and generic/branded drugs is made using a set of relationships. The query requires a brand name concept ID as the input. Brand name concept IDs can be obtained by querying the Concept table for a concept class of 'Brand Name'."
+    },
+    {
+      "upstream_id": "DRC01",
+      "definition": "This query calculates the average, maximum and minimum cost per pill for a given list of drug concepts. Cost per pill is defined here as total cost divided by the quantity taken."
+    },
+    {
+      "upstream_id": "DRC03",
+      "definition": "Determine the out-of-pocket cost out of a list of drugs."
+    },
+    {
+      "upstream_id": "DRC07",
+      "definition": "This query is used to to provide summary statistics for costs paid by coinsurance (paid_coinsurance) across all drug cost records: the mean, the standard deviation, the minimum, the 25th percentile, the median, the 75th percentile, the maximum and the number of missing values. No input is required for this query."
+    },
+    {
+      "upstream_id": "DER01",
+      "definition": "This query is used to count all gender values (gender_concept_id) for all exposed persons stratified by drug (drug_concept_id). The input to the query is a value (or a comma-separated list of values) of a gender_concept_id and drug_concept_id. If the input is omitted, all existing value combinations are summarized."
+    },
+    {
+      "upstream_id": "DER02",
+      "definition": "This query is used to count all gender values (gender_concept_id) for all exposed persons stratified by drug (drug_concept_id). The input to the query is a value (or a comma-separated list of values) of a gender_concept_id and drug_concept_id. If the input is omitted, all existing value combinations are summarized."
+    },
+    {
+      "upstream_id": "DER03",
+      "definition": "Average number of distinct ingredients for all patients."
+    },
+    {
+      "upstream_id": "DER04",
+      "definition": "Calculate the proportion of a person's observation period that the person is exposed to a given drug."
+    },
+    {
+      "upstream_id": "DER05",
+      "definition": "For a given indication, calculate the proportion of patients that take each indicated treatment."
+    },
+    {
+      "upstream_id": "DER06",
+      "definition": "DER06: For a given class, what proportion of patients take each treatment in the class?"
+    },
+    {
+      "upstream_id": "DER07",
+      "definition": "Calculate the average time between eras for a given ingredient."
+    },
+    {
+      "upstream_id": "DER08",
+      "definition": "This query is used to count the drug concepts across all drug era records. The input to the query is a value (or a comma-separated list of values) of a drug_concept_id. If the input is omitted, all possible values are summarized. values are summarized."
+    },
+    {
+      "upstream_id": "DER09",
+      "definition": "This query is used to count the persons with any number of eras with exposure to a certain drug (drug_concept_id) . The input to the query is a value (or a comma-separated list of values) of a drug_concept_id. If the input is omitted, all possible values are summarized."
+    },
+    {
+      "upstream_id": "DER10",
+      "definition": "This query is used to to provide summary statistics for drug era end dates (drug_era_end_date) across all drug era records: the mean, the standard deviation, the minimum, the 25th percentile, the median, the 75th percentile, the maximum and the number of missing values. No input is required for this query."
+    },
+    {
+      "upstream_id": "DER11",
+      "definition": "This query is used to to provide summary statistics for drug era start dates (drug_era_start_date) across all drug era records: the mean, the standard deviation, the minimum, the 25th percentile, the median, the 75th percentile, the maximum and the number of missing values. No input is required for this query."
+    },
+    {
+      "upstream_id": "DER12",
+      "definition": "This query is used to count the drug types (drug_type_concept_id) across all drug era records. The input to the query is a value (or a comma-separated list of values) of a drug_type_concept_id. If the input is ommitted, all possible values are summarized."
+    },
+    {
+      "upstream_id": "DER13",
+      "definition": "This query is used to provide summary statistics for the number of number of different distinct drugs (drug_concept_id) of all exposed persons: the mean, the standard deviation, the minimum, the 25th percentile, the median, the 75th percentile, the maximum and the number of missing values. No input is required for this query."
+    },
+    {
+      "upstream_id": "DER14",
+      "definition": "This query is used to count the number of different distinct drugs (drug_concept_id) of all exposed persons. The input to the query is a value (or a comma-separated list of values) for a number of concepts. If the input is ommitted, all possible values are summarized."
+    },
+    {
+      "upstream_id": "DER15",
+      "definition": "This query is used to provide summary statistics for the number of drug era records (drug_era_id) for all persons: the mean, the standard deviation, the minimum, the 25th percentile, the median, the 75th percentile, the maximum and the number of missing values. There is no input required for this query."
+    },
+    {
+      "upstream_id": "DER16",
+      "definition": "This query is used to count the number of drug era records (drug_era_id) for all persons. The input to the query is a value (or a comma-separated list of values) for a number of records per person. If the input is ommitted, all possible values are summarized."
+    },
+    {
+      "upstream_id": "DER17",
+      "definition": "This query is used to count the drug era records stratified by observation month. The input to the query is a value (or a comma-separated list of values) of a month. If the input is ommitted, all possible values are summarized."
+    },
+    {
+      "upstream_id": "DER18",
+      "definition": "This query is used to provide summary statistics for the age across all drug era records stratified by drug (drug_concept_id): the mean, the standard deviation, the minimum, the 25th percentile, the median, the 75th percentile, the maximum and the number of missing values. The age value is defined by the earliest exposure. The input to the query is a value (or a comma-separated list of values) of a drug_concept_id. If the input is omitted, age is summarized for all existing drug_concept_id values."
+    },
+    {
+      "upstream_id": "DER21",
+      "definition": "This query is used to count drugs (drug_concept_id) across all drug era records stratified by year, age group and gender (gender_concept_id). The age groups are calculated as 10 year age bands from the age of a person at the drug era start date. The input to the query is a value (or a comma-separated list of values) of a drug_concept_id , year, age_group (10 year age band) and gender_concept_id. If the input is omitted, all existing value combinations are summarized."
+    },
+    {
+      "upstream_id": "DER23",
+      "definition": "This query is used to summary statistics of the drug era start dates (drug_era_start_date) across all drug era records, stratified by drug (drug_concept_id): the mean, the standard deviation, the minimum, the 25th percentile, the median, the 75th percentile, the maximum and the number of missing values. The input to the query is a value (or a comma-separated list of values) of a drug_concept_id. If the input is omitted, all possible values are summarized."
+    },
+    {
+      "upstream_id": "DER26",
+      "definition": "This query is used to count all genders (gender concept_id), stratified by drug (drug_concept_id). The input to the query is a value (or a comma-separated list of values) of a gender_concept_id and a drug_concept_id. If the input is ommitted, all existing value combinations are summarized."
+    },
+    {
+      "upstream_id": "DEX01",
+      "definition": "| This query is used to count the persons with at least one exposures to a certain drug (drug_concept_id). See vocabulary queries for obtaining valid drug_concept_id values. The input to the query is a value (or a comma-separated list of values) of a drug_concept_id. If the input is omitted, all drugs in the data table are summarized."
+    },
+    {
+      "upstream_id": "DEX02",
+      "definition": "| This query is used to count the persons with exposure to a certain drug (drug_concept_id), grouped by age, gender, and year of exposure. The input to the query is a value (or a comma-separated list of values) of a drug_concept_id. See vocabulary queries for obtaining valid drug_concept_id values. If the input is omitted, all drugs in the data table are summarized."
+    },
+    {
+      "upstream_id": "DEX03",
+      "definition": "| This query is used to provide summary statistics for the age across all drug exposure records stratified by drug (drug_concept_id): the mean, the standard deviation, the minimum, the 25th percentile, the median, the 75th percentile, the maximum and the number of missing values. The age value is defined by the earliest exposure. The input to the query is a value (or a comma-separated list of values) of a drug_concept_id. See vocabulary queries for obtaining valid drug_concept_id values. If the input is omitted, age is summarized for all existing drug_concept_id values."
+    },
+    {
+      "upstream_id": "DEX04",
+      "definition": "| This query is used to obtain the gender distribution of persons exposed to a certain drug (drug_concept_id). The input to the query is a value (or a comma-separated list of values) of a drug_concept_id. See vocabulary queries for obtaining valid drug_concept_id values. If the input is omitted, all drugs in the data table are summarized."
+    },
+    {
+      "upstream_id": "DEX05",
+      "definition": "This query is used to count the drug exposure records for a certain drug (drug_concept_id). The input to the query is a value (or a comma-separated list of values) of a drug_concept_id. See vocabulary queries for obtaining valid drug_concept_id values. If the input is omitted, all drugs in the data table are summarized."
+    },
+    {
+      "upstream_id": "DEX06",
+      "definition": "This query is used to determine the number of distinct drugs (drug_concept_id) from the RxNorm vocabulary. See vocabulary queries for obtaining valid drug_concept_id values."
+    },
+    {
+      "upstream_id": "DEX07",
+      "definition": "| This query is to determine the maximum number of drug exposures that is recorded for a patient during a certain time period. If the time period is omitted, the entire time span of the database is considered. Instead of maximum, the query can be easily changed to obtained the average or the median number of drug records for all patients. See vocabulary queries for obtaining valid drug_concept_id values."
+    },
+    {
+      "upstream_id": "DEX08",
+      "definition": "| This query is to determine the maximum number of distinct drugs a patient is exposed to during a certain time period. If the time period is omitted, the entire time span of the database is considered. See vocabulary queries for obtaining valid drug_concept_id values."
+    },
+    {
+      "upstream_id": "DEX09",
+      "definition": "| This query is to determine the distribution of distinct drugs patients are exposed to during a certain time period. If the time period is omitted, the entire time span of the database is considered."
+    },
+    {
+      "upstream_id": "DEX10",
+      "definition": "This query is used to establish the medication (conmeds) taken by patients who also are exposed to a certain drug in a given time period. The query returns the number of patients taking the drug at least once. The input to the query is a value (or a comma-separated list of values) of a drug_concept_id and the time period. See vocabulary queries for obtaining valid drug_concept_id values."
+    },
+    {
+      "upstream_id": "DEX11",
+      "definition": "This query provides the brands that are used for a generic drug. The input to the query is a value of a drug_concept_id. See vocabulary queries for obtaining valid drug_concept_id values. Note that depending on the mapping available for the source_values in the drug_exposure table, branded drug information might only partially or not be provided."
+    },
+    {
+      "upstream_id": "DEX12",
+      "definition": "| This query determines the percent distribution of forms of drug products containing a given ingredient. See vocabulary queries for obtaining valid drug_concept_id values."
+    },
+    {
+      "upstream_id": "DEX13",
+      "definition": "| This query provides the provider specialties prescribing a given drug, and the frequencies for each provider prescribing the drug (drug exposure records). Note that many databases do not record the prescribing provider for drugs. See vocabulary queries for obtaining valid drug_concept_id values."
+    },
+    {
+      "upstream_id": "DEX14",
+      "definition": "Calculate among the people who take a drug from a given class, how many take another given drug class at the same time."
+    },
+    {
+      "upstream_id": "DEX15",
+      "definition": "Calculate the number of persons taking a given drug, having at least a 180 day period prior and a 365 day follow-up period."
+    },
+    {
+      "upstream_id": "DEX16",
+      "definition": "Define adherence as sum of days supply divided by length of treatment period."
+    },
+    {
+      "upstream_id": "DEX17",
+      "definition": "| This query provides a list of stop treatment and their frequency."
+    },
+    {
+      "upstream_id": "DEX18",
+      "definition": "Calculate the distribution of drug_type_concept_id for a given drug."
+    },
+    {
+      "upstream_id": "DEX19",
+      "definition": "Calculate the number of people taking a drug for a given indication."
+    },
+    {
+      "upstream_id": "DEX20",
+      "definition": "Calculate the number of people taking a drug for a given indication that actually have that disease in their record prior to exposure."
+    },
+    {
+      "upstream_id": "DEX21",
+      "definition": "Calculate the number of people who have a diagnosis of a contraindication for the drug they are taking."
+    },
+    {
+      "upstream_id": "DEX22",
+      "definition": "Calculate the number of people that take a drug from a given class."
+    },
+    {
+      "upstream_id": "DEX23",
+      "definition": "| This query is used to provide summary statistics for days supply (days_supply) across drug exposure records for a given year, month: the mean, the standard deviation, the minimum, the 25th percentile, the median, the 75th percentile, the maximum and the number of missing values. No input is required for this query."
+    },
+    {
+      "upstream_id": "DEX24",
+      "definition": "This query is used to count days supply values across all drug exposure records."
+    },
+    {
+      "upstream_id": "DEX25",
+      "definition": "| This query is used to count drugs (drug_concept_id) across all drug exposure records. The input to the query is a value (or a comma-separated list of values) of a drug_concept_id. If the input is omitted, all possible values are summarized."
+    },
+    {
+      "upstream_id": "DEX26",
+      "definition": "This query is used to to provide summary statistics for drug exposure end dates (`drug_exposure_end_date`) across all drug exposure records: the mean, the standard deviation, the minimum, the 25th percentile, the median, the 75th percentile, the maximum and the number of missing values. No input is required for this query."
+    },
+    {
+      "upstream_id": "DEX27",
+      "definition": "This query is used to to provide summary statistics for drug exposure start dates (drug_exposure_start_date) across all drug exposure records: the mean, the standard deviation, the minimum, the 25th percentile, the median, the 75th percentile and the maximum. No input is required for this query."
+    },
+    {
+      "upstream_id": "DEX28",
+      "definition": "This query is used to count the drug type concepts (drug_type_concept_id) across all drug exposure records. The input to the query is a value (or a comma-separated list of values) of a drug_type_concept_id. If the input is omitted, all possible values are summarized."
+    },
+    {
+      "upstream_id": "DEX29",
+      "definition": "This query is used to provide summary statistics for the number of number of different distinct drugs (drug_concept_id) of all exposed persons: the mean, the standard deviation, the minimum, the 25th percentile, the median, the 75th percentile and the maximum. No input is required for this query."
+    },
+    {
+      "upstream_id": "DEX30",
+      "definition": "This query is used to count the number of different distinct drugs (drug_concept_id) of all exposed persons. The input to the query is a value (or a comma-separated list of values) for a number of drug concepts. If the input is omitted, all possible values are summarized."
+    },
+    {
+      "upstream_id": "DEX31",
+      "definition": "This query is used to provide summary statistics for the number of drug exposure records (drug_exposure_id) for all persons: the mean, the standard deviation, the minimum, the 25th percentile, the median, the 75th percentile and the maximum. There is no input required for this query."
+    },
+    {
+      "upstream_id": "DEX32",
+      "definition": "This query is used to count the number of drug exposure records (drug_exposure_id) for all persons. The input to the query is a value (or a comma-separated list of values) for a number of records per person. If the input is omitted, all possible values are summarized."
+    },
+    {
+      "upstream_id": "DEX33",
+      "definition": "This query is used to count the drug exposure records stratified by observation month. The input to the query is a value (or a comma-separated list of values) of a month. If the input is omitted, all possible values are summarized."
+    },
+    {
+      "upstream_id": "DEX34",
+      "definition": "This query is used to provide summary statistics for drug quantity (quantity) across all drug exposure records: the mean, the standard deviation, the minimum, the 25th percentile, the median, the 75th percentile, the maximum and the number of missing values. No input is required for this query."
+    },
+    {
+      "upstream_id": "DEX35",
+      "definition": "This query is used to count the drug quantity (quantity) across all drug exposure records. The input to the query is a value (or a comma-separated list of values) of a quantity. If the input is omitted, all possible values are summarized."
+    },
+    {
+      "upstream_id": "DEX36",
+      "definition": "This query is used to provide summary statistics for drug refills (refills) across all drug exposure records: the mean, the standard deviation, the minimum, the 25th percentile, the median, the 75th percentile, the maximum and the number of missing values. No input is required for this query."
+    },
+    {
+      "upstream_id": "DEX37",
+      "definition": "This query is used to count the drug refills (refills) across all drug exposure records. The input to the query is a value (or a comma-separated list of values) of refills. If the input is omitted, all existing values are summarized."
+    },
+    {
+      "upstream_id": "DEX38",
+      "definition": "This query is used to count stop reasons (stop_reason) across all drug exposure records. The input to the query is a value (or a comma-separated list of values) of a stop_reason. If the input is omitted, all existing values are summarized."
+    },
+    {
+      "upstream_id": "DEX39",
+      "definition": "This query is used to count drugs (drug_concept_id) across all drug exposure records stratified by drug exposure type (drug_type_concept_id, in CDM V2 drug_exposure_type). The input to the query is a value (or a comma-separated list of values) of a drug_concept_id or a drug_type_concept_id. If the input is omitted, all existing value combinations are summarized."
+    },
+    {
+      "upstream_id": "DEX40",
+      "definition": "This query is used to count all drugs (drug_concept_id) across all drug exposure records stratified by condition (relevant_condition_concept_id). The input to the query is a value (or a comma-separated list of values) of a drug_concept_id and a relevant_condition_concept_id. If the input is omitted, all existing value combinations are summarized."
+    },
+    {
+      "upstream_id": "DEX41",
+      "definition": "This query is used to provide summary statistics for start dates (drug_exposure_start_date) across all drug exposure records stratified by drug (drug_concept_id): the mean, the standard deviation, the minimum, the 25th percentile, the median, the 75th percentile, the maximum and the number of missing values. The input to the query is a value (or a comma-separated list of values) of a drug_concept_id. If the input is omitted, the drug_exposure_start_date for all existing values of drug_concept_id are summarized."
+    },
+    {
+      "upstream_id": "DEX42",
+      "definition": "This query is used to count all gender values (gender_concept_id) for all exposed persons stratified by drug (drug_concept_id). The input to the query is a value (or a comma-separated list of values) of a gender_concept_id and drug_concept_id. If the input is omitted, all existing value combinations are summarized."
+    },
+    {
+      "upstream_id": "DEX43",
+      "definition": "This query is used to count the number of drug exposure records for all exposed persons stratified by drug (drug_concept_id). The input to the query is a value (or a comma-separated list of values) of a drug_concept_id. If the input is omitted, all existing values are summarized."
+    },
+    {
+      "upstream_id": "G01",
+      "definition": "This is the most generic look-up for obtaining concept details associated with a concept identifier. The query is intended as a tool for quick reference for the name, class, level and source vocabulary details associated with a concept identifier."
+    },
+    {
+      "upstream_id": "G02",
+      "definition": "G02: Find a concept by code from a source vocabulary"
+    },
+    {
+      "upstream_id": "G04",
+      "definition": "This query extracts all synonyms in the vocabulary for a given Concept ID."
+    },
+    {
+      "upstream_id": "G05",
+      "definition": "This query enables search of all Standard Vocabulary concepts that are mapped to a code from a specified source vocabulary. It will return all possible concepts that are mapped to it, as well as the target vocabulary. The source code could be obtained using queries G02 or G03. Note that to unambiguously identify a source code, the vocabulary id has to be provided, as source codes are not unique identifiers across different vocabularies."
+    },
+    {
+      "upstream_id": "G06",
+      "definition": "This query returns all concepts that are direct maps and the descendants of these directly mapped concepts. This is useful if the target standard vocabulary is organized in a tall hierarchy, while the source vocabulary organization is flat. Additional constraints can be added at the end of the query if only a specific target domain or target vocabulary is desired. For example, if only SNOMED-CT as the standard vocabulary for conditions needs be returned, the target vocabulary can be set to 1. In the query only FDB indications and contraindications are returned, but not NDF-RT indications or contraindications. That is because no direct mapping between ICD-9-CM and NDF-RT exists. In order to query for drug indications please see queries D12 through D18."
+    },
+    {
+      "upstream_id": "G07",
+      "definition": "For a concept identifier entered as the input parameter, the query lists all existing relationships with other concepts. The resulting output includes: - Type of relationship (including both relationship ID and description) - Details of the other concept to which the relationship has been defined - Polarity of the relationship - Polarity of \"Relates to\" implies the input concept is the first concept or CONCEPT_ID_1 of the relationship - Polarity of \"Is Related by\" implies the input concept is the second concept or CONCEPT_ID_2 of the relationship In vocabulary Version 4.0 and above all relationships are bi-directional, ie. all relationships are repeated as a mirrored version, where CONCEPT_ID_1 and CONCEPT_ID_2 are swapped and the inverse relationship ID is provided."
+    },
+    {
+      "upstream_id": "G08",
+      "definition": "For a concept identifier entered as the input parameter, this query lists all ancestors in the hierarchy of the domain. Ancestors are concepts that have a relationship to the given concept and is defined as hierarchical in the relationship table, and any secondary, tertiary etc. concepts going up in the hierarchy. The resulting output provides the ancestor concept details and the minimum and maximum level of separation."
+    },
+    {
+      "upstream_id": "G09",
+      "definition": "For a concept identifier entered as the input parameter, this query lists all descendants in the hierarchy of the domain. Descendant are concepts have a relationship to the given concept that is defined as hierarchical in the relationship table, and any secondary, tertiary etc. concepts going down in the hierarchy. The resulting output provides the descendant concept details and the minimum and maximum level of separation."
+    },
+    {
+      "upstream_id": "G10",
+      "definition": "G10: Find parents for a given concept"
+    },
+    {
+      "upstream_id": "G11",
+      "definition": "This query lists all standard vocabulary concepts that are child concepts of a given concept entered as input. The query accepts a concept ID as the input and returns all concepts that are its immediate child concepts. The query returns only the immediate child concepts that are directly linked to the input concept and not all descendants."
+    },
+    {
+      "upstream_id": "G12",
+      "definition": "This query returns current vocabulary release number."
+    },
+    {
+      "upstream_id": "G13",
+      "definition": "This query returns list of available vocabularies."
+    },
+    {
+      "upstream_id": "G14",
+      "definition": "This query produces list and frequency of all relationships between concepts (Standard and non-standard) and their class"
+    },
+    {
+      "upstream_id": "G15",
+      "definition": "This query generates the list of all vocabularies in the CONCEPT table (Standard and non-standard), their class, level and frequency."
+    },
+    {
+      "upstream_id": "G16",
+      "definition": "The following query contains the coverage for mapped source vocabularies in the Condition domains to SNOMED-CT."
+    },
+    {
+      "upstream_id": "G17",
+      "definition": "The following query contains the coverage for mapped source vocabularies in the Drug domains to RxNorm."
+    },
+    {
+      "upstream_id": "OP01",
+      "definition": "OP01: Count number of people who have at least one observation period in the database that is longer than 365 days."
+    },
+    {
+      "upstream_id": "OP02",
+      "definition": "Count distribution of length of observation, in months, among first observation periods across the population."
+    },
+    {
+      "upstream_id": "OP03",
+      "definition": "Count number of people continuously observed throughout a specified year."
+    },
+    {
+      "upstream_id": "OP04",
+      "definition": "Count number of people who have two or more observations."
+    },
+    {
+      "upstream_id": "OP05",
+      "definition": "Count average length of observation period in months."
+    },
+    {
+      "upstream_id": "OP06",
+      "definition": "Count average number of observation period days."
+    },
+    {
+      "upstream_id": "OP07",
+      "definition": "Count distribution of age across all observation period records: the mean, the standard deviation, the minimum, the 25th percentile, the median, the 75th percentile, the maximum and the number of missing values. No input is required for this query."
+    },
+    {
+      "upstream_id": "OP08",
+      "definition": "Counts the number of observation period records (observation_period_id) for all persons: the mean, the standard deviation, the minimum, the 25th percentile, the median, the 75th percentile, the maximum and the number of missing values. There is no input required for this query."
+    },
+    {
+      "upstream_id": "OP09",
+      "definition": "List all people (person_id) who has specific number of observations. The input to the query is a value (or a comma-separated list of values) for a record count."
+    },
+    {
+      "upstream_id": "OP10",
+      "definition": "Counts the observation period records stratified by observation month. All possible values are summarized."
+    },
+    {
+      "upstream_id": "OP11",
+      "definition": "This query is used to to provide summary statistics for observation period end dates (observation_period_end_date) across all observation period records: the mean, the standard deviation, the minimum, the 25th percentile, the median, the 75th percentile, the maximum and the number of missing values. No input is required for this query."
+    },
+    {
+      "upstream_id": "OP12",
+      "definition": "This query is used to provide summary statistics for the observation period length across all observation period records: the mean, the standard deviation, the minimum, the 25th percentile, the median, the 75th percentile, the maximum and the number of missing values. The length of an is defined as the difference between the start date and the end date. No input is required for this query."
+    },
+    {
+      "upstream_id": "OP13",
+      "definition": "This query is used to to provide summary statistics for observation period start dates (observation_period_start_date) across all observation period records: the mean, the standard deviation, the minimum, the 25th percentile, the median, the 75th percentile, the maximum and the number of missing values. No input is required for this query."
+    },
+    {
+      "upstream_id": "OP14",
+      "definition": "This query is used to provide summary statistics for the age across all observation records stratified by gender (gender_concept_id): the mean, the standard deviation, the minimum, the 25th percentile, the median, the 75th percentile, the maximum and the number of missing values. The age value is defined by the earliest observation date. Age is summarized for all existing gender_concept_id values."
+    },
+    {
+      "upstream_id": "OP15",
+      "definition": "This query is used to count the age across all observation records stratified by gender (gender_concept_id). The age value is defined by the earliest observation date. Age is summarized for all existing gender_concept_id values."
+    },
+    {
+      "upstream_id": "OP16",
+      "definition": "This query is used to count the genders (gender_concept_id) across all observation period records stratified by year and age group. The age groups are calculated as 10 year age bands from the age of a person at the observation period start date. All possible value combinations are summarized."
+    },
+    {
+      "upstream_id": "OP17",
+      "definition": "This query is used to count the observation period records stratified by observation month and person end. person end is an indicator whether a person has completed the last observation period in a given observation month. All possible values are summarized."
+    },
+    {
+      "upstream_id": "OP18",
+      "definition": "This query is used to count the observation period records stratified by observation month and person end. person end is an indicator whether a person has initiated the first observation period in a given observation month. All possible values are summarized."
+    },
+    {
+      "upstream_id": "OP19",
+      "definition": "This query is used to provide summary statistics for the observation period length across all observation period records stratified by age: the mean, the standard deviation, the minimum, the 25th percentile, the median, the 75th percentile, the maximum and the number of missing values. The length of an is defined as the difference between the start date and the end date. The age value is defined at the time of the observation date. All existing age values are summarized."
+    },
+    {
+      "upstream_id": "OP20",
+      "definition": "This query is used to provide summary statistics for the observation period length across all observation period records stratified by gender (gender_concept_id): the mean, the standard deviation, the minimum, the 25th percentile, the median, the 75th percentile, the maximum and the number of missing values. The length of an is defined as the difference between the start date and the end date. All existing gender_concept_id values are summarized."
+    },
+    {
+      "upstream_id": "O01",
+      "definition": "This query enables the search of LOINC and UCUM descriptions that are used in the observation domain of the vocabulary by keyword. It does not require prior knowledge of where in the logic of the vocabularies the entity is situated."
+    },
+    {
+      "upstream_id": "PP01",
+      "definition": "List number of patients who have continuous payer plan of at least one year"
+    },
+    {
+      "upstream_id": "PP02",
+      "definition": "PP02: Patient distribution by plan type"
+    },
+    {
+      "upstream_id": "PE02",
+      "definition": "Use this query to determine the number of women and men in an a databse. The gender concept code for women is 8532 and for men is 8507. There are also unknown gender (8551), other (8521) and ambiguous (8570)."
+    },
+    {
+      "upstream_id": "PE03",
+      "definition": "This query is similar to PE02, but it lists all available genders (male, female, unknown, ambiguous, other) across all person records. The input to the query is a value (or a comma-separated list of values) of a gender_concept_id. If the input is omitted, all possible values for gender_concept_id are summarized."
+    },
+    {
+      "upstream_id": "PE06",
+      "definition": "Counts the year of birth (year_of_birth) across all person records. All existing values for year of birth are summarized."
+    },
+    {
+      "upstream_id": "PE07",
+      "definition": "This query is used to count the locations (location_id) across all person records. All possible values for location are summarized."
+    },
+    {
+      "upstream_id": "PE08",
+      "definition": "Counts the patients' zip of their residence location across all person records. All possible values for zip are summarized. Zip code contains only the first 3 digits in most databases."
+    },
+    {
+      "upstream_id": "PE09",
+      "definition": "Count the genders (gender_concept_id) across all person records, arrange into groups by year of birth. All possible values for gender concepts stratified by year of birth are summarized."
+    },
+    {
+      "upstream_id": "PE10",
+      "definition": "This query is used to count the day of birth across all person records. All possible combinations for month and day of birth are summarized. Not all databases maintain day of birth. This query is only available from CDM V4 and above."
+    },
+    {
+      "upstream_id": "PE11",
+      "definition": "This query is used to count number of patients grouped by month of birth within all person records. All possible values for month of birth are summarized. Not all databases maintain month of birth. This query is only available from CDM V4 and above."
+    },
+    {
+      "upstream_id": "PE12",
+      "definition": "This query is used to to provide summary statistics for the age across all patient records: the mean, the standard deviation, the minimum, the 25th percentile, the median, the 75th percentile, the maximum. No input is required for this query."
+    },
+    {
+      "upstream_id": "P02",
+      "definition": "This query enables search of procedure domain of the vocabulary by keyword. The query does a search of standard concepts names in the PROCEDURE domain (SNOMED-CT, ICD9, CPT, SNOMED Veterinary, OPCS4, CDT ICD10PCS and HCPCS procedures) and their synonyms to return all related concepts. This is a comprehensive query to find relevant terms in the vocabulary. It does not require prior knowledge of where in the logic of the vocabularies the entity is situated. To constrain, additional clauses can be added to the query. However, it is recommended to do a filtering after the result set is produced to avoid syntactical mistakes. The query only returns concepts that are part of the Standard Vocabulary, ie. they have concept level that is not 0. If all concepts are needed, including the non-standard ones, the clause in the query restricting the concept level and concept class can be commented out."
+    }
+  ]
+}
