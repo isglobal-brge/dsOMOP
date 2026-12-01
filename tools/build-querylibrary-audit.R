@@ -10,7 +10,7 @@ EXPECTED_COMMIT <- "df8a21074b08519e581ca1afb7510468538117a4"
 EXPECTED_QUERY_COUNT <- 201L
 EXPECTED_MANIFEST_SHA256 <-
   "07b718badf25c485a7ac12f035e6f158b28d034ea6fa176598d6f52229c9ac5f"
-AUDITED_AT <- "2026-08-01"
+AUDITED_AT <- "2026-12-01"
 QUERY_ROOT_REL <- "inst/shinyApps/QueryLibrary/queries"
 
 args <- commandArgs(trailingOnly = TRUE)
@@ -535,6 +535,8 @@ inventory <- list(
   schema_version = 2L,
   source = "https://github.com/OHDSI/QueryLibrary",
   commit = EXPECTED_COMMIT,
+  source_version = "0.0.1",
+  version_kind = "DESCRIPTION; upstream has no releases or tags",
   audited_at = AUDITED_AT,
   query_root = QUERY_ROOT_REL,
   query_count = length(queries),
