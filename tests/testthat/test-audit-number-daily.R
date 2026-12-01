@@ -86,7 +86,12 @@ test_that("Q15 temporal selection, stable ties, ranges and publication preserve 
     got<-.ws7_publish(run,list(t=pop),threshold=5L)
     expect_identical(got$status$status,"ok")
     expect_true(10 %in% got$values$o$o$daily)
-    expect_identical(attr(got$values$o$o,"omop_numbers")$daily$privacy_class,2L)
+    published <- get(got$status$published$o$o$symbol, run$ctx$target_env)
+    # Staged chunks are transport frames. Their public number contract lives
+    # in the manifest-bound descriptor, not attributes on test-reassembled CSV.
+    numbers <- if (inherits(published, "FlowerDatasetDescriptor"))
+      .conceptStageReport(published)$numbers else attr(published, "omop_numbers")
+    expect_identical(numbers$daily$privacy_class,2L)
   })
   # Many repeated episodes from one person cannot satisfy the final gate.
   local({
