@@ -7,6 +7,16 @@ Rebuild with Python 3 (standard library only):
     python3 tools/fetch-ohdsi-upstream.py /path/to/scratch/upstream
     python3 tools/build-ohdsi-catalogues.py /path/to/scratch/upstream
 
+After installing this worktree into the development R library, rebuild the
+per-entry audit matrix (no database or analysis execution):
+
+    Rscript tools/build-ohdsi-coverage.R
+
+`dsomop-coverage.json` records every definition, upstream pin, disclosure class,
+rationale, protection route, availability and added/updated status relative to
+the integration baseline. Its baseline identifiers are audit provenance, not
+an installed-package version.
+
 `achilles.csv` includes all 294 analyses from Achilles v1.7.2. SQL hashes identify
 the upstream definition; dsOMOP runs reviewed native kernels and reports any
 coarsening or bounded estimand in `ds.omop.analysis.get()`.
@@ -23,6 +33,7 @@ are not interchangeable. Exact temporal covariate conventions belong to the
 FeatureExtraction interoperability adapter; person covariates stay private.
 
 Source definitions originate in the linked OHDSI repositories and
-darwin-eu/TreatmentPatterns, under their respective upstream licences. The
+darwin-eu/TreatmentPatterns, under Apache License 2.0; see `OHDSI-LICENSE` and
+`OHDSI-NOTICE`. The
 repository URLs, commit, file path and digest accompany each source model.
 QueryLibrary provenance and licence notices are in `inst/queries`.
