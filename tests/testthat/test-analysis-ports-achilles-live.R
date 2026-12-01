@@ -74,7 +74,7 @@ test_that("every dsomop:achilles.* entry computes live (zero precomputed reads)"
                             paste(leaks, collapse = ", ")))
   # All carry a live adapter label and a kind="r" compute fn.
   adapters <- vapply(ach, function(e) e$meta$adapter %||% "", character(1))
-  expect_true(all(adapters %in% c("achilles", "achilles_live")))
+  expect_true(all(adapters %in% c("achilles", "achilles_live", "achilles_complete")))
   expect_true(all(vapply(ach, function(e)
     identical(e$compute$kind, "r") && is.function(e$compute$fn), logical(1))))
 })
@@ -209,16 +209,36 @@ test_that("ACH-H drug-field dist fails closed (empty) on an absent field", {
   })
 })
 
-test_that("ACH-D device entry fails closed (empty) when device_exposure absent", {
+test_that("ACH-D device entries refuse unavailable schema without raw SQL errors", {
   h <- al_handle()
   on.exit(cleanup_handle(h))
   skip_if("device_exposure" %in% DBI::dbListTables(h$conn),
           "fixture has device_exposure")
   withr::with_options(al_opts(), {
-    # device_exposure is absent from the fixture -> 2100 (count) and 2106 (age
-    # dist) fail closed to empty, never a raw "no such table" error.
-    expect_equal(nrow(.omopAnalysisRun(h, "dsomop:achilles.2100")), 0)
-    expect_equal(nrow(.omopAnalysisRun(h, "dsomop:achilles.2106")), 0)
+    # Schema availability is controller metadata. The central admission now
+    # refuses a missing declared table before computing any patient statistic.
+    # Actual empty tables still take the protected empty-result path.
+    for (id in c("dsomop:achilles.2100", "dsomop:achilles.2106"))
+      expect_error(.omopAnalysisRun(h, id),
+        "This analysis requires CDM tables or columns unavailable on this connection.",
+        fixed = TRUE)
+    DBI::dbExecute(h$conn, paste(
+      "CREATE TABLE device_exposure (device_exposure_id INTEGER, person_id INTEGER,",
+      "device_concept_id INTEGER, device_exposure_start_date TEXT,",
+      "device_exposure_end_date TEXT, device_type_concept_id INTEGER, quantity REAL)"))
+    h$blueprint <- NULL
+    for (id in c("dsomop:achilles.2100", "dsomop:achilles.2106")) {
+      empty <- tryCatch(.omopAnalysisRun(h, id), error = identity)
+      if (inherits(empty, "error")) {
+        # A uniform zero/small-contributor refusal is also protected. No schema
+        # refusal or raw computation error is valid for this existing table.
+        expect_identical(conditionMessage(empty), paste0("Disclosive: operation blocked - ",
+          "insufficient individuals to meet disclosure threshold. No further details available."))
+      } else {
+        expect_s3_class(empty, "data.frame")
+        expect_equal(nrow(empty), 0L)
+      }
+    }
   })
 })
 

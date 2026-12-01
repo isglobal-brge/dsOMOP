@@ -359,12 +359,18 @@
 # with thresholds of 1 (so every result-processing branch executes), failing
 # with the entry and the last SQL it sent when one errors. Then check the
 # grouped person analyses (G-16: 2/4/5/10/12, controls 1/3) against the exact
-# multisets of the fixture. Returns the row count per entry.
+# multisets of the fixture. Additions may explicitly refuse private metadata
+# or schema missing from this original fixture; unexpected errors still fail.
+# Returns row counts for the original fixture's fully populated live entries.
 .expectAchillesLiveCatalogue <- function(handle, label,
                                          frames = .achillesLiveFrames()) {
   registry <- suppressWarnings(.omopAnalysisRegistry(handle, force = TRUE))
   ids <- sort(grep("^dsomop:achilles\\.", names(registry), value = TRUE))
-  testthat::expect_length(ids, 70L)
+  original_ids <- ids[!vapply(registry[ids], function(entry)
+    identical(entry$meta$adapter, "achilles_complete"), logical(1))]
+  testthat::expect_length(original_ids, 70L)
+  testthat::expect_setequal(ids,
+    paste0("dsomop:achilles.", .omopAchillesUpstream()$analysis_id))
   last_sql <- NULL
   original <- .executeQuery
   testthat::local_mocked_bindings(
@@ -387,6 +393,13 @@
       error = function(e) e
     )
     if (inherits(out, "error")) {
+      entry <- registry[[id]]
+      complete <- identical(entry$meta$adapter, "achilles_complete")
+      private <- identical(entry$meta$availability, "private_only") &&
+        identical(conditionMessage(out), entry$disclosure$rationale)
+      missing_schema <- identical(conditionMessage(out),
+        "This analysis requires CDM tables or columns unavailable on this connection.")
+      if (complete && (private || missing_schema)) next
       testthat::fail(paste0(label, " ", id, " failed: ",
                             conditionMessage(out), "\nlast SQL: ",
                             last_sql %||% "<none>"))
@@ -431,7 +444,7 @@
   for (id in intersect(must_have_rows, ids)) {
     testthat::expect_gt(rows[[id]] %||% 0L, 0L, label = paste(label, id))
   }
-  invisible(rows)
+  invisible(rows[original_ids])
 }
 
 # G-03 on a real engine: the precomputed Achilles reader serves exactly the

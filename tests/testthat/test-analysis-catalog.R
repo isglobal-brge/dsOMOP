@@ -43,7 +43,23 @@ acat_token_frame <- function(handle, ids) {
 }
 
 # Classify a single run outcome into one acceptable bucket (or "other" = bug).
-acat_classify_error <- function(msg) {
+acat_classify_error <- function(msg, entry = NULL) {
+  # A definition-only entry must refuse with its declared, public guidance.
+  # Do not accept arbitrary errors just because an adapter is normally private.
+  if (!is.null(entry) && isTRUE(entry$meta$availability %in% c("private_only",
+      "interoperability_required", "private_recipe_adapter", "preparation_required")) &&
+      msg %in% c(entry$meta$route_instructions, entry$disclosure$rationale))
+    return("declared_route")
+  required <- Filter(function(p) isTRUE(p$required) && is.null(p$default),
+    entry$params %||% list())
+  if (length(required) && msg %in% vapply(required, function(p)
+      paste0("Analysis '", entry$name, "': required parameter '", p$name,
+        "' is missing."), character(1))) return("input_required")
+  if (msg %in% c(
+      "This analysis requires CDM tables or columns unavailable on this connection.",
+      "The pinned HADES result table is unavailable or has a different schema.",
+      "Required derivation table is unavailable.",
+      "Required derivation columns are unavailable.")) return("dep_missing")
   if (grepl(paste0("Disclosive|disclosure threshold|insufficient individuals|",
                    "strict mode|does not support cohort|",
                    "requires a cohort/population scope"),
@@ -57,11 +73,21 @@ acat_classify_error <- function(msg) {
                           "wrong number of arguments|misuse of aggregate|",
                           "ambiguous column|datediff|interval"),
                    msg, ignore.case = TRUE)) {
-    "dialect"
+    if (is.null(entry) || identical(entry$meta$adapter, "query")) "dialect" else "other"
   } else {
     "other"
   }
 }
+
+test_that("catalogue smoke classification admits only declared refusals for new adapters", {
+  entry <- list(name = "dsomop:example", meta = list(adapter = "hades_catalogue",
+    availability = "private_only", route_instructions = "Use a protected recipe."))
+  expect_identical(acat_classify_error("Use a protected recipe.", entry), "declared_route")
+  expect_identical(acat_classify_error("no such column: private_value", entry), "other")
+  expect_identical(acat_classify_error("unexpected private recipe error", entry), "other")
+  entry$meta$availability <- "supported"
+  expect_identical(acat_classify_error("Use a protected recipe.", entry), "other")
+})
 
 # --- Registry shape ----------------------------------------------------------
 
@@ -243,8 +269,12 @@ test_that("every catalog entry runs or gates cleanly (ZERO other-errors)", {
     out <- tryCatch({
       .omopAnalysisRun(h, nm, assign = is_assign)
       "ok"
-    }, error = function(err) acat_classify_error(conditionMessage(err)))
-    if (identical(out, "other")) other_detail <- c(other_detail, nm)
+    }, error = function(err) {
+      msg <- conditionMessage(err)
+      category <- acat_classify_error(msg, e)
+      if (identical(category, "other")) other_detail <<- c(other_detail, paste(nm, msg, sep = ": "))
+      category
+    })
     classes <- c(classes, out)
     adapters <- c(adapters, e$meta$adapter %||% "?")
   }
@@ -254,15 +284,15 @@ test_that("every catalog entry runs or gates cleanly (ZERO other-errors)", {
                info = paste("other-errors:", paste(other_detail, collapse = ", ")))
 
   # Per-surface guarantees: the live-compute Achilles family RUNS or gates on the
-  # fixture and NEVER hits a dialect/other error — a missing CDM table/column
-  # fails closed to an empty (ok) frame, never a raw "no such table" leak. The
+  # fixture and NEVER hits a dialect/other error. Missing schema is admitted by
+  # controller metadata and gets a constant refusal, never raw SQL text. The
   # OHDSI surface (live + still-precomputed) is only OK / gated / dependency-
   # missing (never dialect or other). The dialect-incompatible class is exclusive
   # to the QueryLibrary (upstream Postgres SQL).
-  ach_classes <- classes[adapters %in% c("achilles", "achilles_live")]
+  ach_classes <- classes[adapters %in% c("achilles", "achilles_live", "achilles_complete")]
   ohd_classes <- classes[adapters %in% c("ohdsi", "ohdsi_live")]
   qry_classes <- classes[adapters == "query"]
-  expect_true(all(ach_classes %in% c("ok", "gated")),
+  expect_true(all(ach_classes %in% c("ok", "gated", "dep_missing", "declared_route")),
               info = paste("unexpected Achilles classes:",
                            paste(unique(ach_classes), collapse = ", ")))
   expect_true(all(ohd_classes %in% c("ok", "gated", "dep_missing")))
@@ -270,6 +300,7 @@ test_that("every catalog entry runs or gates cleanly (ZERO other-errors)", {
   # QueryLibrary may carry dialect-incompatible Postgres templates; that is the
   # only surface allowed to, and it must never produce an "other".
   expect_false(any(qry_classes == "other"))
+  expect_false(any(classes[adapters != "query"] == "dialect"))
 })
 
 # --- SECURITY (a): record-unit analysis, distinct persons < nfilter dropped --
