@@ -43,7 +43,7 @@
   }
   if (!is.null(row) && "is_blocked" %in% names(row) &&
       any(is.na(row$is_blocked) | row$is_blocked)) return(TRUE)
-  .detectSensitiveColumns(column)
+  .detectSensitiveColumns(column, attr(col_df, "cdm_table"))
 }
 
 #' Band annual ages without aggregate suppression

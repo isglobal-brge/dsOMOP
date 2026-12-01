@@ -7,8 +7,9 @@
     "discharge_to_concept_id", "discharged_to_concept_id")
 }
 
-.sourceConceptColumn <- function(column) {
+.sourceConceptColumn <- function(column, table = NULL) {
   column <- tolower(column)
   grepl("(^|_)source_concept_id$", column) &
-    !column %in% .standardVisitConceptColumns()
+    !(column %in% .standardVisitConceptColumns() &
+        (length(table) == 1L && tolower(table) %in% c("visit_occurrence", "visit_detail")))
 }

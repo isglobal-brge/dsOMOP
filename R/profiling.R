@@ -149,7 +149,7 @@
   crow <- col_df[col_df$column_name == column, , drop = FALSE][1, , drop = FALSE]
 
   blocked <- isTRUE(crow$is_blocked[1]) || isTRUE(crow$is_sensitive[1]) ||
-    .detectSensitiveColumns(column)
+    .detectSensitiveColumns(column, table)
   if (blocked) {
     stop("Column '", column,
          "' is blocked (sensitive) and cannot be profiled.", call. = FALSE)
@@ -693,7 +693,7 @@
     # Exclude blocked/free-text columns. Identifier missingness is safe because
     # this endpoint emits only a population-gated rate, never identifier values.
     safe <- !col_df$is_blocked & !col_df$is_sensitive &
-      !vapply(col_df$column_name, .detectSensitiveColumns, logical(1))
+      !vapply(col_df$column_name, .detectSensitiveColumns, logical(1), table = table)
     columns <- col_df$column_name[safe]
   }
 
@@ -2560,7 +2560,7 @@
 
   # --- 5. Missingness within concept-filtered rows ---
   safe_cols <- !col_df$is_blocked & !col_df$is_sensitive &
-    !vapply(col_df$column_name, .detectSensitiveColumns, logical(1))
+    !vapply(col_df$column_name, .detectSensitiveColumns, logical(1), table = table)
   check_cols <- col_df$column_name[safe_cols]
   total <- summary_raw$n_records[1]
   total_banded <- .bandCount(total, settings$nfilter_band)

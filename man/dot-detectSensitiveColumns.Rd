@@ -4,10 +4,12 @@
 \alias{.detectSensitiveColumns}
 \title{Detect whether a column contains PII / sensitive data}
 \usage{
-.detectSensitiveColumns(column_name)
+.detectSensitiveColumns(column_name, table = NULL)
 }
 \arguments{
 \item{column_name}{Character; column name}
+
+\item{table}{Optional registered CDM table, for reviewed standard concept fields.}
 }
 \value{
 Logical

@@ -268,7 +268,7 @@
   if (grepl("_concept_id$", column)) {
     if (column %in% .standardVisitConceptColumns() &&
         table %in% c("visit_occurrence", "visit_detail")) return("attribute_concept")
-    if (.sourceConceptColumn(column)) return("source_concept")
+    if (.sourceConceptColumn(column, table)) return("source_concept")
     if (grepl("_type_concept_id$", column)) return("type_concept")
     return("domain_concept")
   }
@@ -1300,7 +1300,7 @@
         length(.untypedIdentifierColumns(
           col_name, reviewed = .PERSON_KEY_COLS(), allow_concepts = TRUE
         )) > 0L
-      col_df$is_sensitive[j] <- .detectSensitiveColumns(col_name)
+      col_df$is_sensitive[j] <- .detectSensitiveColumns(col_name, tbl_name)
       col_df$is_blocked[j] <- col_df$is_sensitive[j] ||
         col_df$is_untyped_identifier[j]
       # Informational assignment classification; aggregate flags above retain
@@ -1310,6 +1310,7 @@
         !.assignmentBlockedColumn(col_name, col_df[j, , drop = FALSE])
     }
 
+    attr(col_df, "cdm_table") <- tbl_name
     columns[[tbl_name]] <- col_df
 
     # Update has_person_id in tables
@@ -1441,7 +1442,7 @@
   # Source concept IDs
   if (field %in% .standardVisitConceptColumns() &&
       table %in% c("visit_occurrence", "visit_detail")) return("attribute_concept")
-  if (.sourceConceptColumn(field)) return("source_concept")
+  if (.sourceConceptColumn(field, table)) return("source_concept")
 
   # Type concepts
   if (!is.na(fk_domain) && tolower(fk_domain) == "type concept") return("type_concept")
@@ -1512,9 +1513,10 @@
 #' }
 #'
 #' @param column_name Character; column name
+#' @param table Optional registered CDM table, for reviewed standard concept fields.
 #' @return Logical
 #' @keywords internal
-.detectSensitiveColumns <- function(column_name) {
+.detectSensitiveColumns <- function(column_name, table = NULL) {
   # Metadata from an unfamiliar driver must never become safe through a failed
   # or partial name conversion.
   if (!is.character(column_name) || length(column_name) != 1L ||
@@ -1573,7 +1575,7 @@
     # CARE_SITE: potentially identifying
     "^care_site_name$"
   )
-  .sourceConceptColumn(column_name) ||
+  .sourceConceptColumn(column_name, table) ||
     any(vapply(sensitive_patterns, function(p) grepl(p, column_name), logical(1)))
 }
 

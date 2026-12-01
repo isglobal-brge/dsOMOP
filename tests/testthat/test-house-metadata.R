@@ -24,8 +24,10 @@ test_that("reviewed Visit attributes are standard concepts in both CDM versions"
     for (column in .standardVisitConceptColumns()) {
       expect_identical(.classifyConceptRole(table, column, "visit", "Visit", TRUE, "CONCEPT"), "attribute_concept")
       expect_identical(.classifyConceptRoleHeuristic(table, column), "attribute_concept")
-      expect_false(.detectSensitiveColumns(column))
-      expect_false(.assignmentBlockedColumn(column))
+      expect_false(.detectSensitiveColumns(column, table))
+      columns <- data.frame(column_name = column, is_blocked = FALSE)
+      attr(columns, "cdm_table") <- table
+      expect_false(.assignmentBlockedColumn(column, columns))
     }
   }
   for (column in c("visit_source_concept_id", "unit_source_concept_id",
@@ -45,11 +47,36 @@ test_that("source-named concept roles agree with both vendored CDM specification
     for (i in seq_len(nrow(fields))) {
       f <- fields[i, ]
       standard <- f$fkDomain %in% "Visit"
-      expect_identical(.sourceConceptColumn(f$cdmFieldName), !standard,
+      expect_identical(.sourceConceptColumn(f$cdmFieldName, f$cdmTableName), !standard,
                        info = paste(version, f$cdmTableName, f$cdmFieldName))
       expect_identical(.classifyConceptRole(f$cdmTableName, f$cdmFieldName,
         "", f$fkDomain, TRUE, "CONCEPT"),
         if (standard) "attribute_concept" else "source_concept")
     }
+  }
+})
+
+
+test_that("standard Visit exceptions cannot authorize same-named foreign sources", {
+  column <- "admitting_source_concept_id"
+  for (table in c("observation", "local_events")) {
+    expect_true(.detectSensitiveColumns(column, table))
+    columns <- data.frame(column_name = column, is_blocked = FALSE)
+    attr(columns, "cdm_table") <- table
+    expect_true(.assignmentBlockedColumn(column, columns))
+    expect_identical(.classifyConceptRoleHeuristic(table, column), "source_concept")
+  }
+  expect_true(.detectSensitiveColumns(column))
+  expect_true(.assignmentBlockedColumn(column))
+})
+
+test_that("unavailable Visit sources retain the reviewed standard concept contract", {
+  local_mocked_bindings(.buildBlueprint = function(...) list(spec_version = "5.3"))
+  ctx <- list(handle = NULL, ir = list(events = list()))
+  for (table in c("visit_occurrence", "visit_detail")) {
+    catalogue <- .eventUnavailableCatalogue(ctx, "visits", table, "table", list())
+    expect_true("admitting_source_concept_id" %in% names(catalogue$columns))
+    expect_true("visit_source_concept_id" %in% names(catalogue$refused) ||
+                  "visit_detail_source_concept_id" %in% names(catalogue$refused))
   }
 })
