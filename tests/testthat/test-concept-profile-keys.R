@@ -2,8 +2,11 @@ test_that("integral database concept encodings have one exact decimal key", {
   expect_identical(.conceptIdKey(c("8532", "8532.0", "8.532e3", "0008532", NA)),
     c("8532", "8532", "8532", "8532", NA_character_))
   expect_identical(.conceptIdKey(c(8532, 1e7, NA)), c("8532", "10000000", NA_character_))
-  invalid <- c("8532.5", "-1", "2147483648", "9007199254740993", "FEMALE", "Inf")
+  invalid <- c("8532.5", "8532.0000000000001", "8.5320000000000001e3",
+    "-1", "2147483648", "9007199254740993", "FEMALE", "Inf")
   expect_identical(.conceptIdKey(invalid), invalid)
+  expect_identical(.conceptIdKey(c("853200e-2", "1.000e7", "00000.00", "1e9999")),
+    c("8532", "10000000", "0", "1e9999"))
 })
 
 .real_profile_handle <- function() {
