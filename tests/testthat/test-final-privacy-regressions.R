@@ -63,14 +63,17 @@ test_that("all new boundary parameters use public grids including nested attriti
   entry <- registry[["dsomop:derived.pathways"]]
   s <- .omopToolsSnapReleaseParams(entry, list(start_date = "2020-03-11", end_date = "2020-05-20", gap_days = "69"))
   expect_identical(s$effective, list(start_date = "2020-03-01", end_date = "2020-05-31", gap_days = "60"))
-  spec <- list(kind = "recipe", plan = list(version = 2L, concepts = c(201820L, 999999L),
-    window = list(start = -69L, end = 69L), where = list(value = 3.141)), population = "p")
+  spec <- list(kind = "recipe", population = "p", plan = .ws6_plan(
+    events = list(m = .ws6_event("measurement", c(201820L, 999999L),
+      where = list(var = "value", op = "<=", value = 3.141))),
+    populations = list(p = list(kind = "criteria", where = list(and = list(
+      list(person = list(var = "year_of_birth", op = "==", value = 1980L)),
+      list(has = list(source = list(event = "m"), window = list(start = -69L, end = 69L)))))))))
   s <- .dsomopReleaseSnapDefinition(spec)
-  expect_identical(s$plan$concepts, spec$plan$concepts)
-  expect_identical(s$plan$window, list(start = -60L, end = 60L))
-  expect_equal(s$plan$where$value, 2)
-  expect_identical(.dsomopReleaseSnapDefinition(list(var = "condition_concept_id", op = "==", value = 201820L))$value, 201820L)
-  expect_identical(.dsomopReleaseSnapDefinition(list(var = "year_of_birth", op = "==", value = 1980L))$value, 1980L)
+  expect_identical(s$plan$events$m$concept_set, spec$plan$events$m$concept_set)
+  expect_identical(s$plan$populations$p$where$and[[2L]]$has$window, list(start = -60L, end = 60L))
+  expect_equal(s$plan$events$m$where$value, 2)
+  expect_identical(s$plan$populations$p$where$and[[1L]]$person$value, 1980L)
   expect_identical(.dsomopReleaseSnapDefinition(list(observed = list(before = 69L, after = 7L),
     coverage = list(gap = 7L))), list(observed = list(before = 60L, after = 7L), coverage = list(gap = 7L)))
   unknown <- list(name = "probe", params = list(list(name = "new_patient_cutoff", type = "number")))
@@ -121,8 +124,9 @@ test_that("nested attrition strings cannot evade grids or rewrite cohort identit
   a <- run(69)
   for (v in list(70, "69", "70", "+7e1", "0x45", "0x46", "0x1.18p+6")) expect_equal(run(v), a)
   expect_identical(tail(a$status, 1L), "suppressed")
-  ids <- list(cohort_definition_id = 30L, cohort_ids = c(30L, 69L), visit_concept_ids = c(9201L, 9202L),
-    scope = list(cohort = 30L))
+  ids <- list(kind = "recipe", population = "p", plan = .ws6_plan(
+    populations = list(p = list(kind = "criteria", cohort_definition_id = 30L)),
+    scope = list(cohort = 30L)))
   expect_identical(.dsomopReleaseSnapDefinition(ids), ids)
   spec <- list(kind = "recipe", population = "p", plan = .ws6_plan(
     populations = list(p = list(kind = "criteria", cohort_definition_id = 30L))))

@@ -5,6 +5,8 @@
     x <- tryCatch(jsonlite::fromJSON(x, simplifyVector = TRUE), error = function(e) fail())
   if (!is.list(x) || is.object(x) || is.null(names(x)) || anyDuplicated(names(x)) ||
       any(!names(x) %in% c("concepts", "exclude", "descendants", "exclude_descendants", "domain", "cohort_id"))) fail()
+  if (length(x$concepts) + length(x$exclude) > 10000L)
+    stop("outcome_definition accepts at most 10000 concept and exclusion IDs.", call. = FALSE)
   ids <- function(v, empty = FALSE) {
     if (is.null(v) && empty) return(integer())
     if (is.list(v) && length(v) == 0L && empty) return(integer())
@@ -39,11 +41,7 @@
     table = .qualifyTable(handle, "cohort", handle$cohort_schema), person_col = "subject_id",
     date_col = "cohort_start_date", concept_col = "cohort_definition_id",
     id_list = as.character(x$cohort_id), identity_domain = "cohort"))
-  expand <- function(ids, descendants) {
-    if (!length(ids)) return(integer())
-    if (descendants) .resolveConceptSetNode(handle,
-      list(concepts = as.list(ids), include_descendants = TRUE))$ids else ids
-  }
+  expand <- function(ids, descendants) .omopCanonicalOutcomeIds(handle, ids, descendants)
   ids <- setdiff(expand(x$concepts, x$descendants), expand(x$exclude, x$exclude_descendants))
   domain <- match(x$domain, c("condition_occurrence", "drug_exposure", "procedure_occurrence", "measurement", "observation")) - 1L
   cols <- list(c("condition_concept_id", "condition_start_date"),
@@ -55,6 +53,30 @@
   spec$id_list <- if (length(ids)) paste(sort(unique(ids)), collapse = ", ") else "NULL"
   spec$identity_domain <- as.character(domain)
   spec
+}
+
+# Resolve against public vocabulary only, never against patient events. Both
+# requested roots and expanded IDs must exist; orphan ancestor rows cannot
+# turn a nonexistent root into another spelling of a valid definition. The
+# same vocabulary yields the same sorted set at every site. No-op exclusions
+# disappear through set subtraction before either SQL or identity is built.
+.omopCanonicalOutcomeIds <- function(handle, ids, descendants = TRUE) {
+  ids <- .conceptIdList(ids)
+  if (length(ids) > 10000L)
+    stop("Outcome concept sets accept at most 10000 IDs.", call. = FALSE)
+  present <- function(ids) {
+    if (!length(ids)) return(integer())
+    table <- .qualifyTable(handle, "concept", .resolveTableSchema(handle, "concept", "Vocabulary"))
+    rows <- .executeQuery(handle, paste0("SELECT concept_id FROM ", table,
+      " WHERE ", .sqlIdInPredicate("concept_id", ids)))
+    sort(unique(as.integer(rows$concept_id)))
+  }
+  ids <- present(ids)
+  if (descendants && length(ids)) ids <- present(.resolveConceptSetNode(handle,
+    list(concepts = as.list(ids), include_descendants = TRUE))$ids)
+  if (length(ids) > 10000L)
+    stop("Expanded outcome concept sets accept at most 10000 IDs.", call. = FALSE)
+  ids
 }
 
 .omopInteropOutcomeKey <- function(source, domain = "0") {

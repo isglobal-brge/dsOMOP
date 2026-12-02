@@ -36,10 +36,10 @@ test_that("canonical outcome definitions share draws without an absence equality
   expect_true(all(c("log_estimate", "se_log_estimate") %in% names(a)))
   # An unused concept changes the public definition, so equality cannot test
   # its absence. Reordering and duplicate spellings remain one definition.
-  d <- run(list(concepts = c(201820L, 999999L), descendants = FALSE))
+  d <- run(list(concepts = c(201820L, 4000002L), descendants = FALSE))
   expect_false(identical(.release_values(a), .release_values(d)))
   expect_equal(.release_values(d), .release_values(run(list(
-    concepts = c(999999L, 201820L, 201820L), descendants = FALSE))))
+    concepts = c(4000002L, 201820L, 201820L), descendants = FALSE))))
   DBI::dbExecute(h$conn, "DELETE FROM nc_target WHERE subject_id > 2")
   expect_error(run(list(cohort_id = 9L)), "[Dd]isclos|support|persons|small")
 })

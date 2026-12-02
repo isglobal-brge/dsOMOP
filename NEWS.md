@@ -28,13 +28,16 @@ The server now imports the WHO packages `anthro` and `anthroplus` (installed aut
 ## Privacy and protection
 - Every catalogue analysis checks its scope's minimum size before computing anything; empty windows are valid
   protected answers.
-- Every parameter that can move a patient-level boundary is snapped to the public grid, including nested literals;
-  quoted, exponent and hexadecimal numeric spellings cannot bypass it.
+- Catalogue boundary parameters and nested numeric and date boundaries in aggregate attrition definitions use public
+  grids, regardless of recipe names. Schema-declared concept IDs retain their exact identities, and date literals
+  remain valid recipe inputs; quoted, exponent and hexadecimal numeric spellings cannot bypass boundary snapping.
 - Zero and sub-threshold contributors return the same protected answer on every protected distribution route.
-- Outcome protection is owned by the canonical resolved outcome definition together with the realised contributions:
-  equivalent definitions replay the same values, while different definitions are no longer bit-identical when an added
-  concept changes nobody. This keeps the 2.10.10 behaviour; different definitions with identical outcomes give
-  separate draws, as before (see DISCLOSURE_CONTROL.md).
+- Outcome protection uses the vocabulary-resolved definition and realised contributions. Absent concept IDs,
+  duplicates, reordering and exclusions that remove nothing do not create new definitions. Different resolved
+  definitions, including ones whose realised outcomes are identical, receive separate noise draws. Under unlimited
+  queries an analyst can average such draws for CohortMethod and negative-control estimates. Multi-concept outcome
+  definitions broaden this residual risk beyond 2.10.10; see DISCLOSURE_CONTROL.md. Outcome definitions accept at most
+  10,000 supplied concept and exclusion IDs and at most 10,000 expanded IDs per set.
 - Statistics are never computed from source fields: data-quality checks on source fields return
   `not_served_source_field`. Standard admission and discharge concepts are recognised across CDM 5.3 and 5.4 Visit
   tables, and the exact name `source_concept_id` is protected like other source concepts.

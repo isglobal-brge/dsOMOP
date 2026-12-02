@@ -1313,10 +1313,10 @@
   cases <- .omopReleaseSccsCases(handle, ctx, exp_src, out_src, window, K)
   owner_id <- paste0("sccs/q-exposed-status-events/K=", K, "/",
                      .dsomopFrame(
-                       .omopReleaseOutcomeKey(params$exposure_concept_id,
+                       .omopReleaseOutcomeKey(exp_src$id_list,
                                               params$exposure_domain_code %||%
                                                 "1"),
-                       .omopReleaseOutcomeKey(params$outcome_concept_id,
+                       .omopReleaseOutcomeKey(out_src$id_list,
                                               params$outcome_domain_code %||%
                                                 "0")))
   .omopReleaseSccsCore(route, cases, owner_id, K)

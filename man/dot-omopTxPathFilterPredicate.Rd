@@ -21,7 +21,7 @@ The treatment universe is optionally narrowed to a concept set
 (\code{filter_treatments} = concept ids, descendants expanded server-side via
 \code{\link{.resolveConceptSet}} so an ingredient/ATC node pulls its whole
 sub-tree). Returns the SQL IN-list predicate fragment (no leading \code{AND})
-on the given concept column, or \code{""} when no valid id was supplied (the
-whole domain).
+on the given concept column, or \code{""} when no filter was supplied (the
+whole domain). A supplied set with no vocabulary IDs matches no events.
 }
 \keyword{internal}

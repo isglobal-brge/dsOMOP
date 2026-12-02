@@ -31,7 +31,7 @@ sccs_irr_opts <- function() {
        dsomop.nfilter.dist = 10, dsomop.nfilter.band = 5)
 }
 
-# Synthetic SCCS scenario: `n_cases` persons exposed to drug 7777 on 2021-01-01,
+# Synthetic SCCS scenario: `n_cases` persons exposed to drug 1124300 on 2021-01-01,
 # each with 2 outcome events (4000002) INSIDE the 30-day risk window and
 # `unexp_each` events well outside it (so both periods carry events + person-time
 # and the exposed rate is elevated). The fixture's observation_period spans
@@ -44,7 +44,7 @@ sccs_irr_setup <- function(h, cases = 1:20, unexp_each = 1L) {
     DBI::dbExecute(h$conn, sprintf(paste0(
       "INSERT INTO drug_exposure (drug_exposure_id, person_id, drug_concept_id, ",
       "drug_exposure_start_date, drug_exposure_end_date, drug_type_concept_id) ",
-      "VALUES (%d, %d, 7777, '2021-01-01', '2021-01-31', 38000177)"), did, pid))
+      "VALUES (%d, %d, 1124300, '2021-01-01', '2021-01-31', 38000177)"), did, pid))
   }
   DBI::dbExecute(h$conn,
     "DELETE FROM condition_occurrence WHERE condition_concept_id = 4000002")
@@ -62,7 +62,7 @@ sccs_irr_setup <- function(h, cases = 1:20, unexp_each = 1L) {
   invisible(NULL)
 }
 
-IRR_PARAMS <- list(exposure_concept_id = "7777", exposure_domain_code = "1",
+IRR_PARAMS <- list(exposure_concept_id = "1124300", exposure_domain_code = "1",
                    outcome_concept_id = "4000002", outcome_domain_code = "0",
                    window = "30")
 
@@ -144,7 +144,7 @@ test_that("(c) the released log_irr equals a hand-fit conditional Poisson", {
     sccs_irr_setup(h)
     # Reconstruct the per-case two-period frame exactly as the data step does,
     # then fit the same stratified Poisson and compare the exposed coefficient.
-    exp_src <- .omopOutcomeSource(h, "7777", "1")
+    exp_src <- .omopOutcomeSource(h, "1124300", "1")
     out_src <- .omopOutcomeSource(h, "4000002", "0")
     ctx <- list(scoped_cohort = NULL)
     cd <- .omopSccsIrrCaseData(h, ctx, exp_src, out_src, 30L)
@@ -199,7 +199,7 @@ test_that("(d) missing exposure OR outcome concept returns a gate-safe empty fra
     expect_equal(nrow(d1), 0L)
     # No outcome concept -> no cases -> empty.
     d2 <- .omopAnalysisRun(h, "dsomop:sccs.incidence_rate_ratio",
-                           params = list(exposure_concept_id = "7777"))
+                           params = list(exposure_concept_id = "1124300"))
     expect_equal(nrow(d2), 0L)
   })
 })
@@ -219,7 +219,7 @@ test_that("(d) the IRR is NA'd in-fn when a window's banded events fall below th
       DBI::dbExecute(h$conn, sprintf(paste0(
         "INSERT INTO drug_exposure (drug_exposure_id, person_id, ",
         "drug_concept_id, drug_exposure_start_date, drug_exposure_end_date, ",
-        "drug_type_concept_id) VALUES (%d, %d, 7777, '2021-01-01', ",
+        "drug_type_concept_id) VALUES (%d, %d, 1124300, '2021-01-01', ",
         "'2021-01-31', 38000177)"), 5100L + pid, pid))
     }
     DBI::dbExecute(h$conn,

@@ -66,8 +66,8 @@
 #' (\code{filter_treatments} = concept ids, descendants expanded server-side via
 #' \code{\link{.resolveConceptSet}} so an ingredient/ATC node pulls its whole
 #' sub-tree). Returns the SQL IN-list predicate fragment (no leading \code{AND})
-#' on the given concept column, or \code{""} when no valid id was supplied (the
-#' whole domain).
+#' on the given concept column, or \code{""} when no filter was supplied (the
+#' whole domain). A supplied set with no vocabulary IDs matches no events.
 #'
 #' @param handle CDM handle.
 #' @param concept_col_expr Character; qualified concept column (e.g. "e.x").
@@ -80,14 +80,8 @@
       !nzchar(as.character(filter_treatments))) {
     return("")
   }
-  ids <- .resolveConceptSet(handle,
-                            list(concepts = as.integer(filter_treatments),
-                                 include_descendants = TRUE))
-  if (length(ids) == 0) {
-    ids <- suppressWarnings(as.integer(filter_treatments))
-    ids <- ids[!is.na(ids)]
-  }
-  if (length(ids) == 0) return("")
+  ids <- .omopCanonicalOutcomeIds(handle, as.integer(filter_treatments))
+  if (length(ids) == 0) return("1 = 0")
   paste0(concept_col_expr, " IN (", paste(ids, collapse = ", "), ")")
 }
 

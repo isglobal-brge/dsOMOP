@@ -884,14 +884,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
 #' @keywords internal
 .omopOutcomeSource <- function(handle, outcome_concept_id, domain_code = "0") {
   if (is.null(outcome_concept_id)) return(NULL)
-  ids <- .resolveConceptSet(handle,
-                            list(concepts = as.integer(outcome_concept_id),
-                                 include_descendants = TRUE))
-  if (length(ids) == 0) {
-    ids <- suppressWarnings(as.integer(outcome_concept_id))
-    ids <- ids[!is.na(ids)]
-  }
-  if (length(ids) == 0) return(NULL)
+  ids <- .omopCanonicalOutcomeIds(handle, as.integer(outcome_concept_id))
 
   dom <- as.character(domain_code %||% "0")
   spec <- switch(dom,
@@ -907,7 +900,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     person_col  = "person_id",
     date_col    = spec[[3]],
     concept_col = spec[[2]],
-    id_list     = paste(ids, collapse = ", ")
+    id_list     = if (length(ids)) paste(ids, collapse = ", ") else "NULL"
   )
 }
 

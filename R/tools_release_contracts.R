@@ -1002,7 +1002,8 @@
 
 # Canonical public outcome identity is separate from the realised map. An
 # unused probe concept must not reveal its absence through exact equality.
-# Resolved concept sets are sorted and deduplicated; aliases retain one draw.
+# Callers supply vocabulary-canonical IDs from the outcome source, never raw
+# request IDs. Sorting and deduplication here also unify SQL list spellings.
 .omopReleaseOutcomeKey <- function(concepts, domain) {
   ids <- trimws(unlist(strsplit(as.character(concepts %||% ""), ",", fixed = TRUE)))
   ids <- suppressWarnings(as.numeric(ids[nzchar(ids)]))
@@ -1866,7 +1867,9 @@
   owner <- .dsomopReleaseOwner(
     id = paste0("txpath/era-duration-days-by-treatment/", .dsomopFrame(
       "v1", as.character(domain),
-      .omopReleaseOutcomeKey(params$filter_treatments, domain))),
+      .omopReleaseOutcomeKey(if (is.null(params$filter_treatments)) NULL else
+        .omopCanonicalOutcomeIds(handle, as.integer(params$filter_treatments)), domain),
+      if (is.null(params$filter_treatments)) "all" else "set")),
     family = "HM", grid = grid, strata = list(kind = "data"),
     cap = .DSOMOP_RELEASE_MULTI_CAP, bounds = c(grid$lower, grid$upper),
     estimand = paste0("per-person mean era duration in days of each ",

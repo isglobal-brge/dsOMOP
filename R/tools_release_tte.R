@@ -433,7 +433,7 @@
       ") GROUP BY c.subject_id, c.cohort_start_date"))
   }
   owner <- .dsomopReleaseTteOwner(.omopReleaseOutcomeKey(
-    params$outcome_concept_id, domain), recurrent)
+    out_src$id_list, domain), recurrent)
   sub <- data.frame(person_id = raw$person_id %||% character(0),
                     v = suppressWarnings(as.numeric(raw$v %||% numeric(0))),
                     stringsAsFactors = FALSE)

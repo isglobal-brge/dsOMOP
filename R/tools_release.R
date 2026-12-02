@@ -484,44 +484,99 @@
   as.character(if (end) seq(first, by = "month", length.out = 2L)[2L] - 1L else first)
 }
 
-# Aggregate attrition accepts a closed recipe/cohort definition. Its public
-# concept identities and schema versions are discrete; numeric literals and
-# temporal boundaries select patients and must be coarsened recursively too.
-# Private recipe execution outside this aggregate route retains exact inputs.
-.dsomopReleaseSnapDefinition <- function(x, key = "", parent = "") {
-  discrete <- c("concepts", "concept_ids", "concept_set", "concept_sets", "ids",
-    "include", "exclude", "cohort_id", "cohort_ids", "cohort_definition_id",
-    "cohort_definition_ids", "cohorts", "version", "language_version",
-    "schema_version", "atc_level", "value_bin")
-  if (key %in% discrete || grepl("(^|_)concept_ids?$", key)) return(x)
-  # Native scope permits both a scalar cohort reference and a cohort object.
-  # Preserve only the reference; the object's boundary fields still recurse.
-  if (identical(key, "cohort") && !is.list(x)) return(x)
-  if (is.list(x)) {
-    # Predicate values inherit their column's meaning. Concept identities are
-    # discrete; calendar years/months must not become measurement thresholds.
-    if (is.character(x$var) && length(x$var) == 1L && !is.null(x$value)) {
-      column <- x$var
-      if (grepl("(^|_)concept_id$", column)) return(x)
-      grid <- if (grepl("(^|_)year($|_)", column)) 1900:2100 else
-        if (grepl("(^|_)month($|_)", column)) 1:12 else NULL
-      if (!is.null(grid)) {
-        walk <- function(v) {
-          if (is.list(v)) return(lapply(v, walk))
-          if (!is.numeric(v)) return(v)
-          out <- vapply(v, .dsomopReleaseSnap, numeric(1L), grid = grid)
-          if (is.integer(v)) as.integer(out) else out
-        }
-        x$value <- walk(x$value)
-        return(x)
+# Aggregate recipes are walked against the closed plan schema. Only schema
+# properties and typed references can declare discrete identities; map entry
+# names (including nested output/AST maps) never supply semantic context.
+.dsomopReleaseSnapDefinition <- function(x) {
+  if (identical(x$kind, "recipe")) {
+    root <- .jsonSchemaPackaged("plan-v2")
+    walk <- function(value, spec, key = "", parent = "") {
+      if (!is.list(spec) || is.null(value)) return(value)
+      ref <- spec[["$ref"]]
+      if (!is.null(ref)) {
+        if (ref %in% c("#/$defs/concept_set", "#/$defs/concept_id")) return(value)
+        return(walk(value, .jsonSchemaResolveRef(ref, root), key, parent))
       }
+      if (!is.null(spec$const) || !is.null(spec$enum)) return(value)
+      # Choose branches using the requested value, before transforming it.
+      original <- value
+      for (union in intersect(c("oneOf", "anyOf"), names(spec))) {
+        alternatives <- Filter(function(branch) .jsv_quiet(branch, original, root, ""), spec[[union]])
+        if (!length(alternatives)) {
+          # Invalid plans are rejected by the caller's schema validation. Do
+          # not grant an exemption if this helper is used on a partial plan.
+          return(.dsomopReleaseSnapLiterals(value, key, parent))
+        }
+        for (branch in alternatives) value <- walk(value, branch, key, parent)
+      }
+      for (branch in spec$allOf %||% list()) value <- walk(value, branch, key, parent)
+      if (!is.null(spec[["if"]])) {
+        branch <- if (.jsv_quiet(spec[["if"]], original, root, "")) spec[["then"]] else spec[["else"]]
+        if (!is.null(branch)) value <- walk(value, branch, key, parent)
+      }
+      if (is.list(value) && !is.null(names(value))) {
+        props <- spec$properties %||% list()
+        for (name in intersect(names(value), names(props))) {
+          # These are declared fields of the matched schema, never map names.
+          if (name == "cohort_definition_id" || grepl("(^|_)concept_id$", name) ||
+              (name == "cohort" && !is.list(value[[name]]))) next
+          # Only physical-column predicates carry column semantics. Numeric
+          # AST variables are analyst names, even if named x_concept_id/year.
+          column_predicate <- identical(props$var[["$ref"]], "#/$defs/column_name")
+          if (name == "value" && column_predicate) {
+            column <- value$var
+            if (grepl("(^|_)concept_id$", column)) next
+            grid <- if (grepl("(^|_)year($|_)", column)) 1900:2100 else
+              if (grepl("(^|_)month($|_)", column)) 1:12 else NULL
+            value[name] <- list(.dsomopReleaseSnapLiterals(value[[name]], name, key, grid))
+          } else value[name] <- list(walk(value[[name]], props[[name]], name, key))
+        }
+        if (is.list(spec$additionalProperties)) for (name in setdiff(names(value), names(props)))
+          value[name] <- list(walk(value[[name]], spec$additionalProperties))
+      } else if (!is.null(spec$items) || !is.null(spec$prefixItems)) {
+        for (i in seq_along(value)) {
+          item <- if (i <= length(spec$prefixItems)) spec$prefixItems[[i]] else spec$items
+          out <- walk(value[[i]], item, key, parent)
+          if (is.list(value)) value[i] <- list(out) else value[i] <- out
+        }
+      } else if (any(unlist(spec$type) %in% c("number", "integer")) ||
+                 identical(spec$pattern, "^[0-9]{4}-[0-9]{2}-[0-9]{2}$")) {
+        value <- .dsomopReleaseSnapLiterals(value, key, parent)
+      }
+      value
     }
-    for (i in seq_along(x)) x[i] <- list(.dsomopReleaseSnapDefinition(
-      x[[i]], if (is.null(names(x))) key else names(x)[i], key))
+    x$plan <- walk(x$plan, root)
+    return(x)
+  }
+  # The legacy cohort API has no analyst-named definition maps. Preserve only
+  # its actual concept-set and authenticated-bin positions; criteria list
+  # entry names do not affect either exemptions or numeric grids.
+  if (identical(x$kind, "cohort")) {
+    original <- x$cohort
+    x$cohort <- .dsomopReleaseSnapLiterals(original)
+    for (name in intersect(c("concept_set", "value_bin"), names(original)))
+      x$cohort[name] <- list(original[[name]])
+    for (i in seq_along(original$inclusion_criteria)) {
+      criterion <- original$inclusion_criteria[[i]]
+      snapped <- .dsomopReleaseSnapLiterals(criterion)
+      if ("concept_set" %in% names(criterion)) snapped$concept_set <- criterion$concept_set
+      x$cohort$inclusion_criteria[i] <- list(snapped)
+    }
+    return(x)
+  }
+  .dsomopReleaseSnapLiterals(x)
+}
+
+# Coarsen boundary literals, with context supplied by trusted schema positions.
+# This helper has no name-based subtree exemptions.
+.dsomopReleaseSnapLiterals <- function(x, key = "", parent = "", grid = NULL) {
+  if (is.list(x)) {
+    for (i in seq_along(x)) x[i] <- list(.dsomopReleaseSnapLiterals(
+      x[[i]], if (is.null(names(x))) key else names(x)[i], key, grid))
     return(x)
   }
   if (is.character(x) && length(x) && all(is.na(x) | grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}$", x)))
-    return(vapply(x, .dsomopReleaseSnapDate, "", end = grepl("end|upper", key)))
+    return(vapply(x, .dsomopReleaseSnapDate, "", end = grepl("end|upper", key), USE.NAMES = FALSE))
   # Legacy cohort and recipe parsers accept numeric strings for offsets and
   # scalar predicates. Keep their wire type, but quantize the parsed boundary
   # exactly as for a numeric literal; quoting a number must not bypass a grid.
@@ -538,7 +593,7 @@
   temporal <- grepl("day|offset|window|duration|lookback|washout", paste(key, parent)) ||
     key %in% c("before", "after", "gap", "persistence", "pad", "tolerance") ||
     parent %in% c("start", "end", "temporal")
-  grid <- if (temporal) .dsomopReleaseSignedDayGrid() else
+  grid <- grid %||% if (temporal) .dsomopReleaseSignedDayGrid() else
     if (grepl("(^|[ _])age($|[ _])", paste(key, parent))) .dsomopReleaseAgeGrid() else
     if (key == "year") 1900:2100 else if (key == "month") 1:12 else .dsomopReleaseThresholdGrid()
   result <- vapply(x, function(v) if (is.na(v)) v else .dsomopReleaseSnap(v, grid), numeric(1L))

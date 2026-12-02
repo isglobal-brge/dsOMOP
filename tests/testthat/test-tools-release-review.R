@@ -263,10 +263,10 @@ test_that("B04: framed identities are injective for delimiters and control chara
   encoded <- vapply(cases, function(x) do.call(.dsomopFrame, x),
                     character(1L))
   expect_false(anyDuplicated(encoded) > 0L)
-  # Realised maps, not request labels, separate outcome components.
+  # Canonical definitions and event domains separate outcome components.
   expect_identical(.omopReleaseOutcomeKey("201820,4000002", "0"),
                    .omopReleaseOutcomeKey(" 4000002, 201820,201820", "0"))
-  expect_true(identical(.omopReleaseOutcomeKey("201820", "0"),
+  expect_false(identical(.omopReleaseOutcomeKey("201820", "0"),
                          .omopReleaseOutcomeKey("201820", "1")))
 })
 

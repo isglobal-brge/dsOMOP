@@ -287,9 +287,12 @@ domain, epoch, person map and MAC checks remain enforced.
 
 The intended deployment remains DataSHIELD's layered controls and governance:
 approved access and uses, custodian-selected methods, output checks and audit.
-This revision removes the tested dsOMOP exact-output bypasses and cheap
-cosmetic-variant averaging attacks; it does not replace the rest of that
-system. Its boundary includes the combined Opal method profile, overlapping
+This revision closes the tested dsOMOP exact-output bypasses. Cosmetic changes
+to the same canonical definition reuse noise, including padding outcome sets
+with IDs absent from the vocabulary or exclusions that remove nothing.
+Distinct vocabulary-resolved definitions can still supply draws that an
+analyst can average, as described below; these controls do not replace the
+rest of that system. Its boundary includes the combined Opal method profile, overlapping
 dsBase/core functions and available auxiliary information. Shared
 Rock credentials are not distinct analyst identities for privacy accounting or
 reliable individual attribution.
@@ -326,18 +329,28 @@ reliable individual attribution.
   root of its own realised map, so equal memberships share their components.
   Outcome identity includes the event domain and the vocabulary-resolved,
   sorted, deduplicated concept set (or the declared outcome cohort ID).
-  Reordering or duplicating concepts reuses the same identity; adding a
+  Concept roots and their expanded descendants are intersected with the site's
+  public `concept` table, independently of patient records. Exclusions are
+  subtracted before keying, so absent IDs and exclusions that remove nothing,
+  as well as reordering or duplicating concepts, reuse the same identity.
+  Resolution is deterministic at sites with the same vocabulary. An empty
+  resolved set matches no events. Definitions accept at most 10,000 supplied
+  concept and exclusion IDs and 10,000 expanded IDs per set. Adding a
   different resolved concept changes it even when nobody's first outcome
   changes. This prevents bit equality between two different definitions from
   acting as a reliable test of whether that added concept changed one person's
   first-outcome status or time. It does not conceal all relationships between
   scopes for the same definition. Nor does an equal displayed result prove
   absence: rounding, clipping, suppression and coincident draws can coincide.
-  Distinct definitions with equal realised outcomes can now supply different
-  draws, so averaging across such definitions remains a residual risk under
-  the unlimited-query design. Scientific definition ownership is the safer
-  choice here than a constant outcome owner; neither choice establishes a
-  finite-transcript DP guarantee.
+  Distinct resolved definitions with equal realised outcomes supply different
+  draws, including when a vocabulary-present but unused concept is added.
+  Under unlimited queries an analyst can average such draws for CohortMethod
+  and negative-control estimates. The new multi-concept `outcome_definition`
+  broadens this residual beyond 2.10.10, whose single unknown outcome IDs
+  supplied variants of empty outcome maps. Vocabulary canonicalisation closes
+  that absent-ID channel but does not remove averaging over distinct valid
+  definitions. Definition ownership closes the demonstrated two-call equality
+  oracle; it does not establish a finite-transcript DP guarantee.
 - `standard` and `mixed`: explicit per-block protection; no blanket epsilon.
   On the standard route (standard mode, or auto mode without the DP service:
   `standard_fallback`) the demonstrated-disclosive fields are unavailable:
@@ -509,6 +522,16 @@ Requested and effective values are reported in `effective_parameters`. On
 scales without a public lower bound the first histogram bin is the explicit
 underflow bin (-Inf, b2); quantiles invert the displayed histogram's CDF and,
 in an open tail bin, report its finite edge.
+
+Aggregate attrition also coarsens nested boundary literals: date literals use
+calendar-month boundaries, offsets and windows use the nearest signed day-grid
+point, and other numeric thresholds use the signed 1-2-5 grid. Physical-column
+year/month predicates retain their calendar grids. Recipe traversal follows
+the language-2 schema; analyst-chosen event, population, variable and other map
+names never grant exemptions. Schema-declared concept/cohort identities and
+version constants stay discrete, including visit and Circe concept arrays.
+Legacy cohort attrition preserves concept-set positions and authenticated
+server-issued value bins. Private recipe execution retains exact inputs.
 
 Typed releases are views of one registered complete public basis (B05).
 Categorical variables use the complete domain their producer declares plus

@@ -149,7 +149,7 @@ test_that("the protected route of a Cox request is a grouped-time hazard ratio",
     DBI::dbExecute(h$conn, sprintf(paste0(
       "INSERT INTO drug_exposure (drug_exposure_id, person_id, ",
       "drug_concept_id, drug_exposure_start_date, drug_exposure_end_date, ",
-      "drug_type_concept_id) VALUES (%d, %d, 1112807, '%s', '%s', ",
+      "drug_type_concept_id) VALUES (%d, %d, 1124300, '%s', '%s', ",
       "38000177)"), 5000L + p, p, format(ex), format(ex)))
     # Background events over the two years plus extra events in the window.
     k <- 1 + stats::rpois(1, 1)
@@ -184,7 +184,7 @@ test_that("SCCS strata are (person, observation island) with one shared event ca
     DBI::dbExecute(h$conn, sprintf(paste0(
       "INSERT INTO drug_exposure (drug_exposure_id, person_id, ",
       "drug_concept_id, drug_exposure_start_date, drug_exposure_end_date, ",
-      "drug_type_concept_id) VALUES (%d, %d, 1112807, '%s', '%s', ",
+      "drug_type_concept_id) VALUES (%d, %d, 1124300, '%s', '%s', ",
       "38000177)"), 7000L + p, p, exposure[[p]], exposure[[p]]))
   }
   # Person 1: an event in an island without exposure (q = 0, dropped) and an
@@ -197,7 +197,7 @@ test_that("SCCS strata are (person, observation island) with one shared event ca
   add(2L, c("2016-06-01", "2017-01-15"))
   # Person 3: twelve events, only the first ten (by date) are kept.
   add(3L, format(as.Date("2016-01-01") + 30 * (0:11)))
-  exp_src <- .omopOutcomeSource(h, "1112807", "1")
+  exp_src <- .omopOutcomeSource(h, "1124300", "1")
   out_src <- .omopOutcomeSource(h, "4000002", "0")
   cases <- .omopReleaseSccsCases(h, list(scoped_cohort = NULL), exp_src,
                                  out_src, 30L)
@@ -217,7 +217,7 @@ test_that("the live SCCS IRR is a protected q-gridded conditional estimate", {
   .release_restart()
   h <- .sccs_handle()
   on.exit(cleanup_handle(h), add = TRUE)
-  params <- list(exposure_concept_id = "1112807",
+  params <- list(exposure_concept_id = "1124300",
                  outcome_concept_id = "4000002", window = "30")
   r <- .release_run(h, "dsomop:sccs.incidence_rate_ratio", params)
   label <- attr(r, "dsomop_protection")

@@ -243,7 +243,7 @@ test_that("Deviation 16: all informative OP strata survive endpoint grid clippin
     DBI::dbExecute(h$conn, sprintf(paste0(
       "INSERT INTO drug_exposure (drug_exposure_id, person_id, ",
       "drug_concept_id, drug_exposure_start_date, drug_exposure_end_date, ",
-      "drug_type_concept_id) VALUES (%d, %d, 1112807, '%s', '%s', ",
+      "drug_type_concept_id) VALUES (%d, %d, 1124300, '%s', '%s', ",
       "38000177)"), 8000L + p, p, ex, ex))
   }
   .release_add_condition(h, 1L, 4000002L, "2020-01-10")
@@ -251,12 +251,12 @@ test_that("Deviation 16: all informative OP strata survive endpoint grid clippin
   .release_add_condition(h, 3L, 4000002L, "2016-01-10")
   .release_add_condition(h, 4:5, 4000002L, "2020-01-10")
   cases <- .omopReleaseSccsCases(h, list(scoped_cohort = NULL),
-                                 .omopOutcomeSource(h, "1112807", "1"),
+                                 .omopOutcomeSource(h, "1124300", "1"),
                                  .omopOutcomeSource(h, "4000002", "0"), 30L)
   expect_setequal(cases$person_id, c("2", "3", "4", "5"))
   expect_lt(cases$q[cases$person_id == "4"], min(.dsomopReleaseSccsQGrid()))
   high <- .omopReleaseSccsCases(h, list(scoped_cohort = NULL),
-                                .omopOutcomeSource(h, "1112807", "1"),
+                                .omopOutcomeSource(h, "1124300", "1"),
                                 .omopOutcomeSource(h, "4000002", "0"), 998L)
   expect_equal(high$q[high$person_id == "5"], 0.999)
   expect_equal(.dsomopReleaseSccsQ(high$q[high$person_id == "5"]), 0.99)
