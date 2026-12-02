@@ -96,6 +96,20 @@
     stop("text cast width must be between 1 and 4000.", call. = FALSE)
   }
   dialect <- tolower(handle$target_dialect %||% "")
+  if (identical(dialect, "sqlite")) {
+    # SQLite's ordinary REAL-to-text cast is not an identity serialization.
+    # Preserve INTEGER text exactly and use the alternate-form-2 formatter for
+    # REALs (including adjacent doubles). Column-wide storage checks run before
+    # category reads; this expression does not choose a type from result rows.
+    # Integral int32/REAL spellings must also agree when GROUP BY chooses
+    # either storage class as its representative (the B3 channel).
+    return(paste0("CASE WHEN typeof(", expression, ") IN ('integer', 'real') AND ",
+                  expression, " BETWEEN -2147483647 AND 2147483647 AND ",
+                  expression, " = CAST(", expression, " AS INTEGER) THEN CAST(CAST(",
+                  expression, " AS INTEGER) AS TEXT) WHEN typeof(", expression,
+                  ") = 'real' THEN printf('%!.26g', ",
+                  expression, ") ELSE CAST(", expression, " AS TEXT) END"))
+  }
   type <- switch(dialect,
     mysql = paste0("CHAR(", width, ")"),
     bigquery = "STRING",

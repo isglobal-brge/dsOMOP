@@ -342,7 +342,8 @@
 # subqueries, UNION arms and CTEs. CTE bindings apply only within their SQL
 # scope; only an unqualified reference can resolve to one. In a server view,
 # stored routines are schema-qualified and cannot be certified as tables.
-.dsomopSnapshotSqlSources <- function(sql, schema, view = FALSE, sql_mode = "") {
+.dsomopSnapshotSqlSources <- function(sql, schema, view = FALSE, sql_mode = "",
+                                     check_functions = TRUE) {
   t <- .dsomopSnapshotSqlTokens(sql, sql_mode)
   n <- nrow(t)
   if (view) {
@@ -418,7 +419,7 @@
       if ((i > 1L && t$syntax[[i - 1L]] == ")") ||
           (i > 2L && t$word[[i - 1L]] == "AS" && t$syntax[[i - 2L]] == ")")) next
       call <- toupper(t$value[[i]])
-      if (!call %in% allowed ||
+      if ((check_functions && !call %in% allowed) ||
           (view && call == "UNIX_TIMESTAMP" && i + 2L <= n && t$syntax[[i + 2L]] == ")")) {
         stop("An unknown or stateful source function cannot be certified.")
       }

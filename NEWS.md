@@ -7,13 +7,20 @@
   numeric or text zero resolves to concept `0`.
   Cross-tab rows, columns and strata retain canonical identity keys alongside
   vocabulary labels for correct federated pooling. Missing vocabulary entries
-  retain their IDs. This changes presentation and identity matching only;
-  disclosure gates, suppression, banding and noise are unchanged.
+  retain their IDs. Canonical keys do not combine raw groups; count banding
+  and noise rules are unchanged.
 - Separately released raw levels sharing a concept key retain distinct labels
   with their raw level as a suffix. Inspect the per-site levels when pooling
   reports a duplicate key; separately banded counts are not merged.
 - Fractional numeric cross-tab strata now select the exact value that passed
   the stratum gate, preserving nearby fractional levels as separate slices.
+- SQLite category reads now choose a lossless numeric or text representation
+  from the whole source column, independently of scopes and suppression. Mixed text
+  and numeric storage, BLOBs, and incompatible INTEGER64/REAL mixtures are
+  refused; normalize the whole column to one lossless numeric or text type to
+  use these routes. This also applies to catalogue category and stratum reads.
+  Values, cross-tab cells, margins and reconstructed slices must each meet
+  `nfilter.subset` on their own population as well as the existing cell rules.
 
 Use dsOMOPClient 2.10.12 to pool these canonical identities across sites.
 

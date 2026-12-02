@@ -4982,6 +4982,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
   if (identical(unit, "person")) {
     # Count columns ARE person counts: small-cell suppression fully gates them.
     if (length(count_cols) > 0) {
+      df <- .categorySupportGate(df, count_cols)
       df <- .suppressSmallCounts(df, count_cols)
     } else if (strict) {
       stop("Disclosive: analysis '", entry$name, "' returns no identifiable ",
@@ -5025,6 +5026,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
       # SQL record entry: gate on the declared sibling person-count column.
       person_col <- intersect(disc$person_id_col %||% character(0), names(df))
       if (length(person_col) > 0) {
+        df <- .categorySupportGate(df, person_col)
         df <- .suppressSmallCounts(df, person_col)
         df <- .suppressSmallCounts(df, count_cols)
       } else if (strict) {
@@ -5043,6 +5045,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     # adapter contract, recognize conventional snake_case and camelCase names
     # so external packs fail closed rather than leaking an undeclared statistic.
     if (length(count_cols) > 0) {
+      df <- .categorySupportGate(df, disc$dist_count_col %||% count_cols)
       df <- .suppressSmallCounts(df, count_cols)
     }
     if (nrow(df) > 0L) {

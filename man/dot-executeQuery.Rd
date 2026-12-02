@@ -4,12 +4,14 @@
 \alias{.executeQuery}
 \title{Execute a SQL query and return a data frame}
 \usage{
-.executeQuery(handle, sql)
+.executeQuery(handle, sql, category_columns = character())
 }
 \arguments{
 \item{handle}{CDM handle}
 
 \item{sql}{Character; SQL to execute}
+
+\item{category_columns}{Additional category aliases requiring stable SQLite types.}
 }
 \value{
 Data frame

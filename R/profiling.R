@@ -820,6 +820,7 @@
   qualified <- tbl_row$qualified_name[1]
 
   # FROM + optional cohort scope (INNER JOIN on subject_id, as in prevalence).
+  .sqliteCategoryKind(handle, qualified, column)
   from_clause <- paste0(qualified, " AS t")
   if (!is.null(cohort_table) && has_person) {
     cohort_table <- .validateIdentifier(cohort_table, "cohort_table")
@@ -878,7 +879,8 @@
   # many records but only one or two individuals is disclosive and must be
   # dropped. The record count (n) is retained as a separate column.
   effective_limit <- min(as.integer(top_n), 500L)
-  value_expr <- if (isTRUE(column_info$is_concept)) paste0("t.", column) else
+  value_expr <- if (isTRUE(column_info$is_concept) ||
+                    identical(handle$target_dialect, "sqlite")) paste0("t.", column) else
     paste0("CAST(t.", column, " AS VARCHAR)")
   sql <- paste0(
     "SELECT ", value_expr, " AS value, ",
@@ -894,10 +896,8 @@
   # callers vary top_n. Suppress first, then rank only on the released count band
   # with the public categorical value as deterministic tie-breaker.
   translated <- .renderSql(handle, sql)
-  .dsomopSnapshotReadSql(handle, translated)
-  result <- .withDbReconnect(handle, function(conn) DBI::dbGetQuery(conn, translated))
-  names(result) <- tolower(names(result))
-  result <- .coerce_integer64(result)
+  result <- .executeQuery(handle, translated, category_columns = "value")
+  result <- .categorySupportGate(result, if (has_person) "n_persons" else "n")
   # Read concept identities in the driver's native type: a SQL text cast can
   # round a FLOAT to a different real concept ID. Keep raw levels internally
   # until suppression/ranking have selected the levels whose labels may leave.
@@ -1427,11 +1427,11 @@
   )
   having_sql <- if (has_person) {
     paste0(" HAVING ", person_count_expr, " >= ",
-           as.integer(settings$nfilter_tab), " AND ", record_count_expr,
+           as.integer(max(settings$nfilter_tab, settings$nfilter_subset)), " AND ", record_count_expr,
            " >= ", as.integer(settings$nfilter_tab))
   } else {
     paste0(" HAVING ", record_count_expr, " >= ",
-           as.integer(settings$nfilter_tab))
+           as.integer(max(settings$nfilter_tab, settings$nfilter_subset)))
   }
 
   sql <- paste0(
@@ -1448,10 +1448,8 @@
   # top_n/offset cannot reveal the exact order of concepts within one count band.
   translated <- paste0(.renderSql(handle, sql),
                        .paginationClause(handle$target_dialect, limit, offset))
-  .dsomopSnapshotReadSql(handle, translated)
-  result <- .withDbReconnect(handle, function(conn) DBI::dbGetQuery(conn, translated))
-  names(result) <- tolower(names(result))
-  result <- .coerce_integer64(result)
+  result <- .executeQuery(handle, translated)
+  result <- .categorySupportGate(result, if (has_person) "n_persons" else "n_records")
   if (nrow(result) == 0) return(NULL)
   if (!"n_persons" %in% names(result)) result$n_persons <- NA_real_
   result$source_table <- table
@@ -2500,6 +2498,8 @@
     )
     cat_result <- tryCatch(.executeQuery(handle, cat_sql),
                            error = function(e) NULL)
+    if (!is.null(cat_result)) cat_result <- .categorySupportGate(
+      cat_result, if (has_person_col) "n_persons" else "n")
 
     if (!is.null(cat_result) && nrow(cat_result) > 0) {
       # No level-count gate: only categories passing the distinct-person cell
@@ -2732,6 +2732,7 @@
 
       res <- tryCatch(.executeQuery(handle, sql), error = function(e) NULL)
       if (is.null(res) || nrow(res) == 0) next
+      res <- .categorySupportGate(res, if (has_person) "n_persons" else "n_records")
 
       res$table_name <- tbl_name
       res$concept_column <- ccol
@@ -2935,7 +2936,7 @@
 
   bp <- .buildBlueprint(handle)
   settings <- .omopDisclosureSettings()
-  t <- settings$nfilter_tab
+  t <- max(settings$nfilter_tab, settings$nfilter_subset)
 
   tbl_row <- bp$tables[bp$tables$table_name == table & bp$tables$present_in_db, ,
                        drop = FALSE]
@@ -2954,6 +2955,7 @@
   for (cc in c(row_col, col_col, stratify_by)) {
     if (!is.null(cc)) {
       info <- .profilerColumnInfo(bp, table, cc)
+      .sqliteCategoryKind(handle, qualified, cc)
       if (isTRUE(info$is_numeric_measure)) {
         stop("Cross-tab axes must be categorical; continuous column '", cc,
              "' requires protected binning first.", call. = FALSE)
@@ -3024,7 +3026,7 @@
     paste0("SELECT DISTINCT t.", stratify_by, " AS s FROM ",
            from_clause, where_sql, " ORDER BY t.", stratify_by)
   }
-  strata_levels <- .executeQuery(handle, .renderSql(handle, lv_sql))$s
+  strata_levels <- .executeQuery(handle, .renderSql(handle, lv_sql), category_columns = "s")$s
   strata_levels <- strata_levels[!is.na(strata_levels)]
 
   # Cap strata: extra levels are not returned (slice suppressed by omission).
@@ -3037,8 +3039,7 @@
   for (i in seq_along(strata_levels)) {
     lv <- strata_levels[i]
     lv_where <- paste0(where_sql, " AND t.", stratify_by, " = ",
-                       if (is.numeric(lv)) .predicateNumericLiteral(lv, "stratum value") else
-                         .quoteLiteral(lv, handle))
+                       .categorySliceLiteral(handle, qualified, stratify_by, lv))
 
     slice <- tryCatch(
       .crossTabOneSlice(handle, from_clause, lv_where, row_col, col_col,
@@ -3082,6 +3083,10 @@
   n_rows_lv <- .executeQuery(handle, .renderSql(handle, rl_sql))$n[1]
   n_cols_lv <- .executeQuery(handle, .renderSql(handle, cl_sql))$n[1]
   n_total   <- .executeQuery(handle, .renderSql(handle, nt_sql))$n[1]
+  # Recheck the population selected by the final slice predicate. The level
+  # HAVING gate is not proof about a subsequently reconstructed WHERE clause.
+  .assertMinPersons(n_persons = n_total)
+  t <- max(t, settings$nfilter_subset)
   # Concept axes are categorical codes: only levels whose marginal support
   # clears nfilter_tab are released (below) and small cells are suppressed, so
   # unreleased rare codes do not refuse the supported ones. Other axes (dates,
@@ -3145,6 +3150,23 @@
          "axis.", call. = FALSE)
   }
 
+  # Axis filtering changes the population represented by the matrix. Recheck
+  # that intersection, including each margin's distinct-person support; sums
+  # of per-cell supports can double-count people in record/multivalued tables.
+  qualified <- bp$tables$qualified_name[match(table, bp$tables$table_name)]
+  retained_where <- paste0(where_sql, " AND ",
+    .categoryInPredicate(handle, qualified, row_col, row_levels), " AND ",
+    .categoryInPredicate(handle, qualified, col_col, col_levels))
+  retained_n <- .executeQuery(handle, .renderSql(handle, paste0(
+    "SELECT ", total_expr, " AS n FROM ", from_clause, retained_where)))$n[1]
+  .assertMinPersons(n_persons = retained_n)
+  margin_support <- function(column, levels) {
+    res <- .executeQuery(handle, .renderSql(handle, paste0(
+      "SELECT t.", column, " AS level_v, ", total_expr, " AS n FROM ",
+      from_clause, retained_where, " GROUP BY t.", column)))
+    res$n[match(levels, res$level_v)]
+  }
+
   M <- matrix(0L, nrow = length(row_levels), ncol = length(col_levels),
               dimnames = list(as.character(row_levels), as.character(col_levels)))
   P <- if (person_cell_support) {
@@ -3186,6 +3208,10 @@
     counts     = sup$matrix
   )
   if (isTRUE(band_margins)) {
+    row_support <- margin_support(row_col, row_levels)
+    col_support <- margin_support(col_col, col_levels)
+    sup$row_margins[is.na(row_support) | row_support < t] <- NA_real_
+    sup$col_margins[is.na(col_support) | col_support < t] <- NA_real_
     out$row_margins <- stats::setNames(sup$row_margins, row_labels)
     out$col_margins <- stats::setNames(sup$col_margins, col_labels)
     out$grand_total <- sup$grand_total

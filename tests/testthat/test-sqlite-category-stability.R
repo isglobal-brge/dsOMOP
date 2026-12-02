@@ -1,0 +1,230 @@
+# Round-2 privacy probes: the type decision belongs to the whole column,
+# including rows outside the scope and groups that will be suppressed.
+.r2_handle <- function(affinity = "", mixed = TRUE) {
+  h <- create_test_handle(n_persons = 320)
+  DBI::dbExecute(h$conn, "ALTER TABLE person RENAME TO person_old")
+  DBI::dbExecute(h$conn, paste0("CREATE TABLE person (person_id INTEGER, ",
+    "gender_concept_id INTEGER, ethnicity_concept_id INTEGER, race_concept_id ", affinity, ")"))
+  DBI::dbExecute(h$conn, paste0("INSERT INTO person SELECT person_id, ",
+    "CASE WHEN person_id % 4 < 2 THEN 8507 ELSE 8532 END, ",
+    "CASE WHEN person_id % 2 = 0 THEN 38003563 ELSE 38003564 END, ",
+    "CASE WHEN person_id % 8 < 4 THEN '' ELSE 'UNK' END FROM person_old"))
+  DBI::dbExecute(h$conn, "DROP TABLE person_old")
+  if (mixed) DBI::dbExecute(h$conn,
+    "UPDATE person SET race_concept_id = 8527 WHERE person_id IN (2, 3)")
+  h
+}
+
+test_that("R2-1 mixed SQLite categories are refused independently of scope", {
+  withr::local_options(list(nfilter.subset = 5, nfilter.tab = 3))
+  for (affinity in c("", "INTEGER")) {
+    h <- .r2_handle(affinity)
+    tryCatch({
+      for (scope in list(NULL, 8507L, 8532L)) {
+        expect_error(.profileValueCounts(h, "person", "race_concept_id",
+          concept_id = scope, concept_col = "gender_concept_id"), "mixed SQLite storage")
+      }
+    }, finally = cleanup_handle(h))
+  }
+  h <- .r2_handle(mixed = FALSE)
+  on.exit(cleanup_handle(h))
+  expect_setequal(.profileValueCounts(h, "person", "race_concept_id")$value,
+                  c("", "UNK"))
+})
+
+test_that("R2-2 a gated text stratum cannot select an ungated numeric population", {
+  h <- .r2_handle()
+  on.exit(cleanup_handle(h))
+  DBI::dbExecute(h$conn, "UPDATE person SET race_concept_id = CASE WHEN person_id <= 260 THEN 8527 WHEN person_id <= 300 THEN 'UNK' ELSE 0 END")
+  withr::local_options(list(nfilter.subset = 25, nfilter.tab = 3))
+  expect_error(.profileCrossTab(h, "person", "gender_concept_id", "ethnicity_concept_id",
+    stratify_by = "race_concept_id", band_margins = TRUE), "mixed SQLite storage")
+})
+
+test_that("R2-3 cross-tab refusal is column-wide, never stratum-dependent", {
+  h <- .r2_handle()
+  on.exit(cleanup_handle(h))
+  withr::local_options(list(nfilter.subset = 5, nfilter.tab = 3))
+  expect_error(.profileCrossTab(h, "person", "race_concept_id", "ethnicity_concept_id",
+    stratify_by = "gender_concept_id"), "mixed SQLite storage")
+  control <- .r2_handle(mixed = FALSE)
+  on.exit(cleanup_handle(control), add = TRUE)
+  out <- .profileCrossTab(control, "person", "race_concept_id", "ethnicity_concept_id",
+                          stratify_by = "gender_concept_id")
+  expect_setequal(out$strata_keys, c("8507", "8532"))
+})
+
+test_that("every reconstructed cross-tab slice checks its own population", {
+  h <- .r2_handle(mixed = FALSE)
+  on.exit(cleanup_handle(h))
+  withr::local_options(list(nfilter.subset = 25, nfilter.tab = 3))
+  expect_error(.crossTabOneSlice(h, "person AS t", " WHERE t.person_id <= 20",
+    "gender_concept_id", "ethnicity_concept_id", "COUNT(DISTINCT t.person_id)",
+    "persons", 3, TRUE, .buildBlueprint(h), "person"), "Disclosive")
+})
+
+test_that("value and cross-tab cell populations independently meet nfilter.subset", {
+  h <- .r2_handle(mixed = FALSE)
+  on.exit(cleanup_handle(h))
+  DBI::dbExecute(h$conn, "UPDATE person SET race_concept_id = CASE WHEN person_id <= 20 THEN 'small' ELSE 'large' END")
+  withr::local_options(list(nfilter.subset = 25, nfilter.tab = 3))
+  vc <- .profileValueCounts(h, "person", "race_concept_id")
+  expect_identical(vc$value, "large")
+  expect_equal(vc$n_persons, 300)
+  # Every marginal has enough support, but each cell has only 20 people.
+  slice <- .crossTabOneSlice(h, "person AS t", " WHERE t.person_id <= 80",
+    "gender_concept_id", "ethnicity_concept_id", "COUNT(DISTINCT t.person_id)",
+    "persons", 3, TRUE, .buildBlueprint(h), "person")
+  expect_true(all(is.na(slice$counts)))
+  expect_equal(slice$grand_total, 80)
+})
+
+test_that("filtered cross-tab margins recheck people, not record or cell sums", {
+  h <- .r2_handle(mixed = FALSE)
+  on.exit(cleanup_handle(h))
+  people <- data.frame(person_id = 1:110,
+    race_concept_id = rep(c("A", "B"), c(30, 80)),
+    ethnicity_concept_id = rep(c(101, 103, 101, 102), c(20, 10, 40, 40)))
+  DBI::dbWriteTable(h$conn, "person", people, overwrite = TRUE)
+  withr::local_options(list(nfilter.subset = 25, nfilter.tab = 3))
+  for (mode in c("persons", "records")) {
+    if (mode == "records") DBI::dbAppendTable(h$conn, "person", people[rep(1:20, 2), ])
+    out <- .profileCrossTab(h, "person", "race_concept_id", "ethnicity_concept_id",
+                            count_mode = mode, band_margins = TRUE)
+    expect_true(is.na(out$row_margins[match("A", out$row_keys)]))
+    expect_equal(out$row_margins[match("B", out$row_keys)], c(B = 80))
+    expect_false("103" %in% out$col_keys)
+  }
+})
+
+test_that("subset suppression precedes prevalence pagination", {
+  h <- .r2_handle(mixed = FALSE)
+  on.exit(cleanup_handle(h))
+  people <- data.frame(person_id = c(rep(1:20, 100), 21:120),
+                       race_concept_id = c(rep(8516, 2000), rep(8527, 100)))
+  DBI::dbWriteTable(h$conn, "person", people, overwrite = TRUE)
+  withr::local_options(list(nfilter.subset = 25, nfilter.tab = 3))
+  out <- .profileConceptPrevalence(h, "person", concept_col = "race_concept_id",
+                                  metric = "records", top_n = 1)
+  expect_equal(out$concept_id, 8527)
+  expect_equal(out$n_persons, 100)
+})
+
+test_that("SQLite categories retain exact numeric identities in every result scope", {
+  h <- .r2_handle(mixed = FALSE)
+  on.exit(cleanup_handle(h))
+  DBI::dbExecute(h$conn, "UPDATE person SET race_concept_id = CASE WHEN person_id <= 100 THEN 4329847 WHEN person_id <= 200 THEN 4329850 ELSE 8532.500000000002 END")
+  all <- .executeQuery(h, "SELECT race_concept_id FROM person")$race_concept_id
+  for (predicate in c("person_id <= 100", "person_id > 100 AND person_id <= 200", "person_id > 200")) {
+    subset <- .executeQuery(h, paste("SELECT race_concept_id FROM person WHERE", predicate))$race_concept_id
+    expect_type(subset, "double")
+    expect_true(all(unique(subset) %in% unique(all)))
+  }
+  expect_setequal(.conceptIdKey(unique(all)), c("4329847", "4329850", "8532.5000000000018"))
+  # int64 must never pass through double, including when a scope contains only
+  # the small integer. Incompatible REAL/int64 storage is refused table-wide.
+  DBI::dbExecute(h$conn, "UPDATE person SET race_concept_id = CASE WHEN person_id <= 100 THEN 9007199254740993 ELSE 1 END")
+  out <- .executeQuery(h, "SELECT DISTINCT race_concept_id FROM person")$race_concept_id
+  expect_setequal(out, c("1", "9007199254740993"))
+  expect_identical(.executeQuery(h, "SELECT DISTINCT race_concept_id FROM person WHERE person_id > 100")$race_concept_id, "1")
+  DBI::dbExecute(h$conn, "UPDATE person SET race_concept_id = 1.5 WHERE person_id = 320")
+  expect_error(.executeQuery(h, "SELECT race_concept_id FROM person WHERE person_id > 100 AND person_id < 320"), "mixed SQLite storage")
+  DBI::dbExecute(h$conn, "UPDATE person SET race_concept_id = -2147483648 WHERE person_id <= 100")
+  expect_error(.executeQuery(h, "SELECT race_concept_id FROM person WHERE person_id > 100"), "mixed SQLite storage")
+})
+
+test_that("catalogue and streamed category reads share whole-column checks", {
+  h <- .r2_handle()
+  on.exit(cleanup_handle(h))
+  expect_error(.profileConceptPrevalence(h, "person", concept_col = "race_concept_id"),
+               "mixed SQLite storage")
+  sql <- "WITH categories AS (SELECT race_concept_id AS stratum_id FROM person WHERE person_id > 3) SELECT stratum_id, COUNT(*) AS count_value FROM categories GROUP BY stratum_id"
+  expect_error(.executeQuery(h, sql), "mixed SQLite storage")
+  expect_error(.dsomopStreamQuery(h, sql, function(x) stop("callback must not run")),
+               "mixed SQLite storage")
+  # A live catalogue adapter and its final per-cell person gate.
+  DBI::dbExecute(h$conn, "UPDATE person SET gender_concept_id = 'UNK' WHERE person_id > 20")
+  entry <- .omopAnalysisDemoEntries(h)[[1L]]
+  expect_error(entry$compute$fn(h, list(scoped_cohort = NULL), list()), "mixed SQLite storage")
+  withr::local_options(list(nfilter.subset = 25, nfilter.tab = 3))
+  result <- .omopAnalysisGate(h, data.frame(gender_concept_id = c("0", "UNK"),
+    gender_name = c("zero", "unknown"), n_persons = c(20, 300)), entry)
+  expect_identical(result$gender_concept_id, "UNK")
+})
+
+test_that("text numeric spellings remain separate raw SQLite categories", {
+  h <- .r2_handle(mixed = FALSE)
+  on.exit(cleanup_handle(h))
+  DBI::dbExecute(h$conn, "UPDATE person SET race_concept_id = CASE WHEN person_id <= 160 THEN '8516' ELSE '08516' END")
+  withr::local_options(list(nfilter.subset = 25, nfilter.tab = 3))
+  out <- .profileCrossTab(h, "person", "gender_concept_id", "ethnicity_concept_id",
+                          stratify_by = "race_concept_id", band_margins = TRUE)
+  expect_length(out$strata, 2)
+  expect_identical(out$strata_keys, c("8516", "8516"))
+  expect_equal(vapply(out$strata, function(x) x$grand_total, 0),
+               setNames(c(160, 160), names(out$strata)))
+  expect_false(anyDuplicated(names(out$strata)) > 0)
+})
+
+test_that("SQLite SQL text formatting never rounds a concept into another ID", {
+  h <- .r2_handle(mixed = FALSE)
+  on.exit(cleanup_handle(h))
+  DBI::dbExecute(h$conn, "UPDATE person SET race_concept_id = CASE WHEN person_id <= 160 THEN 4329847.0 ELSE 4329847.000000001 END")
+  sql <- paste0("SELECT DISTINCT ", .omopTextCastSql(h, "race_concept_id"), " AS value FROM person")
+  out <- .executeQuery(h, sql)$value
+  expect_length(unique(out), 2)
+  expect_equal(sum(.conceptIdKey(out) == "4329847"), 1)
+  expect_false(any(.conceptIdKey(out) == "4329850"))
+  DBI::dbExecute(h$conn, "UPDATE person SET race_concept_id = 4329847 WHERE person_id = 1")
+  expect_identical(.executeQuery(h, paste0("SELECT ", .omopTextCastSql(h, "race_concept_id"),
+    " AS value FROM person WHERE person_id <= 2"))$value, rep("4329847", 2))
+  DBI::dbExecute(h$conn, "UPDATE person SET race_concept_id = x'554e4b' WHERE person_id = 320")
+  expect_error(.executeQuery(h, "SELECT race_concept_id FROM person WHERE person_id < 160"),
+               "mixed SQLite storage")
+})
+
+test_that("the round-2 populations remain exact on the live DuckDB driver", {
+  skip_if_not_installed("duckdb")
+  source <- .r2_handle(mixed = FALSE)
+  on.exit(cleanup_handle(source))
+  conn <- DBI::dbConnect(duckdb::duckdb(), dbdir = ":memory:")
+  on.exit(DBI::dbDisconnect(conn, shutdown = TRUE), add = TRUE)
+  for (table in DBI::dbListTables(source$conn))
+    DBI::dbWriteTable(conn, table, DBI::dbReadTable(source$conn, table))
+  h <- .ws4_handle_on(conn, "duckdb", "duckdb", "main")
+  withr::local_options(list(nfilter.subset = 5, nfilter.tab = 3))
+  # A static TEXT column represents all codes as text. The hidden code must
+  # have no influence on the identity of the two released junk categories.
+  DBI::dbExecute(conn, "UPDATE person SET race_concept_id = '8527' WHERE person_id IN (2, 3)")
+  for (scope in list(NULL, 8507L, 8532L)) {
+    out <- .profileValueCounts(h, "person", "race_concept_id", concept_id = scope,
+                               concept_col = "gender_concept_id")
+    expect_setequal(out$value, c("", "UNK"))
+  }
+  out <- .profileCrossTab(h, "person", "race_concept_id", "ethnicity_concept_id",
+                          stratify_by = "gender_concept_id")
+  expect_setequal(out$strata_keys, c("8507", "8532"))
+
+  options(nfilter.subset = 25)
+  DBI::dbExecute(conn, "UPDATE person SET race_concept_id = CASE WHEN person_id <= 240 THEN '8527' WHEN person_id <= 300 THEN 'UNK' ELSE '0' END")
+  out <- .profileCrossTab(h, "person", "gender_concept_id", "ethnicity_concept_id",
+                          stratify_by = "race_concept_id", band_margins = TRUE)
+  expect_setequal(out$strata_keys, c("8527", "UNK"))
+  expect_equal(out$strata[[match("UNK", out$strata_keys)]]$grand_total, 60)
+  expect_true(all(is.na(out$strata[[match("UNK", out$strata_keys)]]$counts)))
+  # REAL identities bypass SQL text formatting on static-type drivers too.
+  DBI::dbExecute(conn, "UPDATE person SET race_concept_id = '8532'")
+  DBI::dbExecute(conn, "ALTER TABLE person ALTER COLUMN race_concept_id TYPE DOUBLE")
+  DBI::dbExecute(conn, "UPDATE person SET race_concept_id = CASE WHEN person_id <= 20 THEN 8532 WHEN person_id <= 140 THEN 8532.5 ELSE 8532.500000000002 END")
+  h$blueprint <- NULL
+  out <- .profileCrossTab(h, "person", "gender_concept_id", "ethnicity_concept_id",
+                          stratify_by = "race_concept_id", band_margins = TRUE)
+  expect_identical(out$strata_keys, c("8532.5", "8532.5000000000018"))
+  expect_equal(vapply(out$strata, function(s) s$grand_total, 0),
+               setNames(c(120, 180), names(out$strata)))
+  expect_equal(lapply(out$strata, function(s) unname(s$counts)),
+               setNames(list(matrix(30, 2, 2), matrix(45, 2, 2)), names(out$strata)))
+  DBI::dbExecute(conn, "UPDATE person SET race_concept_id = CASE WHEN person_id <= 160 THEN 4329847.0 ELSE 4329850.0 END")
+  expect_setequal(.profileValueCounts(h, "person", "race_concept_id")$value,
+                  c("4329847", "4329850"))
+})

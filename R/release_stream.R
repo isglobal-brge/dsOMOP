@@ -2,6 +2,7 @@
 # owner-only and SQLite's working cache is bounded. Cursors fetch fixed chunks.
 .dsomopStreamQuery <- function(handle, sql, callback, size = 2048L) {
   .dsomopSnapshotReadSql(handle, sql)
+  category_types <- .sqliteCategoryReadGuard(handle, sql)
   conn <- .conn(handle)
   result <- DBI::dbSendQuery(conn, sql)
   on.exit(DBI::dbClearResult(result), add = TRUE)
@@ -9,7 +10,7 @@
     chunk <- DBI::dbFetch(result, n = size)
     if (!nrow(chunk)) break
     names(chunk) <- tolower(names(chunk))
-    callback(.coerce_integer64(chunk))
+    callback(.coerce_integer64(.categoryReadValues(handle, chunk, types = category_types)))
   }
   invisible(NULL)
 }

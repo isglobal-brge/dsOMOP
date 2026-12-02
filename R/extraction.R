@@ -1801,12 +1801,15 @@
 #'
 #' @param handle CDM handle
 #' @param sql Character; SQL to execute
+#' @param category_columns Additional category aliases requiring stable SQLite types.
 #' @return Data frame
 #' @keywords internal
-.executeQuery <- function(handle, sql) {
+.executeQuery <- function(handle, sql, category_columns = character()) {
   .dsomopSnapshotReadSql(handle, sql)
+  category_types <- .sqliteCategoryReadGuard(handle, sql)
   result <- .withDbReconnect(handle, function(conn) DBI::dbGetQuery(conn, sql))
   names(result) <- tolower(names(result))
+  result <- .categoryReadValues(handle, result, category_columns, category_types)
   .coerce_integer64(result)
 }
 

@@ -78,7 +78,8 @@ test_that("F3 concept values bypass lossy SQL text formatting", {
 test_that("F4 fractional strata filter the exact population that passed the gate", {
   # The integral group fails the stratum gate but passes every in-slice cell
   # gate. Truncating either released fraction would disclose that wrong slice.
-  levels <- rep(c(8532, 8532.5, 8532.500000000002), c(20, 40, 60))
+  # Each visible cell also satisfies the round-2 nfilter.subset requirement.
+  levels <- rep(c(8532, 8532.5, 8532.500000000002), c(20, 120, 160))
   handle <- .review_profile_handle(levels)
   on.exit(cleanup_handle(handle))
   withr::local_options(list(nfilter.subset = 25, nfilter.tab = 3))
@@ -88,5 +89,5 @@ test_that("F4 fractional strata filter the exact population that passed the gate
   expect_length(result$strata, 2)
   expect_equal(anyDuplicated(names(result$strata)), 0L)
   expect_equal(lapply(result$strata, function(s) unname(s$counts)),
-    setNames(list(matrix(10, 2, 2), matrix(15, 2, 2)), names(result$strata)))
+    setNames(list(matrix(30, 2, 2), matrix(40, 2, 2)), names(result$strata)))
 })
