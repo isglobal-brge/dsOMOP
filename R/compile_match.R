@@ -296,12 +296,13 @@
                                field = NULL) {
   sql <- .buildStatement(ctx, final, select = select, dialect = .compileDialect(ctx))
   n <- as.numeric(cap) + 1
-  .dsomopSnapshotReadSql(ctx[["handle"]], sql)
+  normalize <- .categoryQueryBoundary(ctx[["handle"]], sql)
   rows <- .withDbReconnect(ctx[["handle"]], function(conn) {
     res <- DBI::dbSendQuery(conn, sql)
     on.exit(DBI::dbClearResult(res), add = TRUE)
     DBI::dbFetch(res, n = n)
   })
+  rows <- normalize(rows)
   names(rows) <- tolower(names(rows))
   if (nrow(rows) > cap) {
     .compileReject("the matching realisation exceeds the server cap (max_candidates, dsomop.max_memory_rows)",

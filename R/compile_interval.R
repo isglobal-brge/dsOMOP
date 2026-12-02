@@ -776,13 +776,14 @@
 #' @return data.frame (lower-case names, integer64 coerced as .executeQuery()).
 #' @keywords internal
 .fetchBounded <- function(handle, sql, cap, reject) {
-  .dsomopSnapshotReadSql(handle, sql)
+  normalize <- .categoryQueryBoundary(handle, sql)
   rows <- .withDbReconnect(handle, function(conn) {
     res <- DBI::dbSendQuery(conn, sql)
     on.exit(DBI::dbClearResult(res), add = TRUE)
     DBI::dbFetch(res, n = cap + 1)
   })
   if (nrow(rows) > cap) reject()
+  rows <- normalize(rows)
   names(rows) <- tolower(names(rows))
   .coerce_integer64(rows)
 }

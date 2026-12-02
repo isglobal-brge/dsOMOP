@@ -710,13 +710,7 @@
   }
   statement <- trimws(as.character(statements[[1L]]))
   .assertOhdsiReadOnlySql(statement, dbms = handle$dbms)
-  .dsomopSnapshotReadSql(handle, statement)
-  .coerce_integer64(
-    .withDbReconnect(
-      handle,
-      function(conn) DBI::dbGetQuery(conn, statement)
-    )
-  )
+  .coerce_integer64(.readCategoryQuery(handle, statement))
 }
 
 # --- Core SQL Execution ---
@@ -757,9 +751,7 @@
 .querySql <- function(handle, sql, ...) {
   rendered <- .sql_render(sql, ...)
   translated <- .sql_translate(rendered, handle$target_dialect)
-  .dsomopSnapshotReadSql(handle, translated)
-  .coerce_integer64(
-    .withDbReconnect(handle, function(conn) DBI::dbGetQuery(conn, translated)))
+  .coerce_integer64(.readCategoryQuery(handle, translated))
 }
 
 #' Render and translate SQL (returns SQL string, no execution)

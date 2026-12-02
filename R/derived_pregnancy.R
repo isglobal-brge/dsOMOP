@@ -393,9 +393,12 @@
     DBI::dbExecute(conn, "CREATE INDEX pregnancy_person ON events(person_id)")
     if (DBI::dbGetQuery(conn, "SELECT COUNT(*) AS n FROM (SELECT person_id FROM persons GROUP BY person_id HAVING COUNT(*) > 1)")$n > 0)
       stop("HIP persons need unique person_id, gender_concept_id and year_of_birth.", call. = FALSE)
+    spool <- .categoryConnectionHandle(conn)
+    normalize_person <- .categoryQueryBoundary(spool, "SELECT * FROM persons")
+    normalize_event <- .categoryQueryBoundary(spool, "SELECT * FROM events")
     parts <- list(); last <- 0
     repeat {
-      person <- DBI::dbGetQuery(conn, paste0("SELECT rowid AS input_row, * FROM persons WHERE rowid > ", last, " ORDER BY rowid LIMIT 1"))
+      person <- normalize_person(DBI::dbGetQuery(conn, paste0("SELECT rowid AS input_row, * FROM persons WHERE rowid > ", last, " ORDER BY rowid LIMIT 1")))
       if (!nrow(person)) break
       last <- person$input_row
       month <- if (is.na(person$month_of_birth)) 1 else person$month_of_birth
@@ -413,7 +416,7 @@
         "(PARTITION BY event_date ORDER BY week DESC, concept_id) AS rn FROM eligible WHERE week IS NOT NULL) ",
         "SELECT person_id, concept_id, event_date, value_as_number FROM outcomes WHERE rn = 1 UNION ",
         "SELECT person_id, concept_id, event_date, value_as_number FROM gestation WHERE rn = 1")
-      events <- DBI::dbGetQuery(conn, sql, params = list(person$person_id, limits[1L], limits[2L]))
+      events <- normalize_event(DBI::dbGetQuery(conn, sql, params = list(person$person_id, limits[1L], limits[2L])))
       if (!nrow(events)) next
       part <- .derivedPregnancyEpisodes(events, person, concepts, include_gestation, age_bounds)
       if (nrow(part)) parts[[length(parts) + 1L]] <- part

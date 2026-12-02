@@ -898,10 +898,7 @@
 #' @return Invisible NULL.
 #' @keywords internal
 .dsomopSnapshotMaterializeTemp <- function(handle, name, select_sql) {
-  .dsomopSnapshotReadSql(handle, select_sql)
-  rows <- .dsomopSnapshotRun(handle, function(conn) {
-    DBI::dbGetQuery(conn, select_sql)
-  })
+  rows <- .readCategoryQuery(handle, select_sql)
   names(rows) <- tolower(names(rows))
   if (!ncol(rows)) {
     stop("A temporary table needs at least one column.", call. = FALSE)

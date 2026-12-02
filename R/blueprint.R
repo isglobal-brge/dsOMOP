@@ -2597,9 +2597,7 @@
     sql <- .renderSql(handle,
       "SELECT TOP 1 * FROM @qualified",
       qualified = qualified)
-    .dsomopSnapshotReadSql(handle, sql)
-    result <- .coerce_integer64(
-      .withDbReconnect(handle, function(conn) DBI::dbGetQuery(conn, sql)))
+    result <- .coerce_integer64(.readCategoryQuery(handle, sql))
     if (nrow(result) == 0) return(NULL)
 
     names(result) <- tolower(names(result))

@@ -948,14 +948,14 @@
     stop("chunk_size must be one integer from 1 to 1,000,000.",
          call. = FALSE)
   }
-  .dsomopSnapshotReadSql(handle, compiled$sql)
+  normalize <- .categoryQueryBoundary(handle, compiled$sql)
   result <- .withDbReconnect(handle, function(conn) {
     machine <- .newMultistateStreamTransformer(compiled, max_rows = max_rows)
     rs <- DBI::dbSendQuery(conn, compiled$sql)
     on.exit(if (.dbIsValid(rs)) try(DBI::dbClearResult(rs), silent = TRUE), add = TRUE)
     chunks <- list()
     repeat {
-      chunk <- DBI::dbFetch(rs, n = as.integer(chunk_number))
+      chunk <- normalize(DBI::dbFetch(rs, n = as.integer(chunk_number)))
       if (nrow(chunk) == 0L) break
       names(chunk) <- tolower(names(chunk))
       chunk <- .coerce_integer64(chunk, stable = TRUE)

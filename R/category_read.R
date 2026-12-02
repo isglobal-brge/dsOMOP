@@ -35,7 +35,7 @@
 # and bounded streams. Inspect generated SQL tokens, never strings or released
 # rows. Derived tables/CTEs are traversed by the existing source parser. A view
 # is checked over its entire exposed column, without the caller's predicates.
-.sqliteCategoryReadGuard <- function(handle, sql) {
+.sqliteCategoryReadGuard <- function(handle, sql, category_columns = character()) {
   if (!identical(tolower(handle$target_dialect), "sqlite")) return(invisible(NULL))
   # Schema-only reads cannot expose or coerce category values.
   if (grepl("\\bLIMIT\\s+0\\s*;?\\s*$", sql, ignore.case = TRUE, perl = TRUE))
@@ -44,7 +44,18 @@
   tokens <- .dsomopSnapshotSqlTokens(sql, mode)
   category_name <- .categoryColumnName
   identifiers <- tolower(tokens$value[tokens$id])
-  wanted <- unique(identifiers[category_name(identifiers)])
+  wanted <- union(identifiers[category_name(identifiers)], tolower(category_columns))
+  # A reviewed reader may expose an ordinary source column as a category.
+  # Follow raw aliases backwards before inspecting the whole source column.
+  repeat {
+    previous <- wanted
+    for (i in which(tokens$word == "AS")) {
+      if (i > 1L && i < nrow(tokens) && tokens$id[i - 1L] && tokens$id[i + 1L] &&
+          tolower(tokens$value[i + 1L]) %in% wanted)
+        wanted <- union(wanted, tolower(tokens$value[i - 1L]))
+    }
+    if (identical(previous, wanted)) break
+  }
   previous <- c("", head(tokens$syntax, -1L))
   previous_word <- c("", head(tokens$word, -1L))
   star <- any(tokens$syntax == "*" & (previous == "." | previous_word == "SELECT"))
@@ -108,6 +119,9 @@
 # Static-type drivers stay native.
 .categoryReadValues <- function(handle, result, columns = character(), types = character()) {
   if (!identical(tolower(handle$target_dialect), "sqlite")) return(result)
+  original_names <- names(result)
+  names(result) <- tolower(original_names)
+  columns <- tolower(columns)
   columns <- union(columns, names(result)[.categoryColumnName(names(result)) |
     names(result) %in% names(types)])
   for (column in intersect(columns, names(result))) {
@@ -124,7 +138,31 @@
     }
     result[[column]] <- out
   }
+  names(result) <- original_names
   result
+}
+
+# Prepare once before opening a cursor. All chunks (including an empty schema)
+# use the same whole-column decision. Callers retain their existing integer64
+# policy for non-category columns and their existing name-casing contract.
+.categoryQueryBoundary <- function(handle, sql, category_columns = character()) {
+  .dsomopSnapshotReadSql(handle, sql)
+  category_types <- .sqliteCategoryReadGuard(handle, sql, category_columns)
+  function(result) .categoryReadValues(handle, result, category_columns, category_types)
+}
+
+# Connection-only readers use this for request-private spools and staged
+# exports. Other DBI drivers already have static column types.
+.categoryConnectionHandle <- function(conn) {
+  list(conn = conn, target_dialect = if (inherits(conn, "SQLiteConnection")) "sqlite" else "")
+}
+
+.readCategoryQuery <- function(handle, sql, category_columns = character(), params = NULL) {
+  normalize <- .categoryQueryBoundary(handle, sql, category_columns)
+  result <- .withDbReconnect(handle, function(conn) {
+    if (is.null(params)) DBI::dbGetQuery(conn, sql) else DBI::dbGetQuery(conn, sql, params = params)
+  })
+  normalize(result)
 }
 
 .categorySliceLiteral <- function(handle, qualified, column, value) {

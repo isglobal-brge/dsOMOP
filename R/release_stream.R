@@ -1,16 +1,15 @@
 # Request-local spill storage. No patient data survives the call; files are
 # owner-only and SQLite's working cache is bounded. Cursors fetch fixed chunks.
 .dsomopStreamQuery <- function(handle, sql, callback, size = 2048L) {
-  .dsomopSnapshotReadSql(handle, sql)
-  category_types <- .sqliteCategoryReadGuard(handle, sql)
+  normalize <- .categoryQueryBoundary(handle, sql)
   conn <- .conn(handle)
   result <- DBI::dbSendQuery(conn, sql)
   on.exit(DBI::dbClearResult(result), add = TRUE)
   repeat {
-    chunk <- DBI::dbFetch(result, n = size)
+    chunk <- normalize(DBI::dbFetch(result, n = size))
     if (!nrow(chunk)) break
     names(chunk) <- tolower(names(chunk))
-    callback(.coerce_integer64(.categoryReadValues(handle, chunk, types = category_types)))
+    callback(.coerce_integer64(chunk))
   }
   invisible(NULL)
 }
@@ -50,7 +49,7 @@
   K <- owner$cap; frac <- owner$allocation
   grid <- owner$value_grid %||% .dsomopReleaseRecordValueGrid()
   cells <- .dsomopReleaseBinKeys(grid)
-  groups <- DBI::dbGetQuery(conn, paste0("SELECT stratum, COUNT(DISTINCT token) AS n FROM contributions ",
+  groups <- .readCategoryQuery(.categoryConnectionHandle(conn), paste0("SELECT stratum, COUNT(DISTINCT token) AS n FROM contributions ",
     "GROUP BY stratum HAVING COUNT(DISTINCT token) >= ", support$floor))
   groups <- groups[order(groups$stratum), , drop = FALSE]
   rows <- hist <- vector("list", nrow(groups))
@@ -130,7 +129,7 @@
     built <- .dsomopReleaseRecordSql(conn, route$policy, route$protection, owner)
     st <- built$strata; out <- .omopAchillesCompleteEmpty(TRUE)
     if (nrow(st)) {
-      labels <- DBI::dbGetQuery(conn, paste0("SELECT l.* FROM labels l JOIN (SELECT stratum FROM contributions ",
+      labels <- .readCategoryQuery(.categoryConnectionHandle(conn), paste0("SELECT l.* FROM labels l JOIN (SELECT stratum FROM contributions ",
         "GROUP BY stratum HAVING COUNT(DISTINCT token) >= ", .dsomopReleaseSupport()$floor,
         ") admitted ON admitted.stratum = l.stratum"))
       out <- data.frame(analysis_id = row$analysis_id,

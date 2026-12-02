@@ -140,6 +140,7 @@ test_that("catalogue and streamed category reads share whole-column checks", {
                "mixed SQLite storage")
   sql <- "WITH categories AS (SELECT race_concept_id AS stratum_id FROM person WHERE person_id > 3) SELECT stratum_id, COUNT(*) AS count_value FROM categories GROUP BY stratum_id"
   expect_error(.executeQuery(h, sql), "mixed SQLite storage")
+  expect_error(.querySql(h, sql), "mixed SQLite storage")
   expect_error(.dsomopStreamQuery(h, sql, function(x) stop("callback must not run")),
                "mixed SQLite storage")
   # A live catalogue adapter and its final per-cell person gate.
@@ -158,6 +159,9 @@ test_that("nested category aliases and empty UNION arms cannot change result typ
   for (predicate in c("1 = 1", "1 = 0", "gender_concept_id = 8507")) {
     sql <- paste0("SELECT middle AS final FROM (SELECT gender_concept_id AS middle FROM person WHERE ", predicate, ") x")
     expect_type(.executeQuery(h, sql)$final, "double")
+    named <- .querySql(h, paste0("SELECT gender_concept_id AS Gender FROM person WHERE ", predicate))
+    expect_identical(names(named), "Gender")
+    expect_type(named$Gender, "double")
   }
   for (predicate in c("1 = 1", "1 = 0")) {
     sql <- paste0("SELECT gender_concept_id AS category FROM person WHERE ", predicate,
@@ -166,6 +170,67 @@ test_that("nested category aliases and empty UNION arms cannot change result typ
     expect_error(.executeQuery(h, gsub(" AS category", "", sql, fixed = TRUE)),
                  "incompatible SQLite category representations")
   }
+})
+
+test_that("bounded, connection-only and streamed reads guard before returning categories", {
+  h <- .r2_handle()
+  on.exit(cleanup_handle(h))
+  sql <- "SELECT race_concept_id AS Race FROM person WHERE person_id > 3"
+  expect_error(.fetchBounded(h, sql, 400, function() stop("row cap")), "mixed SQLite storage")
+  expect_error(.readCategoryQuery(.categoryConnectionHandle(h$conn), sql), "mixed SQLite storage")
+  # Category aliases can originate in ordinary columns, including nested aliases.
+  DBI::dbExecute(h$conn, "ALTER TABLE person RENAME COLUMN race_concept_id TO raw_code")
+  expect_error(.querySql(h, "SELECT raw_code AS stratum_id FROM person WHERE person_id > 3"),
+               "mixed SQLite storage")
+  expect_error(.executeQuery(h, "SELECT middle AS value FROM (SELECT raw_code AS middle FROM person WHERE person_id > 3) x",
+    category_columns = "value"), "mixed SQLite storage")
+  DBI::dbExecute(h$conn, "UPDATE person SET raw_code = 'UNK' WHERE person_id IN (2, 3)")
+  out <- .executeQuery(h, "SELECT raw_code AS value FROM person WHERE person_id > 3", category_columns = "value")
+  expect_setequal(out$value, c("", "UNK"))
+
+  # Changing the cursor batch cannot change integer64 or fractional identities.
+  DBI::dbExecute(h$conn, "ALTER TABLE person RENAME COLUMN raw_code TO race_concept_id")
+  DBI::dbExecute(h$conn, "UPDATE person SET race_concept_id = CASE WHEN person_id <= 160 THEN 9007199254740993 ELSE 1 END")
+  expected <- .executeQuery(h, "SELECT race_concept_id FROM person ORDER BY person_id")$race_concept_id
+  for (size in c(1L, 200L, 400L)) {
+    chunks <- list()
+    .dsomopStreamQuery(h, "SELECT race_concept_id FROM person ORDER BY person_id",
+      function(x) chunks[[length(chunks) + 1L]] <<- x$race_concept_id, size = size)
+    expect_identical(unlist(chunks), expected)
+  }
+})
+
+test_that("read-only OHDSI templates use the same category boundary", {
+  skip_if_not_installed("SqlRender")
+  h <- .r2_handle()
+  on.exit(cleanup_handle(h))
+  expect_error(.queryOhdsiSql(h,
+    "SELECT race_concept_id AS Race FROM person WHERE person_id > 3;"), "mixed SQLite storage")
+  DBI::dbExecute(h$conn, "UPDATE person SET race_concept_id = 'UNK' WHERE person_id IN (2, 3)")
+  out <- .queryOhdsiSql(h, "SELECT race_concept_id AS Race FROM person WHERE person_id > 3;")
+  expect_setequal(out$Race, c("", "UNK"))
+})
+
+test_that("staged category reads guard even empty scopes before invoking transforms", {
+  h <- .r2_handle()
+  on.exit(cleanup_handle(h))
+  base <- tempfile("category-staging-")
+  withr::local_options(list(dsstaging.base_dir = base))
+  on.exit(unlink(base, recursive = TRUE), add = TRUE)
+  directory <- .createStagingDir(.generateStagingToken())
+  output <- file.path(directory, "categories.parquet")
+  for (predicate in c("person_id > 3", "1 = 0")) {
+    expect_error(.executeQueryToParquet(h$conn,
+      paste("SELECT race_concept_id FROM person WHERE", predicate), output,
+      chunk_fn = function(x) stop("transform must not run")), "mixed SQLite storage")
+    expect_length(list.files(directory, all.files = TRUE, no.. = TRUE), 0)
+  }
+  DBI::dbExecute(h$conn, "UPDATE person SET race_concept_id = CASE WHEN person_id <= 160 THEN 9007199254740993 ELSE 1 END")
+  info <- .executeQueryToParquet(h$conn,
+    "SELECT race_concept_id FROM person ORDER BY person_id", output, chunk_size = 100L)
+  chunks <- list()
+  .publishReadChunks(list(metadata = info), function(x) chunks[[length(chunks) + 1L]] <<- x$race_concept_id)
+  expect_identical(unlist(chunks), c(rep("9007199254740993", 160), rep("1", 160)))
 })
 
 test_that("text numeric spellings remain separate raw SQLite categories", {

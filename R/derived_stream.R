@@ -15,10 +15,11 @@
     if (!created) DBI::dbWriteTable(conn, "exposures", data.frame(person_id = character(), drug_concept_id = integer(),
       drug_exposure_start_date = character(), drug_exposure_end_date = character(), quantity = numeric(),
       days_supply = numeric(), route_concept_id = integer()))
+    normalize <- .categoryQueryBoundary(.categoryConnectionHandle(conn), "SELECT * FROM exposures")
     each <- function(fn) {
       last <- 0
       repeat {
-        x <- DBI::dbGetQuery(conn, paste0("SELECT rowid AS input_row, * FROM exposures WHERE rowid > ", last, " ORDER BY rowid LIMIT 2048"))
+        x <- normalize(DBI::dbGetQuery(conn, paste0("SELECT rowid AS input_row, * FROM exposures WHERE rowid > ", last, " ORDER BY rowid LIMIT 2048")))
         if (!nrow(x)) break
         last <- tail(x$input_row, 1L)
         fn(x)
@@ -65,7 +66,7 @@
       "CASE WHEN COUNT(DISTINCT unit) = 1 AND COUNT(unit) = COUNT(*) AND COUNT(dose) = COUNT(*) THEN SUM(dose) END AS cumulative_dose, ",
       "CASE WHEN MIN(known) = 1 THEN SUM(days) END AS exposed_days, CASE WHEN COUNT(ddd) = COUNT(*) THEN SUM(ddd) END AS cumulative_ddd ",
       "FROM parts GROUP BY person_id, ingredient_concept_id ORDER BY person_id, ingredient_concept_id")
-    out <- DBI::dbGetQuery(conn, sql)
+    out <- .readCategoryQuery(.categoryConnectionHandle(conn), sql)
     out$person_id <- as.character(out$person_id)
     out$unit <- as.character(out$unit)
     for (name in c("ingredient_concept_id", "cumulative_dose", "exposed_days", "cumulative_ddd"))
@@ -116,9 +117,9 @@
       "SELECT person_id, GROUP_CONCAT(label, ' > ') AS pathway FROM (SELECT * FROM previous WHERE previous IS NULL OR previous <> label ORDER BY person_id, day) GROUP BY person_id"))
     DBI::dbExecute(conn, "CREATE TABLE path_counts AS SELECT pathway, COUNT(*) AS n FROM paths GROUP BY pathway")
     floor <- .omopDisclosureSettings()$nfilter_tab
-    out <- DBI::dbGetQuery(conn, paste0("SELECT pathway, n AS person_count FROM path_counts WHERE n >= ", floor,
+    out <- .readCategoryQuery(.categoryConnectionHandle(conn), paste0("SELECT pathway, n AS person_count FROM path_counts WHERE n >= ", floor,
       " UNION ALL SELECT 'other' AS pathway, SUM(n) AS person_count FROM path_counts WHERE n < ", floor,
-      " HAVING SUM(n) >= ", floor, " ORDER BY pathway"))
+      " HAVING SUM(n) >= ", floor, " ORDER BY pathway"), category_columns = "pathway")
     data.frame(pathway = as.character(out$pathway), person_count = as.numeric(out$person_count))
   })
 }
