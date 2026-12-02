@@ -9,6 +9,8 @@
   Mixed numeric/text storage, BLOBs and incompatible INTEGER64/REAL storage are
   newly refused on these additional fields; normalize the whole source column
   to one lossless numeric or text representation to use these routes.
+  Reads with unverifiable source bindings fail closed; use explicit, ordinary
+  table references and aliases in templates.
 - Staged integer conversion no longer depends on identifier-like column names.
   SQLite uses the whole-source decision; static-type drivers keep their declared
   types, with INTEGER64 values represented as exact text in bounded streams.

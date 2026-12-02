@@ -78,6 +78,10 @@
     kind <- if (length(types) == length(result)) unname(types[i]) else ""
     if (!nzchar(kind) && !names(result)[i] %in% columns) next
     x <- result[[i]]
+    if (identical(kind, "integer32")) {
+      result[[i]] <- as.integer(x)
+      next
+    }
     if (identical(kind, "numeric") &&
         (is.numeric(x) || is.logical(x)) && !inherits(x, "integer64")) {
       result[[i]] <- as.numeric(x)

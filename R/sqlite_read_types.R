@@ -22,6 +22,10 @@
     "normalize the whole source columns to one lossless representation.", call. = FALSE)
   combine <- function(kinds) {
     kinds <- unique(kinds[nzchar(kinds) & kinds != "null"])
+    # Proven int32 expressions can promote exactly in either numeric family.
+    if (length(kinds) > 1L && "integer32" %in% kinds &&
+        all(kinds %in% c("integer32", "integer64", "numeric")))
+      kinds <- setdiff(kinds, "integer32")
     if (length(kinds) > 1L) incompatible()
     if (length(kinds)) kinds else ""
   }
@@ -35,7 +39,10 @@
     candidates <- if (length(parts) > 1L) {
       qualifier <- paste(head(parts, -1L), collapse = ".")
       relations[relation_keys(qualifier, relations)]
-    } else relations
+    } else {
+      local <- relations[attr(relations, "local") %||% names(relations)]
+      if (any(vapply(local, function(fields) column %in% names(fields), logical(1)))) local else relations
+    }
     unlist(lapply(candidates, function(fields)
       vapply(fields[intersect(column, names(fields))], force_kind, "")), use.names = FALSE)
   }
@@ -81,7 +88,16 @@
     first <- idx[1L]
     if (length(idx) == 1L && t$word[first] == "NULL") return("null")
     if (length(idx) == 1L && startsWith(t$value[first], "'")) return("text")
-    if (all(grepl("^[0-9.eE+-]+$", t$value[idx]))) return("numeric")
+    if (all(grepl("^[0-9.eE+-]+$", t$value[idx]))) {
+      literal <- paste(t$value[idx], collapse = "")
+      if (grepl("^[+-]?[0-9]+$", literal)) {
+        if (abs(as.numeric(literal)) <= 2147483647) return("integer32")
+        digits <- sub("^[+-]?0*", "", literal)
+        bound <- if (startsWith(literal, "-")) "9223372036854775808" else "9223372036854775807"
+        if (nchar(digits) < 19L || (nchar(digits) == 19L && digits <= bound)) return("integer64")
+      }
+      return("numeric")
+    }
     if (t$word[first] == "COUNT") return("numeric")
     # Value-selecting expressions retain the whole-column decision as well.
     # Conditions and COALESCE fallbacks must not make driver typing depend on
@@ -114,7 +130,22 @@
       # SQLite INTEGER casts can span the full int64 domain, even when the
       # first chunk contains only small constants. Use exact text for all of
       # them rather than recognizing an identifier-shaped output alias.
-      if (length(as) && grepl("INT", t$word[as[1L] + 1L], fixed = TRUE)) return("integer64")
+      if (length(as) && grepl("INT", t$word[as[1L] + 1L], fixed = TRUE)) {
+        value <- indexes(first + 2L, as[1L] - 1L)
+        # SQLite calendar parts and differences between two Julian dates are
+        # bounded int32 values. Keep their numeric contract (survival times
+        # must never become lexicographically ordered strings).
+        call_is <- function(ii, name) length(ii) > 2L && t$word[ii[1L]] == name &&
+          t$syntax[ii[2L]] == "(" && closing[ii[2L]] == tail(ii, 1L)
+        minus <- value[depth[value] == depth[first] + 1L & t$syntax[value] == "-"]
+        if (length(minus) == 1L && call_is(value[value < minus], "JULIANDAY") &&
+            call_is(value[value > minus], "JULIANDAY")) return("integer32")
+        if (call_is(value, "STRFTIME") && t$value[value[3L]] %in%
+            c("'%Y'", "'%m'", "'%d'", "'%j'", "'%H'", "'%M'", "'%S'", "'%w'", "'%W'")) return("integer32")
+        kind <- expression(value, relations)
+        if (kind == "integer32") return(kind)
+        return("integer64")
+      }
       if (length(as) && t$word[as[1L] + 1L] %in% c("REAL", "FLOAT", "DOUBLE")) return("numeric")
       if (!length(as) && length(idx) > 3L) return(expression(idx[-c(1L, 2L, length(idx))], relations))
     }
@@ -196,6 +227,7 @@
       }
     }
     bindings <- c(relations, outer[setdiff(names(outer), names(relations))])
+    attr(bindings, "local") <- names(relations)
     references(source_inputs, bindings, ctes)
     begin <- lo + 1L
     if (t$word[begin] %in% c("DISTINCT", "ALL")) begin <- begin + 1L
