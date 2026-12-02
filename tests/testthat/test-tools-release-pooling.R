@@ -96,7 +96,7 @@
     DBI::dbExecute(h$conn, sprintf(paste0(
       "INSERT INTO drug_exposure (drug_exposure_id, person_id, ",
       "drug_concept_id, drug_exposure_start_date, drug_exposure_end_date, ",
-      "drug_type_concept_id) VALUES (%d, %d, 1112807, '%s', '%s', ",
+      "drug_type_concept_id) VALUES (%d, %d, 1124300, '%s', '%s', ",
       "38000177)"), 5000L + p, p, format(ex), format(ex)))
     days <- sample(0:729, 1 + stats::rpois(1, 1))
     if (stats::runif(1) < 0.6) {
@@ -239,7 +239,7 @@ test_that("the protected SCCS IRR of two live sites pools by meta-analysis", {
   expect_warning(rp <- .omopAnalysisGet(handles$a, id)$release_pooling,
     "analysis catalog: some entries depend on resources not present: tables",
     fixed = TRUE)
-  params <- list(exposure_concept_id = "1112807",
+  params <- list(exposure_concept_id = "1124300",
                  outcome_concept_id = "4000002", window = "30")
   frames <- .pool_sites(handles, function(h) .release_run(h, id, params))
   le <- vapply(frames, function(df) df$log_irr[[1L]], numeric(1L))

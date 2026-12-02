@@ -261,7 +261,7 @@ test_that("SCCS window sweeps never reach exact conditional-Poisson scalars", {
       DBI::dbExecute(h$conn, sprintf(paste0(
         "INSERT INTO drug_exposure (drug_exposure_id, person_id, ",
         "drug_concept_id, drug_exposure_start_date, drug_exposure_end_date, ",
-        "drug_type_concept_id) VALUES (%d, %d, 1112807, '%s', '%s', ",
+        "drug_type_concept_id) VALUES (%d, %d, 1124300, '%s', '%s', ",
         "38000177)"), 5000L + p, p, format(ex), format(ex)))
       for (o in sample(c(-300:-1, 0:60), 2)) {
         .release_add_condition(h, p, 4000002L, format(ex + o))
@@ -274,7 +274,7 @@ test_that("SCCS window sweeps never reach exact conditional-Poisson scalars", {
     windows <- c(20, 25, 30, 35, 40)
     sweep <- lapply(windows, function(w) {
       .release_run(h, "dsomop:sccs.incidence_rate_ratio", list(
-        exposure_concept_id = "1112807", outcome_concept_id = "4000002",
+        exposure_concept_id = "1124300", outcome_concept_id = "4000002",
         window = as.character(w)))
     })
     for (i in seq_along(windows)) {
@@ -283,7 +283,7 @@ test_that("SCCS window sweeps never reach exact conditional-Poisson scalars", {
                        if (identical(mode, "auto")) "realised_sticky" else
                          "mixed", info = mode)
       exact <- .omopSccsIrrFn()(h, list(scoped_cohort = NULL), list(
-        exposure_concept_id = "1112807", outcome_concept_id = "4000002",
+        exposure_concept_id = "1124300", outcome_concept_id = "4000002",
         window = as.character(windows[[i]])))
       if (nrow(r) && is.finite(r$se_log_irr) && nrow(exact)) {
         expect_false(isTRUE(all.equal(r$se_log_irr, exact$se_log_irr)),

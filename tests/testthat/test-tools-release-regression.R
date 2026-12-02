@@ -178,7 +178,7 @@ test_that("the original SCCS window sweep yields no exact log-IRR differences", 
       DBI::dbExecute(h$conn, sprintf(paste(
         "INSERT INTO drug_exposure (drug_exposure_id, person_id,",
         "drug_concept_id, drug_exposure_start_date, drug_exposure_end_date,",
-        "drug_type_concept_id) VALUES (%d, %d, 1112807, '%s', '%s',",
+        "drug_type_concept_id) VALUES (%d, %d, 1124300, '%s', '%s',",
         "38000177)"), 5000 + p, p, format(ex), format(ex)))
       for (o in sample(c(-300:-1, 0:60), 2)) {
         .release_add_condition(h, p, 4000002L, format(ex + o))
@@ -186,7 +186,7 @@ test_that("the original SCCS window sweep yields no exact log-IRR differences", 
     }
     runs <- lapply(20:40, function(w) {
       .release_run(h, "dsomop:sccs.incidence_rate_ratio", list(
-        exposure_concept_id = "1112807", outcome_concept_id = "4000002",
+        exposure_concept_id = "1124300", outcome_concept_id = "4000002",
         window = as.character(w)))
     })
     lirr <- vapply(runs, function(r) {

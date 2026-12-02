@@ -525,7 +525,8 @@ in an open tail bin, report its finite edge.
 
 Aggregate attrition also coarsens nested boundary literals: date literals use
 calendar-month boundaries, offsets and windows use the nearest signed day-grid
-point, and other numeric thresholds use the signed 1-2-5 grid. Physical-column
+point, age boundaries use the public 5-year age grid, and other numeric
+thresholds use the signed 1-2-5 grid. Physical-column
 year/month predicates retain their calendar grids. Recipe traversal follows
 the language-2 schema; analyst-chosen event, population, variable and other map
 names never grant exemptions. Schema-declared concept/cohort identities and
