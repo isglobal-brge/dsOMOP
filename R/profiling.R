@@ -896,6 +896,9 @@
   result <- .withDbReconnect(handle, function(conn) DBI::dbGetQuery(conn, translated))
   names(result) <- tolower(names(result))
   result <- .coerce_integer64(result)
+  # Canonicalize a concept identity after database aggregation, before labels
+  # and public-band ranking. SQL casts differ for integral REAL/DECIMAL fields.
+  if (isTRUE(column_info$is_concept)) result$value <- .conceptIdKey(result$value)
 
   if (suppress_small) {
     # Person-based suppression for person-bearing tables (fail-closed row-drop
@@ -926,15 +929,14 @@
   # Decorate categorical concept VALUES with human-readable names, so the row
   # values themselves are translated (e.g. 8532 -> "Female"), not just labelled
   # by column. Mirrors the prevalence path (.profileConceptPrevalence).
-  if (nrow(result) > 0 &&
-      (grepl("_concept_id$", column) || identical(column, "value_as_concept_id"))) {
-    ids <- suppressWarnings(as.integer(result$value))
+  if (nrow(result) > 0 && isTRUE(column_info$is_concept)) {
+    ids <- suppressWarnings(as.integer(.conceptIdKey(result$value)))
     concepts <- tryCatch(.vocabLookupConcepts(handle, ids[!is.na(ids)]),
                          error = function(e) NULL)
     if (!is.null(concepts) && nrow(concepts) > 0) {
       cmap <- stats::setNames(concepts$concept_name,
-                              as.character(concepts$concept_id))
-      result$concept_name <- unname(cmap[as.character(result$value)])
+                              .conceptIdKey(concepts$concept_id))
+      result$concept_name <- unname(cmap[.conceptIdKey(result$value)])
       miss <- is.na(result$concept_name)
       result$concept_name[miss] <- paste0("concept_", result$value[miss])
     }
@@ -1581,8 +1583,8 @@
     )
     if (nrow(concepts) > 0) {
       concept_map <- stats::setNames(concepts$concept_name,
-                                      as.character(concepts$concept_id))
-      result$concept_name <- concept_map[as.character(result$concept_id)]
+                                      .conceptIdKey(concepts$concept_id))
+      result$concept_name <- concept_map[.conceptIdKey(result$concept_id)]
       result$concept_name[is.na(result$concept_name)] <- ""
     } else {
       result$concept_name <- ""
@@ -2515,8 +2517,8 @@
           )
           if (nrow(cat_concepts) > 0) {
             cmap <- stats::setNames(cat_concepts$concept_name,
-                                    as.character(cat_concepts$concept_id))
-            cat_result$concept_name <- cmap[as.character(cat_result$value_as_concept_id)]
+                                    .conceptIdKey(cat_concepts$concept_id))
+            cat_result$concept_name <- cmap[.conceptIdKey(cat_result$value_as_concept_id)]
             cat_result$concept_name[is.na(cat_result$concept_name)] <- ""
           } else {
             cat_result$concept_name <- ""
@@ -3020,8 +3022,11 @@
     if (!is.null(slice)) strata_out[[as.character(lv)]] <- slice
   }
 
+  strata_keys <- if (grepl("(^|_)concept_id$", stratify_by))
+    .conceptIdKey(names(strata_out)) else names(strata_out)
+  names(strata_out) <- .crossTabLabels(handle, stratify_by, strata_keys)
   list(stratified = TRUE, stratify_by = stratify_by,
-       strata = strata_out)
+       strata_keys = strata_keys, strata = strata_out)
 }
 
 #' Build one protected 2-way slice (dense matrix + suppression + names)
@@ -3146,6 +3151,8 @@
     count_mode = count_mode,
     row_levels = row_labels,
     col_levels = col_labels,
+    row_keys   = if (concept_axis(row_col)) .conceptIdKey(row_levels) else as.character(row_levels),
+    col_keys   = if (concept_axis(col_col)) .conceptIdKey(col_levels) else as.character(col_levels),
     counts     = sup$matrix
   )
   if (isTRUE(band_margins)) {
@@ -3162,18 +3169,23 @@
 .crossTabLabels <- function(handle, col, levels) {
   labs <- as.character(levels)
   if (length(levels) == 0) return(labs)
-  if (grepl("_concept_id$", col) || identical(col, "value_as_concept_id")) {
-    ids <- suppressWarnings(as.integer(levels))
+  if (grepl("(^|_)concept_id$", col)) {
+    keys <- .conceptIdKey(levels)
+    labs <- keys
+    ids <- suppressWarnings(as.integer(keys))
     concepts <- tryCatch(.vocabLookupConcepts(handle, ids[!is.na(ids)]),
                          error = function(e) NULL)
     if (!is.null(concepts) && nrow(concepts) > 0) {
       cmap <- stats::setNames(concepts$concept_name,
-                              as.character(concepts$concept_id))
-      named <- unname(cmap[as.character(levels)])
+                              .conceptIdKey(concepts$concept_id))
+      named <- unname(cmap[keys])
       miss <- is.na(named) | !nzchar(named)
       named[miss] <- labs[miss]
       labs <- named
     }
+    # Equal vocabulary labels do not merge distinct concept identities.
+    duplicate <- duplicated(labs) | duplicated(labs, fromLast = TRUE)
+    labs[duplicate] <- paste0(labs[duplicate], " [", keys[duplicate], "]")
   }
   labs
 }

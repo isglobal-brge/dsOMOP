@@ -1,3 +1,17 @@
+# Integral database concept IDs have one decimal identity, including drivers
+# that return REAL/DECIMAL values as text. Never truncate a fractional/invalid
+# value or reinterpret an arbitrary category as an ID. The OMOP concept range
+# is exactly representable in a double; larger strings retain their text.
+.conceptIdKey <- function(x) {
+  out <- as.character(x)
+  numeric_text <- !is.na(out) & grepl("^[+]?[0-9]+([.][0-9]*)?([eE][+-]?[0-9]+)?$", out)
+  value <- suppressWarnings(as.numeric(out[numeric_text]))
+  whole <- is.finite(value) & value >= 0 & value <= 2147483647 & value == trunc(value)
+  positions <- which(numeric_text)[whole]
+  out[positions] <- sprintf("%.0f", value[whole])
+  out
+}
+
 # Explicit R names are classified under a common UTF-8 locale on both ends.
 .conceptValidNames <- function(x) {
   previous <- Sys.getlocale("LC_CTYPE")
