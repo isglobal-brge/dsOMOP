@@ -9,9 +9,9 @@
 \arguments{
 \item{df}{A data.frame potentially containing integer64 columns.}
 
-\item{stable}{Logical; always use character for integer64 columns. Integer
-values in identifier-shaped columns are also character in this mode so a
-later BIGINT value cannot change a bounded stream's physical schema.}
+\item{stable}{Logical; always use character for integer64 columns.
+SQLite raw columns are normalized from their whole-source storage before
+this conversion; static-type drivers already supply a stable column type.}
 }
 \value{
 The data.frame with integer64 columns converted exactly.

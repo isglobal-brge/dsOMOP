@@ -1712,9 +1712,9 @@
 #' pseudonymous person key.
 #'
 #' @param df A data.frame potentially containing integer64 columns.
-#' @param stable Logical; always use character for integer64 columns. Integer
-#'   values in identifier-shaped columns are also character in this mode so a
-#'   later BIGINT value cannot change a bounded stream's physical schema.
+#' @param stable Logical; always use character for integer64 columns.
+#'   SQLite raw columns are normalized from their whole-source storage before
+#'   this conversion; static-type drivers already supply a stable column type.
 #' @return The data.frame with integer64 columns converted exactly.
 #' @keywords internal
 .coerce_integer64 <- function(df, stable = FALSE) {
@@ -1729,10 +1729,6 @@
       } else {
         as.character(v)
       }
-    } else if (isTRUE(stable) && is.integer(df[[col]]) &&
-               grepl("(^id$|_(id|key|identifier)$)", tolower(col),
-                     perl = TRUE)) {
-      df[[col]] <- as.character(df[[col]])
     }
   }
   df

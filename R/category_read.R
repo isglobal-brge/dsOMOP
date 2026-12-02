@@ -1,7 +1,7 @@
 # SQLite assigns storage classes to values, not columns. RSQLite's result
 # inference can therefore let a suppressed numeric group coerce released text
 # to zero, or let an integer64 group truncate REAL values. Check the UNSCOPED
-# source column before reading categories. Only losslessly compatible numeric
+# source column before reading values. Only losslessly compatible numeric
 # storage classes may coexist; NULL never determines a representation.
 .sqliteCategoryKind <- function(handle, qualified, column) {
   if (!identical(tolower(handle$target_dialect), "sqlite")) return(NULL)
@@ -42,74 +42,25 @@
     return(invisible(NULL))
   mode <- "ANSI_QUOTES,NO_BACKSLASH_ESCAPES"
   tokens <- .dsomopSnapshotSqlTokens(sql, mode)
-  category_name <- .categoryColumnName
-  identifiers <- tolower(tokens$value[tokens$id])
-  wanted <- union(identifiers[category_name(identifiers)], tolower(category_columns))
-  # A reviewed reader may expose an ordinary source column as a category.
-  # Follow raw aliases backwards before inspecting the whole source column.
-  repeat {
-    previous <- wanted
-    for (i in which(tokens$word == "AS")) {
-      if (i > 1L && i < nrow(tokens) && tokens$id[i - 1L] && tokens$id[i + 1L] &&
-          tolower(tokens$value[i + 1L]) %in% wanted)
-        wanted <- union(wanted, tolower(tokens$value[i - 1L]))
-    }
-    if (identical(previous, wanted)) break
-  }
-  previous <- c("", head(tokens$syntax, -1L))
-  previous_word <- c("", head(tokens$word, -1L))
-  star <- any(tokens$syntax == "*" & (previous == "." | previous_word == "SELECT"))
-  if (!length(wanted) && !star) return(invisible(NULL))
   sources <- .dsomopSnapshotSqlSources(sql, "", sql_mode = mode, check_functions = FALSE)
   conn <- .conn(handle)
-  types <- character()
-  incompatible_sources <- function(column) stop(
-    "Column '", column, "' has incompatible SQLite category representations across sources; ",
-    "normalize the whole source columns to one lossless representation.", call. = FALSE)
+  source_types <- list()
   for (i in seq_len(nrow(sources))) {
     parts <- c(sources$schema[i], sources$table[i])
     qualified <- paste(DBI::dbQuoteIdentifier(conn, parts[nzchar(parts)]), collapse = ".")
     fields <- .dsomopSnapshotMemo(handle, paste("category-fields", qualified), function() {
       names(DBI::dbGetQuery(conn, paste0("SELECT * FROM ", qualified, " LIMIT 0")))
     })
-    selected <- fields[tolower(fields) %in% wanted | (star & category_name(tolower(fields)))]
-    for (column in selected) {
-      kind <- .sqliteCategoryKind(handle, qualified, column)
-      key <- tolower(column)
-      if (key %in% names(types) && types[[key]] != kind) incompatible_sources(key)
-      types[key] <- kind
-    }
+    # Resolve SQL bindings before inspecting storage. Merely choosing an alias
+    # equal to an unrelated source field must not add or remove a protection.
+    kinds <- lapply(fields, function(column) local({
+      source <- qualified; field <- column
+      function() .sqliteCategoryKind(handle, source, field)
+    }))
+    names(kinds) <- tolower(fields)
+    source_types[[tolower(paste(parts, collapse = "."))]] <- kinds
   }
-  if (any(tokens$word == "UNION") && length(unique(types)) > 1L)
-    incompatible_sources("UNION categories")
-  # Resolve simple raw-column aliases, including profiling's value/s/level_v
-  # and catalogue concept_id/stratum_id. Expressions keep their text form.
-  # Propagate through nested aliases too. UNION arms must agree on a type
-  # before fetching, even when a scope makes one arm empty. Post-fetch text
-  # formatting cannot undo the driver's numeric/text coercion of a UNION.
-  aliases <- character()
-  repeat {
-    previous <- aliases
-    for (i in which(tokens$word == "AS")) {
-      if (i > 1L && i < nrow(tokens) && tokens$id[i - 1L] && tokens$id[i + 1L]) {
-        source <- tolower(tokens$value[i - 1L])
-        target <- tolower(tokens$value[i + 1L])
-        kind <- if (source %in% names(types)) types[[source]] else aliases[source]
-        if (length(kind) != 1L || is.na(kind)) next
-        if (target %in% names(aliases) && aliases[[target]] != kind) incompatible_sources(target)
-        aliases[target] <- kind
-      }
-    }
-    if (identical(previous, aliases)) break
-  }
-  types[names(aliases)] <- aliases
-  types
-}
-
-.categoryColumnName <- function(x) {
-  grepl(paste0("(^|_)concept_id($|_)|^stratum($|_?[0-9]+$|_id$)|",
-    "^(covariate_id|cohort_definition_id|outcome_id|target_id|comparator_id|feature_id|",
-    "level|level_v|row_v|col_v|category|category_id)$"), x)
+  .sqliteReadTypes(tokens, source_types)
 }
 
 # One representation at the R boundary, including empty and NULL-only scopes.
@@ -122,13 +73,14 @@
   original_names <- names(result)
   names(result) <- tolower(original_names)
   columns <- tolower(columns)
-  columns <- union(columns, names(result)[.categoryColumnName(names(result)) |
-    names(result) %in% names(types)])
-  for (column in intersect(columns, names(result))) {
-    x <- result[[column]]
-    if (column %in% names(types) && identical(types[[column]], "numeric") &&
+  # SQL projection order, not an output name's spelling, carries the type.
+  for (i in seq_along(result)) {
+    kind <- if (length(types) == length(result)) unname(types[i]) else ""
+    if (!nzchar(kind) && !names(result)[i] %in% columns) next
+    x <- result[[i]]
+    if (identical(kind, "numeric") &&
         (is.numeric(x) || is.logical(x)) && !inherits(x, "integer64")) {
-      result[[column]] <- as.numeric(x)
+      result[[i]] <- as.numeric(x)
       next
     }
     out <- as.character(x)
@@ -136,7 +88,7 @@
       out[!is.na(x)] <- sprintf("%.17g", x[!is.na(x)])
       out[!is.na(x) & x == 0] <- "0"
     }
-    result[[column]] <- out
+    result[[i]] <- out
   }
   names(result) <- original_names
   result

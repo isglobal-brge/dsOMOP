@@ -1,3 +1,20 @@
+# dsOMOP 2.10.13
+
+## Corrected
+- SQLite reads now check every referenced source column, including raw catalogue
+  fields and inputs to release gates, independently of column, alias or object
+  names. Each raw result column uses one lossless representation chosen over its
+  whole source column, including empty scopes and streamed chunks. Nested aliases,
+  CTE column lists, wildcards and UNION positions retain that source typing.
+  Mixed numeric/text storage, BLOBs and incompatible INTEGER64/REAL storage are
+  newly refused on these additional fields; normalize the whole source column
+  to one lossless numeric or text representation to use these routes.
+- Staged integer conversion no longer depends on identifier-like column names.
+  SQLite uses the whole-source decision; static-type drivers keep their declared
+  types, with INTEGER64 values represented as exact text in bounded streams.
+
+Use dsOMOPClient 2.10.13 (matching version; no functional client change).
+
 # dsOMOP 2.10.12
 
 ## Corrected
