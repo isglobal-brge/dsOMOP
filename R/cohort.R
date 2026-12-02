@@ -814,10 +814,10 @@
 
   tokens <- x[[key]]
   tokens <- unique(tokens[!is.na(tokens)])
-  if (length(tokens) == 0L) {
-    stop("omopCohortFromTableDS: no person tokens to build a cohort from.",
-         call. = FALSE)
-  }
+  # Empty and malformed tiny frames must get the same population refusal as
+  # other small scopes, before inspecting any token value. Private intermediate
+  # frames may be empty; the final population gate remains authoritative.
+  if (!private) .assertMinPersons(n_persons = length(tokens))
 
   person_key <- .personKey(handle)
   # Reverse tokens -> ORIGINAL ids (server-only). Distinct tokens map 1:1 to

@@ -18,11 +18,10 @@
 .a25_error <- function(expr) tryCatch(force(expr), error = identity)
 .a25_ref <- function(h, ids = c(1L, 3L, 5L, 7L, 9L, 11L)) {
   # Distinctive out-of-observation dates must never become the population index.
-  DBI::dbExecute(h$conn, paste0("CREATE TEMP TABLE A25_owned AS SELECT subject_id, ",
+  .createTempTable(h, "A25_owned", paste0("SELECT subject_id, ",
     "'2030-01-01' AS cohort_start_date, '2031-01-01' AS cohort_end_date ",
     "FROM cohort WHERE cohort_definition_id = 1 AND subject_id IN (",
     paste(ids, collapse = ","), ")"))
-  register_test_temp(h, "A25_owned")
   "A25_owned"
 }
 .a25_events <- function(h) {
@@ -153,10 +152,10 @@ test_that("A-25 full execution retains sibling locality and pre-existing table o
   plan <- .a25_plan(paste0(" ", ref, " "), siblings = TRUE)
   expect_true(.planValidate(h, plan)$valid)
   result <- .planExecute(h, plan, list(demo = "D_demo", sibling = "D_sibling"))
-  expect_identical(result$demo$person_id, c(1L, 3L, 5L, 7L, 9L, 11L))
+  expect_identical(result$demo$person_id, c(1, 3, 5, 7, 9, 11))
   expect_true(is.factor(result$demo$gender_concept_id))
   expect_identical(as.character(result$demo$gender_concept_id), rep("8507", 6L))
-  expect_identical(result$sibling$person_id, 1:15)
+  expect_identical(result$sibling$person_id, as.numeric(1:15))
   expect_identical(DBI::dbReadTable(h$conn, ref), before)
   expect_true(ref %in% h$temp_tables)
   # A name alone supplies no filter index, even though its table has dates.
@@ -190,15 +189,15 @@ test_that("A-25 criteria filters use the independent recurrent scope anchor and 
       if (identical(policy, "all_episodes")) {
         # Empty remains a valid private population; another output still runs.
         result <- .planExecute(h, plan, list(sibling = "D_sibling"))
-        expect_identical(result$sibling$person_id, rep(1:12, each = 2L))
+        expect_identical(result$sibling$person_id, rep(as.numeric(1:12), each = 2L))
         expect_error(.planExecute(h, plan, list(demo = "D_demo")),
                      "insufficient individuals|Insufficient|insufficient_support")
       } else {
         result <- .planExecute(h, plan, list(demo = "D_demo", sibling = "D_sibling"))
         want <- switch(policy, first_episode = c(1L, 3L, 5L),
                        last_episode = c(7L, 9L, 11L), any_episode = c(1L, 3L, 5L, 7L, 9L, 11L))
-        expect_identical(result$demo$person_id, rep(want, each = 2L))
-        expect_identical(result$sibling$person_id, rep(1:12, each = 2L))
+        expect_identical(result$demo$person_id, rep(as.numeric(want), each = 2L))
+        expect_identical(result$sibling$person_id, rep(as.numeric(1:12), each = 2L))
       }
     })
     cleanup_handle(h)
@@ -216,7 +215,7 @@ test_that("A-25 index execution keeps recurrent event identity and its filter an
   plan$populations$p$filter_tree <- .a25_filter()
   result <- .planExecute(h, plan, list(demo = "D_demo"))
   persons <- c(1L, 3L, 5L, 7L, 9L, 11L)
-  expect_identical(sort(result$demo$person_id), rep(persons, each = 2L))
+  expect_identical(sort(result$demo$person_id), rep(as.numeric(persons), each = 2L))
   expect_true(is.factor(result$demo$gender_concept_id))
   expect_identical(as.character(result$demo$gender_concept_id), rep("8507", 12L))
   # Supplemental episode-level evidence accompanies full execution above.
@@ -239,7 +238,7 @@ test_that("A-25 tiny owned cohorts remain private while final support stays enfo
       plan <- .a25_plan(ref, index, siblings = TRUE)
       expect_s3_class(.irPrepare(plan, h), "dsomop_ir")
       result <- .planExecute(h, plan, list(sibling = "D_sibling"))
-      expect_identical(result$sibling$person_id, 1:15)
+      expect_identical(result$sibling$person_id, as.numeric(1:15))
       expect_error(.planExecute(h, plan, list(demo = "D_demo")),
                    "insufficient individuals|Insufficient|insufficient_support")
       expect_true(ref %in% h$temp_tables)

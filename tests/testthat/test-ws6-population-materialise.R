@@ -93,6 +93,25 @@ test_that("population snapshots retain typed rows without a fetch, count or memo
   .ws5_expect_backends(.ws6_freeze_backends, "WS-6 population snapshots")
 })
 
+test_that("SQLite population snapshots certify whole sources before filtering", {
+  messages <- character()
+  for (id in c(3L, 100L)) {
+    h <- .ws4_reach_handle()
+    tryCatch({
+      DBI::dbExecute(h$conn, paste0("UPDATE person SET person_id = 'X1' WHERE person_id = ", id))
+      x <- .ws6_freeze_fixture(h)
+      messages <- c(messages, tryCatch({
+        .populationFreezeFragment(x$ctx, x$fragment)
+        "<allowed>"
+      }, error = conditionMessage))
+      expect_length(h$temp_tables, 0L)
+      expect_length(x$ctx$compile_temp_tables, 0L)
+    }, finally = DBI::dbDisconnect(h$conn))
+  }
+  expect_length(unique(messages), 1L)
+  expect_match(messages[1L], "mixed SQLite storage")
+})
+
 test_that("failed population materialisation releases its own table and retains failed drops", {
   h <- .ws4_reach_handle()
   on.exit(try(DBI::dbDisconnect(h$conn), silent = TRUE), add = TRUE)
@@ -100,17 +119,22 @@ test_that("failed population materialisation releases its own table and retains 
   x <- .ws6_freeze_fixture(h)
   ctx <- x$ctx
   physical <- function() DBI::dbGetQuery(h$conn, "SELECT name FROM sqlite_temp_master WHERE type = 'table'")$name
+  create <- .createTempTable
+  fail_after_create <- function(...) {
+    create(...)
+    stop("injected materialization failure")
+  }
   testthat::with_mocked_bindings(
-    expect_error(.populationFreezeFragment(ctx, x$fragment), "injected insertion failure"),
-    .executeStatement = function(...) stop("injected insertion failure"))
+    expect_error(.populationFreezeFragment(ctx, x$fragment), "injected materialization failure"),
+    .createTempTable = fail_after_create)
   expect_identical(ctx$compile_temp_tables, character(0))
   expect_identical(h$temp_tables, pre)
   expect_identical(physical(), pre)
   err <- testthat::with_mocked_bindings(
     tryCatch(.populationFreezeFragment(ctx, x$fragment), error = identity),
-    .executeStatement = function(...) stop("injected insertion failure"),
+    .createTempTable = fail_after_create,
     .dropTempTable = function(...) stop("injected drop failure"))
-  expect_match(conditionMessage(err), "injected insertion failure")
+  expect_match(conditionMessage(err), "injected materialization failure")
   expect_match(conditionMessage(err), "Could not release the compiler temporary table")
   expect_s3_class(err$cleanup_error, "error")
   expect_length(ctx$compile_temp_tables, 1L)

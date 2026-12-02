@@ -70,11 +70,10 @@ test_that("A-25 public adapters preserve owned membership, recurrence and siblin
   .ws7f_owned_events(handle)
   owned <- c(1L, 3L, 5L, 7L, 9L, 11L)
   ref <- "WS7F_owned"
-  DBI::dbExecute(handle$conn, paste0("CREATE TEMP TABLE ", ref,
-    " AS SELECT person_id AS subject_id, '2035-01-01' AS cohort_start_date, ",
+  .createTempTable(handle, ref, paste0(
+    "SELECT person_id AS subject_id, '2035-01-01' AS cohort_start_date, ",
     "'2036-01-01' AS cohort_end_date FROM person WHERE person_id IN (",
     paste(owned, collapse = ","), ")"))
-  register_test_temp(handle, ref)
   symbol <- "ws7f_owned_handoff"
   .setHandle(symbol, handle)
   on.exit(rm(list = paste0("handle_", symbol), envir = .dsomop_env), add = TRUE)

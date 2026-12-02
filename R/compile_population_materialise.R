@@ -50,11 +50,14 @@
   assign("compile_temp_tables", unique(c(ctx[["compile_temp_tables"]] %||% character(0), table)),
          envir = ctx)
   tryCatch({
-    if (.dsomopReadSnapshotActive(handle) &&
-        identical(handle$read_snapshot$kind, "consistent_snapshot_transaction")) {
+    if (identical(.sqlFamily(h), "sqlite") ||
+        (.dsomopReadSnapshotActive(handle) &&
+         identical(handle$read_snapshot$kind, "consistent_snapshot_transaction"))) {
       # ALTER TABLE can end the transaction, and INSERT ... SELECT is a
       # current/locking read. Use the existing ordinary consistent SELECT
       # materialiser, whose private transfer has no row-count admission gate.
+      # SQLite must certify the actual whole sources before materialization;
+      # an empty typed shell followed by INSERT loses that source provenance.
       .createTempTable(handle, table, sql)
     } else {
       .createTempTable(handle, table, empty)

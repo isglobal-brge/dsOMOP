@@ -11,6 +11,14 @@
   to one lossless numeric or text representation to use these routes.
   Reads with unverifiable source bindings fail closed; use explicit, ordinary
   table references and aliases in templates.
+- SQLite temporary cohorts and other copies now check their whole source
+  columns before materialization and retain those source type decisions through
+  later copies. Mixed storage anywhere in a referenced source column refuses
+  every scope, including scopes that exclude the mixed rows; normalize the whole
+  source column to restore these operations. Temporary tables created outside
+  dsOMOP must be recreated through dsOMOP so their source types can be certified.
+  Empty and other sub-threshold workspace cohorts receive the same population
+  refusal before token values are inspected.
 - Staged integer conversion no longer depends on identifier-like column names.
   SQLite uses the whole-source decision; static-type drivers keep their declared
   types, with INTEGER64 values represented as exact text in bounded streams.

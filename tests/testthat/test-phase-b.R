@@ -55,6 +55,26 @@ test_that("cohortFromTokenFrame is fail-closed below the person threshold", {
   })
 })
 
+test_that("empty and malformed tiny token scopes share the population refusal", {
+  handle <- keyed_handle(40)
+  on.exit(cleanup_handle(handle))
+  withr::local_options(list(nfilter.subset = 5))
+  refusals <- character()
+  for (ids in list(integer(), 1L, 1:4)) {
+    df <- token_frame(handle, ids)
+    for (malformed in c(FALSE, TRUE)) {
+      if (malformed) df$person_id <- rep("junk", nrow(df))
+      refusals <- c(refusals, tryCatch({
+        .cohortFromTokenFrame(handle, df)
+        "<allowed>"
+      }, error = conditionMessage))
+    }
+  }
+  expect_length(unique(refusals), 1L)
+  expect_match(refusals[1L], "insufficient individuals")
+  expect_length(handle$temp_tables, 0L)
+})
+
 test_that("cohortFromTokenFrame rejects non-omop.table input (admission gate)", {
   handle <- keyed_handle(40)
   on.exit(cleanup_handle(handle))

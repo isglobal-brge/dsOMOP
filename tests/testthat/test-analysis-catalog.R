@@ -1581,8 +1581,8 @@ test_that("recurrent episodes never substitute for distinct-person distribution 
     data.frame(subject_id = 1:3, cohort_start_date = "2022-01-01",
                cohort_end_date = "2022-01-31")
   )
-  DBI::dbWriteTable(h$conn, "acat_recurrent_scope", scope, temporary = TRUE)
-  register_test_temp(h, "acat_recurrent_scope")
+  DBI::dbWriteTable(h$conn, "acat_recurrent_source", scope)
+  .createTempTable(h, "acat_recurrent_scope", "SELECT * FROM acat_recurrent_source")
   ctx <- list(scoped_cohort = "acat_recurrent_scope")
 
   gated <- function(id, params = list()) {
@@ -1727,8 +1727,8 @@ test_that("person-level incidence counts recurrent outcomes without person-time 
       stringsAsFactors = FALSE
     )
   }))
-  DBI::dbWriteTable(h$conn, "inc_longitudinal", episodes, temporary = TRUE)
-  register_test_temp(h, "inc_longitudinal")
+  DBI::dbWriteTable(h$conn, "inc_longitudinal_source", episodes)
+  .createTempTable(h, "inc_longitudinal", "SELECT * FROM inc_longitudinal_source")
 
   DBI::dbExecute(
     h$conn,

@@ -671,6 +671,7 @@
   handle$blueprint       <- NULL
   handle$temp_tables     <- character(0)
   handle$temp_connection <- NULL
+  handle$sqlite_temp_kinds <- list()
   handle$staging_dirs    <- character(0)
   handle$staging_bases   <- list()
   handle$dbms_version    <- NULL
@@ -2679,6 +2680,7 @@
       !identical(handle$temp_connection, conn)) {
     handle$temp_tables <- character(0)
     handle$temp_connection <- NULL
+    handle$sqlite_temp_kinds <- list()
   }
   if (name %in% (handle$temp_tables %||% character(0))) {
     stop("Temporary table name is already owned by this session.",
@@ -2689,6 +2691,9 @@
          as.integer(max_tables), "); clean up temporary cohorts/outputs before ",
          "creating more.", call. = FALSE)
   }
+  # Validate whole sources BEFORE copying any scope. The resulting certificate
+  # belongs to the object's source/type contract, not to the rows it selected.
+  sqlite_kinds <- .sqliteTempReadKinds(handle, select_sql)
   if (.dsomopReadSnapshotActive(handle) &&
       identical(handle$read_snapshot$kind, "consistent_snapshot_transaction")) {
     # InnoDB reads CREATE ... SELECT with locking reads of the latest rows:
@@ -2708,9 +2713,11 @@
   if (!identical(active_conn, conn)) {
     handle$temp_tables <- character(0)
     handle$temp_connection <- NULL
+    handle$sqlite_temp_kinds <- list()
   }
   handle$temp_connection <- active_conn
   handle$temp_tables <- unique(c(handle$temp_tables, name))
+  if (!is.null(sqlite_kinds)) handle$sqlite_temp_kinds[[tolower(name)]] <- sqlite_kinds
   name
 }
 
@@ -2761,6 +2768,7 @@
     # executing DROP now could delete a persistent table with the same name.
     handle$temp_tables <- character(0)
     handle$temp_connection <- NULL
+    handle$sqlite_temp_kinds <- list()
     return(invisible(NULL))
   }
   drop_sql <- .tempDropSql(handle, name)
@@ -2774,6 +2782,7 @@
     DBI::dbExecute(conn, drop_sql)
   }
   handle$temp_tables <- setdiff(handle$temp_tables, name)
+  handle$sqlite_temp_kinds[[tolower(name)]] <- NULL
   if (length(handle$temp_tables) == 0L) handle$temp_connection <- NULL
   invisible(NULL)
 }

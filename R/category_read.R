@@ -3,8 +3,44 @@
 # to zero, or let an integer64 group truncate REAL values. Check the UNSCOPED
 # source column before reading values. Only losslessly compatible numeric
 # storage classes may coexist; NULL never determines a representation.
+.sqliteTempColumnKinds <- function(handle, qualified) {
+  # A temporary relation is a request-selected subset, never a whole source.
+  # Use its creation-time source certificate, including for empty copies. Do
+  # not fall back to inspecting its values if the certificate is unavailable.
+  tokens <- .dsomopSnapshotSqlTokens(qualified, "ANSI_QUOTES,NO_BACKSLASH_ESCAPES")
+  parts <- tolower(tokens$value[tokens$id])
+  if (!length(parts) || length(parts) > 2L ||
+      (length(parts) == 2L && parts[1L] != "temp")) return(NULL)
+  table <- tail(parts, 1L)
+  conn <- .conn(handle)
+  owned <- table %in% tolower(handle$temp_tables %||% character())
+  uncertified <- function() stop(
+    "Cannot certify SQLite temporary source-column types; recreate the temporary table through dsOMOP.",
+    call. = FALSE)
+  if (owned && !identical(handle$temp_connection, conn)) uncertified()
+  temporary <- DBI::dbGetQuery(conn,
+    "SELECT name FROM sqlite_temp_master WHERE lower(name) = ? AND type IN ('table', 'view')",
+    params = list(table))
+  if (!nrow(temporary)) {
+    if (owned) uncertified()
+    return(NULL)
+  }
+  kinds <- handle$sqlite_temp_kinds[[table]]
+  if (is.null(kinds) || !owned) uncertified()
+  kinds
+}
+
 .sqliteCategoryKind <- function(handle, qualified, column) {
   if (!identical(tolower(handle$target_dialect), "sqlite")) return(NULL)
+  temporary <- .sqliteTempColumnKinds(handle, qualified)
+  if (!is.null(temporary)) {
+    kind <- temporary[tolower(column)]
+    if (length(kind) != 1L || is.na(kind)) {
+      stop("Cannot certify SQLite temporary source-column types; recreate the temporary table through dsOMOP.",
+           call. = FALSE)
+    }
+    return(unname(kind))
+  }
   .dsomopSnapshotMemo(handle, paste("category-storage", qualified, column), function() {
     col <- as.character(DBI::dbQuoteIdentifier(.conn(handle), column))
     sql <- paste0("SELECT DISTINCT typeof(", col, ") AS storage FROM ", qualified,
@@ -35,10 +71,11 @@
 # and bounded streams. Inspect generated SQL tokens, never strings or released
 # rows. Derived tables/CTEs are traversed by the existing source parser. A view
 # is checked over its entire exposed column, without the caller's predicates.
-.sqliteCategoryReadGuard <- function(handle, sql, category_columns = character()) {
+.sqliteCategoryReadGuard <- function(handle, sql, category_columns = character(),
+                                     materialize = FALSE) {
   if (!identical(tolower(handle$target_dialect), "sqlite")) return(invisible(NULL))
   # Schema-only reads cannot expose or coerce category values.
-  if (grepl("\\bLIMIT\\s+0\\s*;?\\s*$", sql, ignore.case = TRUE, perl = TRUE))
+  if (!materialize && grepl("\\bLIMIT\\s+0\\s*;?\\s*$", sql, ignore.case = TRUE, perl = TRUE))
     return(invisible(NULL))
   mode <- "ANSI_QUOTES,NO_BACKSLASH_ESCAPES"
   tokens <- .dsomopSnapshotSqlTokens(sql, mode)
@@ -48,6 +85,11 @@
   for (i in seq_len(nrow(sources))) {
     parts <- c(sources$schema[i], sources$table[i])
     qualified <- paste(DBI::dbQuoteIdentifier(conn, parts[nzchar(parts)]), collapse = ".")
+    temporary <- .sqliteTempColumnKinds(handle, qualified)
+    if (!is.null(temporary)) {
+      source_types[[tolower(paste(parts, collapse = "."))]] <- temporary
+      next
+    }
     fields <- .dsomopSnapshotMemo(handle, paste("category-fields", qualified), function() {
       names(DBI::dbGetQuery(conn, paste0("SELECT * FROM ", qualified, " LIMIT 0")))
     })
@@ -61,6 +103,22 @@
     source_types[[tolower(paste(parts, collapse = "."))]] <- kinds
   }
   .sqliteReadTypes(tokens, source_types)
+}
+
+# Certify every CTAS input before it becomes a scope. Column labels come from
+# the zero-row schema, while kinds come solely from whole sources and SQL
+# expressions. Later copies inherit these decisions instead of reclassifying
+# the subset (including its NULL-only or small-integer-only columns).
+.sqliteTempReadKinds <- function(handle, sql) {
+  if (!identical(tolower(handle$target_dialect), "sqlite")) return(NULL)
+  .dsomopSnapshotReadSql(handle, sql)
+  kinds <- .sqliteCategoryReadGuard(handle, sql, materialize = TRUE)
+  fields <- names(.withDbReconnect(handle, function(conn) DBI::dbGetQuery(conn,
+    paste0("SELECT * FROM (", sub(";\\s*$", "", sql), ") AS dsomop_schema LIMIT 0"))))
+  if (length(kinds) != length(fields)) {
+    stop("Cannot certify SQLite source-column bindings for this read.", call. = FALSE)
+  }
+  setNames(kinds, tolower(fields))
 }
 
 # One representation at the R boundary, including empty and NULL-only scopes.
