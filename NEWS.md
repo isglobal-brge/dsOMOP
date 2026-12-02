@@ -29,8 +29,10 @@ The server now imports the WHO packages `anthro` and `anthroplus` (installed aut
 - Every catalogue analysis checks its scope's minimum size before computing anything; empty windows are valid
   protected answers.
 - Catalogue boundary parameters and nested numeric and date boundaries in aggregate attrition definitions use public
-  grids, regardless of recipe names. Schema-declared concept IDs retain their exact identities, and date literals
-  remain valid recipe inputs; quoted, exponent and hexadecimal numeric spellings cannot bypass boundary snapping.
+  grids, regardless of recipe names. Fixed-date window anchors and offsets are added before snapping the effective
+  lower/upper date to the first/last day of its month; relative recipe windows use the nearest signed day-grid point.
+  Schema-declared concept IDs retain their exact identities, and date literals remain valid recipe inputs; quoted,
+  exponent and hexadecimal numeric spellings cannot bypass boundary snapping.
 - Zero and sub-threshold contributors return the same protected answer on every protected distribution route.
 - Outcome protection uses the vocabulary-resolved definition and realised contributions. Absent concept IDs,
   duplicates, reordering and exclusions that remove nothing do not create new definitions. Different resolved
@@ -48,6 +50,15 @@ The server now imports the WHO packages `anthro` and `anthroplus` (installed aut
 - Released codebooks report character and Date semantics from the final column type (Date unit `not_applicable`) and
   include per-column interoperability declarations (concept roles, windows, CDM version, producing method).
 - Recipe attrition requires recipe language 2 (re-export with `recipe_to_plan(..., version = 2)`).
+- Aggregate recipe attrition now refuses nonzero `index.offset`, shifted Circe event dates or index ends, Circe
+  collapse padding, interval persistence, and nonzero offsets from computed `index_end` anchors. These compositions
+  can change coverage, selection, grouping or clipped ends and cannot be faithfully flattened to one public bound.
+  Use unshifted sources and express the complete boundary in one window, or use fixed-date bounds. Private recipe
+  execution keeps its exact inputs.
+- Outcome/exposure concept IDs absent from the site's `concept` table now match no events instead of falling back
+  to raw IDs, including in incidence, interaction, SCCS, time-to-event, characterization, PLP and CohortMethod.
+  Sites using local concepts must include them in their vocabulary. An explicit treatment-pattern filter that
+  resolves to an empty set now matches nothing instead of the whole domain; omitting the filter still selects all.
 - Every installed resource is listed with its licence, provenance and checksum in `REFERENCE_DATA_LICENSES.csv`; the
   package contains no GPL-licensed files.
 

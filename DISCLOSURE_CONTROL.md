@@ -523,16 +523,30 @@ scales without a public lower bound the first histogram bin is the explicit
 underflow bin (-Inf, b2); quantiles invert the displayed histogram's CDF and,
 in an open tail bin, report its finite edge.
 
-Aggregate attrition also coarsens nested boundary literals: date literals use
-calendar-month boundaries, offsets and windows use the nearest signed day-grid
-point, age boundaries use the public 5-year age grid, and other numeric
+Aggregate attrition also coarsens nested boundaries: fixed-date window anchors
+and their offsets are composed first, then the effective lower/upper date snaps
+to the first/last day of its month (stored as a date anchor with zero offset).
+This applies to both explicit bounds and the window's default anchor, including
+nested source-search, variable and output windows. No component is rounded
+before addition. Relative recipe windows use the nearest signed day-grid
+point; other date literals use calendar-month boundaries, age boundaries use
+the public 5-year age grid, and other numeric
 thresholds use the signed 1-2-5 grid. Physical-column
 year/month predicates retain their calendar grids. Recipe traversal follows
 the language-2 schema; analyst-chosen event, population, variable and other map
 names never grant exemptions. Schema-declared concept/cohort identities and
 version constants stay discrete, including visit and Circe concept arrays.
 Legacy cohort attrition preserves concept-set positions and authenticated
-server-issued value bins. Private recipe execution retains exact inputs.
+server-issued value bins. Aggregate recipe attrition refuses nonzero
+`index.offset`, shifted Circe event dates/index ends, Circe collapse padding,
+and interval persistence: these can change coverage, candidate selection or
+grouping as well as a boundary, so flattening them is not faithful. It also
+refuses nonzero offsets from computed `index_end` anchors (fixed nonzero days,
+padded event/interval ends or Circe ends), whose observation clipping can
+select different origins per row. The check is conservative across the whole
+plan, including inherited populations. Use unshifted sources with the complete
+boundary in one window, or fixed-date bounds. All refusals depend on the input
+plan, not patient data. Private recipe execution retains exact inputs.
 
 Typed releases are views of one registered complete public basis (B05).
 Categorical variables use the complete domain their producer declares plus

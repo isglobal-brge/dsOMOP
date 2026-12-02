@@ -484,17 +484,105 @@
   as.character(if (end) seq(first, by = "month", length.out = 2L)[2L] - 1L else first)
 }
 
+# A recipe boundary is one expression, not a collection of literals. In
+# particular, month(date) + snap(offset) is NOT month(date + offset). Keep
+# arithmetic in doubles until after composition (integer addition can overflow).
+# Relative bounds use the existing nearest signed-day rule; absolute lower and
+# upper bounds use the first and last day of the effective calendar month.
+.dsomopReleaseSnapBound <- function(bound, end = FALSE) {
+  offset <- as.numeric(bound$offset)
+  if (length(offset) != 1L || !is.finite(offset) || offset != trunc(offset))
+    stop("Aggregate recipe bounds require a finite integer offset.", call. = FALSE)
+  anchor <- bound$anchor
+  if (is.list(anchor) && !is.null(anchor$date)) {
+    date <- as.Date(anchor$date) + offset
+    if (length(date) != 1L || is.na(date) ||
+        !grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}$", as.character(date)))
+      stop("Aggregate recipe composed date is outside the supported calendar.", call. = FALSE)
+    return(list(anchor = list(date = .dsomopReleaseSnapDate(date, end)), offset = 0L))
+  }
+  list(anchor = anchor,
+       offset = as.integer(.dsomopReleaseSnap(offset, .dsomopReleaseSignedDayGrid())))
+}
+
+# Resolve both spellings of a window before quantizing. The anchor walker
+# handles nested source-search windows, but must leave fixed dates untouched
+# until SnapBound has added the offset. Numeric relative bounds retain their
+# wire shape; absolute bounds become explicit {anchor: {date}, offset: 0}.
+.dsomopReleaseSnapWindow <- function(window, anchor_walk = identity,
+                                      check = function(anchor, offset) NULL) {
+  default <- window$anchor %||% "index"
+  out <- window
+  for (side in c("start", "end")) {
+    bound <- .windowBound(window[[side]], default, paste0("/window/", side))
+    if (is.null(bound)) next
+    check(bound$anchor, bound$offset)
+    bound$anchor <- anchor_walk(bound$anchor)
+    snapped <- .dsomopReleaseSnapBound(bound, end = side == "end")
+    out[[side]] <- if (is.numeric(window[[side]]) &&
+        !is.list(snapped$anchor)) snapped$offset else snapped
+  }
+  if (is.list(default) && !is.null(default$date)) out$anchor <- NULL else
+    if (!is.null(window$anchor)) out$anchor <- anchor_walk(default)
+  out
+}
+
 # Aggregate recipes are walked against the closed plan schema. Only schema
 # properties and typed references can declare discrete identities; map entry
 # names (including nested output/AST maps) never supply semantic context.
 .dsomopReleaseSnapDefinition <- function(x) {
   if (identical(x$kind, "recipe")) {
     root <- .jsonSchemaPackaged("plan-v2")
+    # Shifting an index also changes coverage and candidate selection. Ends
+    # may be clipped to observation, and interval extension changes grouping.
+    # These are not affine aliases that can safely be flattened into a window.
+    # Refuse the ambiguous compositions from the requested plan, BEFORE any
+    # rounding could hide a nonzero component. This is aggregate-only.
+    nonzero <- function(v) !is.null(v) && any(unlist(v) != 0)
+    refuse <- function(what) stop("Aggregate recipe cannot snap ", what,
+      " faithfully; use an unshifted index/event/interval and put the complete ",
+      "boundary in one window, or use a fixed-date bound.", call. = FALSE)
+    computed_end <- any(vapply(x$plan$populations, function(p) {
+      idx <- p$index
+      if (is.null(idx)) return(FALSE)
+      strategy <- idx$end$strategy %||% "observation_end"
+      !is.null(idx$circe) ||
+        (strategy == "fixed" && nonzero(idx$end$days)) ||
+        (strategy %in% c("event_end", "interval_end") && nonzero(idx$end$pad))
+    }, logical(1L)))
+    check_bound <- function(anchor, offset) {
+      if (identical(anchor, "index_end") && computed_end && nonzero(offset))
+        refuse("an offset from a computed or clipped index_end")
+    }
+    anchor_walk <- function(anchor) {
+      if (is.list(anchor) && !is.null(anchor$date)) return(anchor)
+      walk(anchor, list(`$ref` = "#/$defs/anchor"))
+    }
     walk <- function(value, spec, key = "", parent = "") {
       if (!is.list(spec) || is.null(value)) return(value)
       ref <- spec[["$ref"]]
       if (!is.null(ref)) {
         if (ref %in% c("#/$defs/concept_set", "#/$defs/concept_id")) return(value)
+        if (ref == "#/$defs/window")
+          return(.dsomopReleaseSnapWindow(value, anchor_walk, check_bound))
+        if (ref == "#/$defs/bound") {
+          check_bound(value$anchor, value$offset)
+          value$anchor <- anchor_walk(value$anchor)
+          return(.dsomopReleaseSnapBound(value, end = key %in% c("end", "upper")))
+        }
+        if (ref == "#/$defs/index") {
+          if (nonzero(value$offset)) refuse("index.offset composition")
+          if (nonzero(value$circe$end_offset) || nonzero(value$circe$collapse_pad))
+            refuse("shifted or padded Circe index ends")
+        }
+        if (ref == "#/$defs/circe_event" &&
+            (nonzero(value$start_offset) || nonzero(value$end_offset)))
+          refuse("shifted event dates")
+        if (ref == "#/$defs/interval" && nonzero(value$persistence))
+          refuse("extended interval boundaries")
+        if (ref == "#/$defs/circe_window") {
+          check_bound(value$anchor, c(value$lower, value$upper))
+        }
         return(walk(value, .jsonSchemaResolveRef(ref, root), key, parent))
       }
       if (!is.null(spec$const) || !is.null(spec$enum)) return(value)

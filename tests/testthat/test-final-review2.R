@@ -76,7 +76,7 @@ test_that("N3: date wire types and all schema concept positions survive snapping
   spec <- .review2_spec()
   spec$plan$events$m$visit <- list(type = list(9201L, 9202L))
   spec$plan$events$m$circe <- list(gender = list(8507L, 8532L),
-    visit_concepts = list(9201L), start_offset = 69L)
+    visit_concepts = list(9201L), start_offset = 0L)
   spec$plan$events$m$where$and[[3L]] <- list(var = "measurement_concept_id", op = "in",
     value = list(3004410L, 3020891L))
   spec$plan$concept_sets <- list(version = list(concepts = list(201820L),
@@ -87,10 +87,12 @@ test_that("N3: date wire types and all schema concept positions survive snapping
   expect_identical(s$plan$events$m$visit, spec$plan$events$m$visit)
   expect_identical(s$plan$events$m$circe$gender, spec$plan$events$m$circe$gender)
   expect_identical(s$plan$events$m$circe$visit_concepts, list(9201L))
-  expect_identical(s$plan$events$m$circe$start_offset, 60L)
+  expect_identical(s$plan$events$m$circe$start_offset, 0L)
   expect_identical(s$plan$events$m$where$and[[3L]], spec$plan$events$m$where$and[[3L]])
   expect_identical(s$plan$concept_sets, spec$plan$concept_sets)
   expect_no_error(.irPrepare(s$plan))
+  spec$plan$events$m$circe$start_offset <- 69L
+  expect_error(.dsomopReleaseSnapDefinition(spec), "Aggregate recipe.*shifted event")
 })
 
 test_that("N2: vocabulary padding and no-op exclusions cannot mint outcome keys", {
