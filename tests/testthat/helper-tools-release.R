@@ -100,14 +100,16 @@
 
 # A temporary cohort holding exactly the given persons.
 .release_cohort <- function(h, name, person_ids) {
-  DBI::dbExecute(h$conn, paste0(
-    "CREATE TEMP TABLE ", name, " (cohort_definition_id INTEGER, ",
-    "subject_id INTEGER, cohort_start_date TEXT, cohort_end_date TEXT)"))
+  # Production-created temporaries carry a whole-source SQLite type
+  # certificate, even when their initial contents are empty.
+  .createTempTable(h, name, paste0(
+    "SELECT 1 AS cohort_definition_id, 0 AS subject_id, ",
+    "'2015-01-01' AS cohort_start_date, '2016-01-01' AS cohort_end_date ",
+    "WHERE 0 = 1"))
   DBI::dbWriteTable(h$conn, name, data.frame(
     cohort_definition_id = 1L, subject_id = as.integer(person_ids),
     cohort_start_date = "2015-01-01", cohort_end_date = "2016-01-01"),
     append = TRUE)
-  register_test_temp(h, name)
   name
 }
 
@@ -131,12 +133,11 @@
 # A cohort table with explicit index and end dates.
 .release_dated_cohort <- function(h, name, person_ids, start = "2020-06-01",
                                   end = "2023-12-31") {
-  DBI::dbExecute(h$conn, sprintf(paste0(
-    "CREATE TEMP TABLE %s AS SELECT person_id AS subject_id, '%s' AS ",
+  .createTempTable(h, name, sprintf(paste0(
+    "SELECT person_id AS subject_id, '%s' AS ",
     "cohort_start_date, '%s' AS cohort_end_date FROM person WHERE ",
-    "person_id IN (%s)"), name, start, end,
+    "person_id IN (%s)"), start, end,
     paste(as.integer(person_ids), collapse = ",")))
-  register_test_temp(h, name)
   name
 }
 
