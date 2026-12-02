@@ -8,8 +8,11 @@
     whole <- !is.na(x) & is.finite(x) & x >= 0 & x <= 2147483647 & x == trunc(x)
     out[whole] <- sprintf("%.0f", x[whole])
     out[!is.na(x) & !whole] <- sprintf("%.17g", x[!is.na(x) & !whole])
+    out[!is.na(x) & x == 0] <- "0"
     return(out)
   }
+  zero <- !is.na(out) & grepl("^[+-]?0+([.]0*)?([eE][+-]?[0-9]+)?$", out)
+  out[zero] <- "0"
   numeric_text <- !is.na(out) & grepl("^[+]?[0-9]+([.][0-9]*)?([eE][+-]?[0-9]+)?$", out)
   out[numeric_text] <- vapply(out[numeric_text], function(text) {
     pieces <- strsplit(sub("^[+]", "", text), "[eE]")[[1L]]

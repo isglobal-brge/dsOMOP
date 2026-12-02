@@ -1,12 +1,19 @@
 # dsOMOP 2.10.12
 
 ## Corrected
-- Profiling canonicalizes integral concept IDs after DBMS-specific text casts,
+- Profiling canonicalizes integral concept IDs from raw database values,
   so REAL-stored IDs such as `8532.0` resolve to vocabulary key `8532`.
+  Lossy SQL text casts cannot round an ID into a different concept, and signed
+  numeric or text zero resolves to concept `0`.
   Cross-tab rows, columns and strata retain canonical identity keys alongside
   vocabulary labels for correct federated pooling. Missing vocabulary entries
   retain their IDs. This changes presentation and identity matching only;
   disclosure gates, suppression, banding and noise are unchanged.
+- Separately released raw levels sharing a concept key retain distinct labels
+  with their raw level as a suffix. Inspect the per-site levels when pooling
+  reports a duplicate key; separately banded counts are not merged.
+- Fractional numeric cross-tab strata now select the exact value that passed
+  the stratum gate, preserving nearby fractional levels as separate slices.
 
 Use dsOMOPClient 2.10.12 to pool these canonical identities across sites.
 

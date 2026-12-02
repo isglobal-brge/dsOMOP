@@ -878,8 +878,10 @@
   # many records but only one or two individuals is disclosive and must be
   # dropped. The record count (n) is retained as a separate column.
   effective_limit <- min(as.integer(top_n), 500L)
+  value_expr <- if (isTRUE(column_info$is_concept)) paste0("t.", column) else
+    paste0("CAST(t.", column, " AS VARCHAR)")
   sql <- paste0(
-    "SELECT CAST(t.", column, " AS VARCHAR) AS value, ",
+    "SELECT ", value_expr, " AS value, ",
     "COUNT(*) AS n",
     if (has_person) ", COUNT(DISTINCT t.person_id) AS n_persons " else " ",
     "FROM ", from_clause, " ",
@@ -896,9 +898,13 @@
   result <- .withDbReconnect(handle, function(conn) DBI::dbGetQuery(conn, translated))
   names(result) <- tolower(names(result))
   result <- .coerce_integer64(result)
-  # Canonicalize a concept identity after database aggregation, before labels
-  # and public-band ranking. SQL casts differ for integral REAL/DECIMAL fields.
-  if (isTRUE(column_info$is_concept)) result$value <- .conceptIdKey(result$value)
+  # Read concept identities in the driver's native type: a SQL text cast can
+  # round a FLOAT to a different real concept ID. Keep raw levels internally
+  # until suppression/ranking have selected the levels whose labels may leave.
+  if (isTRUE(column_info$is_concept)) {
+    result$.raw_value <- result$value
+    result$value <- .conceptIdKey(result$value)
+  }
 
   if (suppress_small) {
     # Person-based suppression for person-bearing tables (fail-closed row-drop
@@ -940,7 +946,12 @@
       miss <- is.na(result$concept_name)
       result$concept_name[miss] <- paste0("concept_", result$value[miss])
     }
+    if (anyDuplicated(result$value)) {
+      result$concept_name <- .profileDistinctConceptLabels(
+        result$concept_name %||% result$value, result$.raw_value)
+    }
   }
+  result$.raw_value <- NULL
 
   result
 }
@@ -1591,6 +1602,16 @@
     }
   } else {
     result$concept_name <- ""
+  }
+
+  # Global prevalence can legitimately repeat an ID in different tables.
+  groups <- if (include_source) split(seq_len(nrow(result)), result$source_table) else
+    list(seq_len(nrow(result)))
+  for (rows in groups) {
+    if (anyDuplicated(.conceptIdKey(result$concept_id[rows]))) {
+      result$concept_name[rows] <- .profileDistinctConceptLabels(
+        result$concept_name[rows], result$concept_id[rows])
+    }
   }
 
   out_cols <- intersect(
@@ -2526,6 +2547,10 @@
         } else {
           cat_result$concept_name <- ""
         }
+        if (anyDuplicated(.conceptIdKey(cat_result$value_as_concept_id))) {
+          cat_result$concept_name <- .profileDistinctConceptLabels(
+            cat_result$concept_name, cat_result$value_as_concept_id)
+        }
         categorical_values <- cat_result[, c("value_as_concept_id",
                                              "concept_name", "n"),
                                          drop = FALSE]
@@ -3008,9 +3033,11 @@
   }
 
   strata_out <- list()
-  for (lv in strata_levels) {
+  released_levels <- strata_levels[0]
+  for (i in seq_along(strata_levels)) {
+    lv <- strata_levels[i]
     lv_where <- paste0(where_sql, " AND t.", stratify_by, " = ",
-                       if (is.numeric(lv)) as.integer(lv) else
+                       if (is.numeric(lv)) .predicateNumericLiteral(lv, "stratum value") else
                          .quoteLiteral(lv, handle))
 
     slice <- tryCatch(
@@ -3019,12 +3046,15 @@
                         person_cell_support = person_cell_support),
       error = function(e) NULL
     )
-    if (!is.null(slice)) strata_out[[as.character(lv)]] <- slice
+    if (!is.null(slice)) {
+      strata_out[[length(strata_out) + 1L]] <- slice
+      released_levels <- c(released_levels, lv)
+    }
   }
 
   strata_keys <- if (grepl("(^|_)concept_id$", stratify_by))
-    .conceptIdKey(names(strata_out)) else names(strata_out)
-  names(strata_out) <- .crossTabLabels(handle, stratify_by, strata_keys)
+    .conceptIdKey(released_levels) else as.character(released_levels)
+  names(strata_out) <- .crossTabLabels(handle, stratify_by, released_levels)
   list(stratified = TRUE, stratify_by = stratify_by,
        strata_keys = strata_keys, strata = strata_out)
 }
@@ -3183,11 +3213,25 @@
       named[miss] <- labs[miss]
       labs <- named
     }
-    # Equal vocabulary labels do not merge distinct concept identities.
-    duplicate <- duplicated(labs) | duplicated(labs, fromLast = TRUE)
-    labs[duplicate] <- paste0(labs[duplicate], " [", keys[duplicate], "]")
+    labs <- .profileDistinctConceptLabels(labs, levels)
   }
   labs
+}
+
+# Only released levels reach this presentation helper. Duplicate canonical
+# keys are still separate raw SQL groups: label them by their raw level, never
+# merge their already gated/banded counts or imply that a partial group is all.
+.profileDistinctConceptLabels <- function(labels, levels) {
+  keys <- .conceptIdKey(levels)
+  raw <- if (is.numeric(levels)) .conceptIdKey(levels) else as.character(levels)
+  missing <- is.na(labels) | !nzchar(labels)
+  labels[missing] <- keys[missing]
+  duplicate_key <- duplicated(keys) | duplicated(keys, fromLast = TRUE)
+  suffix <- keys
+  suffix[duplicate_key] <- raw[duplicate_key]
+  duplicate <- duplicate_key | duplicated(labels) | duplicated(labels, fromLast = TRUE)
+  labels[duplicate] <- paste0(labels[duplicate], " [", suffix[duplicate], "]")
+  labels
 }
 
 #' Preserve the aggregate date-window disclosure policy
