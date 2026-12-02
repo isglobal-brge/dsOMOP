@@ -22,6 +22,10 @@
   use these routes. This also applies to catalogue category and stratum reads.
   Values, cross-tab cells, margins and reconstructed slices must each meet
   `nfilter.subset` on their own population as well as the existing cell rules.
+- Some gates are stricter: prevalence listings drop concepts below `nfilter.subset`
+  before paging, cross-tab cells use the larger of `nfilter.tab` and `nfilter.subset`,
+  and a margin without enough distinct people is withheld (`NA`). Some small cells
+  and strata that 2.10.11 released are now withheld.
 
 Use dsOMOPClient 2.10.12 to pool these canonical identities across sites.
 
