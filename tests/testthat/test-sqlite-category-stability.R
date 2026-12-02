@@ -152,6 +152,22 @@ test_that("catalogue and streamed category reads share whole-column checks", {
   expect_identical(result$gender_concept_id, "UNK")
 })
 
+test_that("nested category aliases and empty UNION arms cannot change result types", {
+  h <- .r2_handle(mixed = FALSE)
+  on.exit(cleanup_handle(h))
+  for (predicate in c("1 = 1", "1 = 0", "gender_concept_id = 8507")) {
+    sql <- paste0("SELECT middle AS final FROM (SELECT gender_concept_id AS middle FROM person WHERE ", predicate, ") x")
+    expect_type(.executeQuery(h, sql)$final, "double")
+  }
+  for (predicate in c("1 = 1", "1 = 0")) {
+    sql <- paste0("SELECT gender_concept_id AS category FROM person WHERE ", predicate,
+      " UNION ALL SELECT race_concept_id AS category FROM person")
+    expect_error(.executeQuery(h, sql), "incompatible SQLite category representations")
+    expect_error(.executeQuery(h, gsub(" AS category", "", sql, fixed = TRUE)),
+                 "incompatible SQLite category representations")
+  }
+})
+
 test_that("text numeric spellings remain separate raw SQLite categories", {
   h <- .r2_handle(mixed = FALSE)
   on.exit(cleanup_handle(h))

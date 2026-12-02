@@ -52,6 +52,9 @@
   sources <- .dsomopSnapshotSqlSources(sql, "", sql_mode = mode, check_functions = FALSE)
   conn <- .conn(handle)
   types <- character()
+  incompatible_sources <- function(column) stop(
+    "Column '", column, "' has incompatible SQLite category representations across sources; ",
+    "normalize the whole source columns to one lossless representation.", call. = FALSE)
   for (i in seq_len(nrow(sources))) {
     parts <- c(sources$schema[i], sources$table[i])
     qualified <- paste(DBI::dbQuoteIdentifier(conn, parts[nzchar(parts)]), collapse = ".")
@@ -62,19 +65,33 @@
     for (column in selected) {
       kind <- .sqliteCategoryKind(handle, qualified, column)
       key <- tolower(column)
-      # Ambiguous same-named sources use exact text on every scope of this SQL.
-      types[key] <- if (key %in% names(types) && types[[key]] != kind) "text" else kind
+      if (key %in% names(types) && types[[key]] != kind) incompatible_sources(key)
+      types[key] <- kind
     }
   }
+  if (any(tokens$word == "UNION") && length(unique(types)) > 1L)
+    incompatible_sources("UNION categories")
   # Resolve simple raw-column aliases, including profiling's value/s/level_v
   # and catalogue concept_id/stratum_id. Expressions keep their text form.
-  raw_types <- types
-  for (i in which(tokens$word == "AS")) {
-    if (i > 1L && i < nrow(tokens) && tokens$id[i - 1L] && tokens$id[i + 1L]) {
-      source <- tolower(tokens$value[i - 1L])
-      if (source %in% names(raw_types)) types[tolower(tokens$value[i + 1L])] <- raw_types[[source]]
+  # Propagate through nested aliases too. UNION arms must agree on a type
+  # before fetching, even when a scope makes one arm empty. Post-fetch text
+  # formatting cannot undo the driver's numeric/text coercion of a UNION.
+  aliases <- character()
+  repeat {
+    previous <- aliases
+    for (i in which(tokens$word == "AS")) {
+      if (i > 1L && i < nrow(tokens) && tokens$id[i - 1L] && tokens$id[i + 1L]) {
+        source <- tolower(tokens$value[i - 1L])
+        target <- tolower(tokens$value[i + 1L])
+        kind <- if (source %in% names(types)) types[[source]] else aliases[source]
+        if (length(kind) != 1L || is.na(kind)) next
+        if (target %in% names(aliases) && aliases[[target]] != kind) incompatible_sources(target)
+        aliases[target] <- kind
+      }
     }
+    if (identical(previous, aliases)) break
   }
+  types[names(aliases)] <- aliases
   types
 }
 
@@ -91,7 +108,8 @@
 # Static-type drivers stay native.
 .categoryReadValues <- function(handle, result, columns = character(), types = character()) {
   if (!identical(tolower(handle$target_dialect), "sqlite")) return(result)
-  columns <- union(columns, names(result)[.categoryColumnName(names(result))])
+  columns <- union(columns, names(result)[.categoryColumnName(names(result)) |
+    names(result) %in% names(types)])
   for (column in intersect(columns, names(result))) {
     x <- result[[column]]
     if (column %in% names(types) && identical(types[[column]], "numeric") &&

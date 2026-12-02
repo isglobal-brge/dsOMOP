@@ -16,7 +16,8 @@
   the stratum gate, preserving nearby fractional levels as separate slices.
 - SQLite category reads now choose a lossless numeric or text representation
   from the whole source column, independently of scopes and suppression. Mixed text
-  and numeric storage, BLOBs, and incompatible INTEGER64/REAL mixtures are
+  and numeric storage, BLOBs, incompatible INTEGER64/REAL mixtures and
+  incompatible category representations across query sources are
   refused; normalize the whole column to one lossless numeric or text type to
   use these routes. This also applies to catalogue category and stratum reads.
   Values, cross-tab cells, margins and reconstructed slices must each meet
