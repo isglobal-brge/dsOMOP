@@ -572,6 +572,11 @@
         }
         if (ref == "#/$defs/index") {
           if (nonzero(value$offset)) refuse("index.offset composition")
+          # Circe crops the final index with max(index, censor_start). An
+          # inherited index + grid offset would then also be a fixed date +
+          # offset on some rows; coverage/observed consumers have the same
+          # ambiguity, so refuse the cropped origin itself.
+          if (!is.null(value$circe$censor_start)) refuse("Circe censor_start composition")
           if (nonzero(value$circe$end_offset) || nonzero(value$circe$collapse_pad))
             refuse("shifted or padded Circe index ends")
         }

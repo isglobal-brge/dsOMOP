@@ -539,9 +539,11 @@ version constants stay discrete, including visit and Circe concept arrays.
 Legacy cohort attrition preserves concept-set positions and authenticated
 server-issued value bins. Aggregate recipe attrition refuses nonzero
 `index.offset`, shifted Circe event dates/index ends, Circe collapse padding,
-and interval persistence: these can change coverage, candidate selection or
-grouping as well as a boundary, so flattening them is not faithful. It also
-refuses nonzero offsets from computed `index_end` anchors (fixed nonzero days,
+calendar cropping via Circe `censor_start`, and interval persistence: these can
+change coverage, candidate selection or grouping as well as a boundary, so
+flattening them is not faithful. A cropped index can resolve to either an
+event date or the fixed censor date, so adding a relative offset is ambiguous.
+It also refuses nonzero offsets from computed `index_end` anchors (fixed nonzero days,
 padded event/interval ends or Circe ends), whose observation clipping can
 select different origins per row. The check is conservative across the whole
 plan, including inherited populations. Use unshifted sources with the complete

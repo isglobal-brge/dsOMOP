@@ -124,6 +124,32 @@ test_that("all catalogue date windows pass the central release quantizer", {
   expect_false(any(paste0("dsomop:derived.", c("dose", "polypharmacy", "pregnancy")) %in% checked))
 })
 
+test_that("Circe censor_start cannot turn inherited index offsets into exact dates", {
+  .release_state(enabled = FALSE)
+  h <- create_test_handle(20); on.exit(cleanup_handle(h))
+  DBI::dbExecute(h$conn, "UPDATE observation_period SET observation_period_start_date = '1990-01-01', observation_period_end_date = '2040-01-01'")
+  DBI::dbExecute(h$conn, "DELETE FROM condition_occurrence")
+  .release_add_condition(h, 1:3, 201820L, "2000-01-01")
+  DBI::dbExecute(h$conn, "DELETE FROM measurement")
+  DBI::dbWriteTable(h$conn, "measurement", data.frame(measurement_id = 1:3, person_id = 1:3,
+    measurement_concept_id = 3004410L, measurement_date = c("2020-03-11", "2020-05-20", "2020-08-08"),
+    measurement_type_concept_id = 44818702L, value_as_number = 1), append = TRUE)
+  for (day in c("2020-08-07", "2020-08-08")) {
+    bound <- .review3_bound(day)
+    s <- .review3_spec(list(start = .review3_bound("2000-01-01"),
+      end = list(anchor = "index", offset = bound$offset)))
+    s$plan$events$c <- .ws6_event("condition_occurrence", 201820L)
+    s$plan$populations$base <- list(kind = "index", index = list(source = list(event = "c"), select = "all",
+      circe = list(primary_limit = "first", qualified_limit = "first", expression_limit = "first",
+        prior_days = 0L, post_days = 0L, end_field = "observation_end", end_offset = 0L,
+        censors = list(), collapse_pad = 0L, censor_start = bound$anchor$date)))
+    s$plan$populations$p$parent <- "base"
+    expect_no_error(.irPrepare(s$plan))
+    expect_error(.omopAnalysisRun(h, "dsomop:derived.attrition", list(attrition_spec = s)),
+      "Aggregate recipe.*censor_start")
+  }
+})
+
 test_that("R3-1 p18: server bisection returns the month cell, never the exact day", {
   .release_state(enabled = FALSE)
   h <- create_test_handle(20); on.exit(cleanup_handle(h))
