@@ -17,16 +17,18 @@
     }
   }
   indexes <- function(lo, hi) if (lo <= hi) seq.int(lo, hi) else integer()
-  incompatible <- function() stop(
-    "Column 'UNION categories' has incompatible SQLite category representations across sources; ",
+  incompatible <- function(construct, columns) stop(
+    construct, " has incompatible SQLite category representations across sources",
+    if (length(columns)) paste0(" (columns ", paste(sQuote(columns), collapse = ", "), ")") else "",
+    "; ",
     "normalize the whole source columns to one lossless representation.", call. = FALSE)
-  combine <- function(kinds) {
+  combine <- function(kinds, construct, columns) {
     kinds <- unique(kinds[nzchar(kinds) & kinds != "null"])
     # Proven int32 expressions can promote exactly in either numeric family.
     if (length(kinds) > 1L && "integer32" %in% kinds &&
         all(kinds %in% c("integer32", "integer64", "numeric")))
       kinds <- setdiff(kinds, "integer32")
-    if (length(kinds) > 1L) incompatible()
+    if (length(kinds) > 1L) incompatible(construct, columns)
     if (length(kinds)) kinds else ""
   }
   force_kind <- function(x) if (is.function(x)) x() else x
@@ -45,6 +47,26 @@
     }
     unlist(lapply(candidates, function(fields)
       vapply(fields[intersect(column, names(fields))], force_kind, "")), use.names = FALSE)
+  }
+  # Diagnostic identifiers only: never include literals, storage values, row
+  # counts or scope predicate values. This is evaluated only on refusal
+  # and never forces the lazy whole-column checks or issues another query.
+  source_columns <- function(idx, relations) {
+    fields <- unique(unlist(lapply(relations, names), use.names = FALSE))
+    columns <- character(); at <- 1L
+    while (at <= length(idx)) {
+      i <- idx[at]
+      if (t$id[i] && !(i < n && t$syntax[i + 1L] == "(") &&
+          !(i > 1L && t$word[i - 1L] == "AS")) {
+        parts <- tolower(t$value[i])
+        while (at + 2L <= length(idx) && t$syntax[idx[at + 1L]] == "." && t$id[idx[at + 2L]]) {
+          parts <- c(parts, tolower(t$value[idx[at + 2L]])); at <- at + 2L
+        }
+        if (tail(parts, 1L) %in% fields) columns <- c(columns, paste(parts, collapse = "."))
+      }
+      at <- at + 1L
+    }
+    unique(columns)
   }
   # Walk executable references, excluding strings, function names and output
   # aliases. This covers inputs to counts, predicates and grouping as well as
@@ -83,7 +105,7 @@
     if (raw) {
       parts <- tolower(t$value[idx[t$id[idx]]])
       kinds <- lookup(parts, relations)
-      if (length(kinds)) return(combine(kinds))
+      if (length(kinds)) return(combine(kinds, "Column reference", source_columns(idx, relations)))
     }
     first <- idx[1L]
     if (length(idx) == 1L && t$word[first] == "NULL") return("null")
@@ -113,7 +135,7 @@
         if (nesting == 1L && word %in% c("THEN", "ELSE")) begin <- j + 1L
         if (word == "END") nesting <- nesting - 1L
       }
-      return(combine(kinds))
+      return(combine(kinds, "CASE", source_columns(idx, relations)))
     }
     if (t$word[first] %in% c("COALESCE", "IFNULL", "NULLIF", "IIF") && length(idx) > 3L) {
       commas <- idx[depth[idx] == depth[first] + 1L & t$syntax[idx] == ","]
@@ -121,7 +143,8 @@
       args <- lapply(seq_along(begins), function(i) indexes(begins[i], ends[i]))
       if (t$word[first] == "NULLIF") args <- args[1L]
       if (t$word[first] == "IIF") args <- args[-1L]
-      return(combine(vapply(args, expression, "", relations)))
+      return(combine(vapply(args, expression, "", relations), t$word[first],
+                     source_columns(idx, relations)))
     }
     if (t$word[first] %in% c("CAST", "MIN", "MAX")) {
       inside <- idx[depth[idx] == depth[first] + 1L]
@@ -187,7 +210,8 @@
       })
       if (length(unique(lengths(arms))) != 1L) uncertified()
       out <- arms[[1L]]
-      for (i in seq_along(out)) out[i] <- combine(vapply(arms, `[`, "", i))
+      for (i in seq_along(out)) out[i] <- combine(vapply(arms, `[`, "", i),
+        paste(unique(t$word[sets]), collapse = "/"), source_columns(idx, c(sources, ctes, outer)))
       return(out)
     }
     if (t$word[lo] != "SELECT") return(character())

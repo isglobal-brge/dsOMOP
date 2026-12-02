@@ -1,13 +1,32 @@
 # B4 rereview regressions: exact SQL-to-R BIGINT transport on all five drivers.
 # Adapted from the independent ws7r2 compiler/publication counterexamples.
 
-test_that("compiled modes retain full signed BIGINT domain across vendors", {
-  withr::local_options(list(dsomop.allowed_cdm_extensions = list(measurement = c("r2_amount", "r2_text"))))
+# Discover available resources once per independent scenario, then register a
+# separate result per engine so unavailable vendors never hide SQLite coverage.
+.ws7a1_each_backend <- function(description, run) {
   backends <- .ws7_scenario_backends()
   on.exit(.ws4_cleanup(backends), add = TRUE)
-  expect_setequal(names(backends), c("sqlite", "duckdb", "postgresql", "mariadb", "mysql"))
-  for (b in names(backends)) {
-    h <- backends[[b]]$handle
+  for (backend in c("sqlite", "duckdb", "postgresql", "mariadb", "mysql")) {
+    test_that(paste(description, "[", backend, "]"), {
+      if (!backend %in% names(backends)) {
+        driver <- switch(backend, sqlite = "RSQLite", duckdb = "duckdb",
+                         postgresql = "RPostgres", "RMariaDB")
+        if (!requireNamespace(driver, quietly = TRUE))
+          skip(paste(backend, "requires the", driver, "package"))
+        host <- switch(backend, mariadb = "DSOMOP_TEST_MARIADB_HOST",
+                       mysql = "DSOMOP_TEST_MYSQL_HOST", "")
+        if (nzchar(host) && !nzchar(Sys.getenv(host)))
+          skip(paste(backend, "requires", host, "and a reachable test database"))
+        skip(paste(backend, "test database connection or fixture is unavailable"))
+      }
+      run(backends[[backend]]$handle, backend)
+    })
+  }
+}
+
+.ws7a1_each_backend("compiled modes retain full signed BIGINT domain across vendors", function(h, b) {
+  withr::local_options(list(dsomop.allowed_cdm_extensions = list(measurement = c("r2_amount", "r2_text"))))
+  local({
     table <- .qualifyTable(h, "measurement", h$cdm_schema)
     DBI::dbExecute(h$conn, paste0("ALTER TABLE ", table, " ADD COLUMN r2_amount BIGINT"))
     DBI::dbExecute(h$conn, paste0("ALTER TABLE ", table, " ADD COLUMN r2_text VARCHAR(64)"))
@@ -78,17 +97,13 @@ test_that("compiled modes retain full signed BIGINT domain across vendors", {
       expect_identical(actual, v[[2L]], info = paste(b, case))
       expect_identical(.ws7_value(got, 7001, "txt"), "10", info = paste(b, case))
     }
-  }
+  })
 })
 
-test_that("public BIGINT mode agrees with stored SQL integers in both publication modes", {
+.ws7a1_each_backend("public BIGINT mode agrees with stored SQL integers in both publication modes", function(h, b) {
   withr::local_options(list(dsomop.allowed_cdm_extensions = list(measurement = "r2_amount")))
-  backends <- .ws7_scenario_backends()
-  on.exit(.ws4_cleanup(backends), add = TRUE)
-  expect_setequal(names(backends), c("sqlite", "duckdb", "postgresql", "mariadb", "mysql"))
   issues <- list()
-  for (b in names(backends)) local({
-    h <- backends[[b]]$handle
+  local({
     .ws7_keys(list(h))
     table <- .qualifyTable(h, "measurement", h$cdm_schema)
     DBI::dbExecute(h$conn, paste0("ALTER TABLE ", table, " ADD COLUMN r2_amount BIGINT"))
@@ -152,13 +167,9 @@ test_that("public BIGINT mode agrees with stored SQL integers in both publicatio
 })
 
 # B4: stable private and public types for the same declared BIGINT plan.
-test_that("All-NULL and empty BIGINT streams retain their publication type", {
+.ws7a1_each_backend("All-NULL and empty BIGINT streams retain their publication type", function(h, b) {
   withr::local_options(list(dsomop.allowed_cdm_extensions = list(measurement = "a1_amount")))
-  backends <- .ws7_scenario_backends()
-  on.exit(.ws4_cleanup(backends), add = TRUE)
-  expect_setequal(names(backends), c("sqlite", "duckdb", "postgresql", "mariadb", "mysql"))
-  for (b in names(backends)) local({
-    h <- backends[[b]]$handle
+  local({
     table <- .qualifyTable(h, "measurement", h$cdm_schema)
     DBI::dbExecute(h$conn, paste0("ALTER TABLE ", table, " ADD COLUMN a1_amount BIGINT"))
     h$blueprint <- h$role_registry <- NULL

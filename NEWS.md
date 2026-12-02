@@ -1,3 +1,15 @@
+# dsOMOP 2.10.14
+
+## Corrected
+- SQLite incompatibility refusals name the actual CASE, COALESCE or other
+  expression and its source columns. The refusal timing, type checks and
+  disclosure gates are unchanged; messages contain no scope-dependent values.
+- Compatibility and release test matrices reuse fixtures and run in bounded,
+  default-discovered files while retaining every case. BIGINT tests report
+  unavailable database engines separately and still run available engines.
+
+Use dsOMOPClient 2.10.14 (matching version; test changes only).
+
 # dsOMOP 2.10.13
 
 ## Corrected
