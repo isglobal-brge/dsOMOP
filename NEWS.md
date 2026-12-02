@@ -1,3 +1,15 @@
+# dsOMOP 2.10.12
+
+## Corrected
+- Profiling canonicalizes integral concept IDs after DBMS-specific text casts,
+  so REAL-stored IDs such as `8532.0` resolve to vocabulary key `8532`.
+  Cross-tab rows, columns and strata retain canonical identity keys alongside
+  vocabulary labels for correct federated pooling. Missing vocabulary entries
+  retain their IDs. This changes presentation and identity matching only;
+  disclosure gates, suppression, banding and noise are unchanged.
+
+Use dsOMOPClient 2.10.12 to pool these canonical identities across sites.
+
 # dsOMOP 2.10.11
 
 Released together with dsOMOPClient 2.10.11. No new DataSHIELD methods: the published method list is unchanged.
