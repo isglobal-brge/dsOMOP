@@ -83,12 +83,6 @@ ds.omop.studio(conns)`}</code></pre>
         <p>See <a href={chapter('book-32-studio')}>the Studio chapter</a> for exploration, recipe building and generated R code.</p>
       </section>
 
-      <section className="about-section installation-notes">
-        <h3>Moving from dsOMOPHelper</h3>
-        <p>dsOMOPHelper is deprecated and was written for dsOMOPClient 1.x. Its workflows are part of dsOMOPClient
-          2.10 and later: <code>omop_recipe()</code>, <code>recipe_execute()</code>, <code>ds.omop.tables()</code> and
-          the analysis catalogue. Start with the <a href={BOOK}>current tutorial book</a>.</p>
-      </section>
     </div>
   );
 }
