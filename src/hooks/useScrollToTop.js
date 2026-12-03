@@ -10,7 +10,8 @@ const useScrollToTop = () => {
       const navbarAnchor = document.getElementById('navbar-anchor');
       if (navbarAnchor) {
         window.requestAnimationFrame(() => {
-          navbarAnchor.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          navbarAnchor.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
         });
       }
     }

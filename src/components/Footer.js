@@ -1,27 +1,18 @@
 import React from 'react';
 import CustomLink from './CustomLink';
-import { FaHeart } from 'react-icons/fa';
-import brgeLogo from '../assets/images/brge-logo.png';
-import isglobalLogo from '../assets/images/isglobal-logo.png';
+import { BOOK, CLIENT_REPO, SERVER_REPO } from '../siteContent';
 
 function Footer() {
   return (
     <footer className="footer">
       <div className="footer-content">
-        <div className="footer-section">
-          <div className="footer-logos">
-            <a href="https://brge.isglobal.org/" target="_blank" rel="noopener noreferrer">
-              <img src={brgeLogo} alt="BRGE Logo" className="footer-logo" />
-            </a>
-            <a href="https://www.isglobal.org/" target="_blank" rel="noopener noreferrer">
-              <img src={isglobalLogo} alt="ISGlobal Logo" className="footer-logo" />
-            </a>
-          </div>
+        <div className="footer-section footer-resources">
+          <a href={SERVER_REPO}>dsOMOP on GitHub</a>
+          <a href={CLIENT_REPO}>dsOMOPClient on GitHub</a>
         </div>
-        <div className="footer-section footer-made-by">
-          <a href="https://davidsarratgonzalez.github.io/" target="_blank" rel="noopener noreferrer" className="footer-link">
-            Website made with 🧡 by David Sarrat González
-          </a>
+        <div className="footer-section footer-resources">
+          <a href={BOOK}>Tutorial book</a>
+          <CustomLink to="/acknowledgements">Funding and acknowledgements</CustomLink>
         </div>
         <div className="footer-section">
           <div className="footer-copyright">

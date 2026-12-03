@@ -4,7 +4,7 @@ const ParticlesBackground = () => {
   const particlesRef = useRef(null);
 
   useEffect(() => {
-    if (window.particlesJS && particlesRef.current) {
+    if (window.particlesJS && particlesRef.current && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       window.particlesJS(particlesRef.current.id, {
         particles: {
           number: {

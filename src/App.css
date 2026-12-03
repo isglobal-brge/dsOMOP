@@ -1089,7 +1089,7 @@ main {
   z-index: 1;
 }
 
-.publication-content h4 {
+.publication-content h2 {
   color: white;
   font-size: 1.8rem;
   margin: 0 0 0.5rem 0;
@@ -1189,7 +1189,7 @@ main {
     font-size: 2rem;
   }
 
-  .publication-content h4 {
+  .publication-content h2 {
     font-size: 1.5rem;
     text-align: center;
   }
@@ -1215,7 +1215,7 @@ main {
     padding: 1rem;
   }
   
-  .publication-content h4 {
+  .publication-content h2 {
     font-size: 1.2rem;
     text-align: center;
   }
@@ -1236,4 +1236,136 @@ main {
     justify-content: center;
     font-size: 0.9rem;
   }
+}
+
+/* Keep long package names, code and navigation usable on small screens. */
+.release-label {
+  color: var(--secondary-dark);
+  font-weight: 700;
+  margin-bottom: 0;
+}
+
+main, .package-item, .card, .publication-content {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.about a:not(.btn-large):not(.card a),
+.installation-notes a, .license a {
+  color: var(--secondary-color);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.install-code {
+  text-align: left;
+  background: var(--secondary-dark);
+  color: #fff;
+  border-radius: 8px;
+  padding: 1rem;
+  overflow-x: auto;
+  max-width: 100%;
+  box-sizing: border-box;
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.installation-notes {
+  text-align: left;
+  margin-top: 2rem;
+}
+
+.installation-notes h3 {
+  color: var(--secondary-color);
+}
+
+.package-item .package-long-description {
+  flex-grow: 0;
+}
+
+.package-item .package-links {
+  margin-top: auto;
+}
+
+.footer-resources {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.footer a {
+  color: white;
+}
+
+.navbar-menu {
+  flex-wrap: wrap;
+  gap: 0.75rem 0;
+}
+
+.navbar-toggle {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+a:focus-visible, button:focus-visible, pre:focus-visible {
+  outline: 3px solid #1976b9;
+  outline-offset: 4px;
+}
+
+.navbar a:focus-visible, .footer a:focus-visible {
+  outline-color: var(--primary-light);
+}
+
+@media (max-width: 1024px) {
+  .footer-resources {
+    align-items: center;
+  }
+}
+
+@media (max-width: 768px) {
+  main {
+    margin: 1rem 0.5rem;
+    padding: 1.25rem;
+  }
+
+  .navbar-menu {
+    flex-wrap: nowrap;
+    gap: 0;
+    visibility: hidden;
+  }
+
+  .navbar-menu.open {
+    max-height: min(440px, 75vh);
+    overflow-y: auto;
+    visibility: visible;
+  }
+
+  .funding-card .funding-logo {
+    max-width: 100%;
+    height: auto;
+  }
+
+  .btn-large {
+    box-sizing: border-box;
+    max-width: 100%;
+    font-size: 1rem;
+    padding: 0.8rem 1.25rem;
+  }
+
+  .about h3 {
+    font-size: 1.4rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Avoid stretched word spacing in the citation text on narrow screens. */
+.publication-description {
+  text-align: left;
 }

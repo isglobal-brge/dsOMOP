@@ -12,7 +12,8 @@ const CustomLink = ({ children, to, setIsOpen, ...props }) => {
     // Perform the scroll action
     const navbarAnchor = document.getElementById('navbar-anchor');
     if (navbarAnchor) {
-      navbarAnchor.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      navbarAnchor.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
     }
 
     // Close the dropdown menu

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import CustomLink from './CustomLink';
 import { FaHome, FaBox, FaUsers, FaFileAlt, FaHandsHelping, FaBars, FaBook } from 'react-icons/fa';
+import { BOOK, PAPER } from '../siteContent';
 
 function Navbar() {
   const [isOpen, setIsOpen] = useState(false);
@@ -18,23 +19,33 @@ function Navbar() {
     };
 
     document.addEventListener('mousedown', handleClickOutside);
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setIsOpen(false);
+        menuRef.current?.querySelector('button').focus();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
     };
   }, []);
 
   return (
-    <nav className="navbar" ref={menuRef}>
-      <button className={`navbar-toggle ${isOpen ? 'open' : ''}`} onClick={toggleMenu}>
+    <nav className="navbar" ref={menuRef} aria-label="Main navigation">
+      <button type="button" className={`navbar-toggle ${isOpen ? 'open' : ''}`} onClick={toggleMenu}
+        aria-label={isOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={isOpen} aria-controls="main-menu">
         <FaBars style={{ color: isOpen ? 'orange' : 'white' }} />
       </button>
-      <ul className={`navbar-menu ${isOpen ? 'open' : ''}`}>
+      <ul id="main-menu" className={`navbar-menu ${isOpen ? 'open' : ''}`}>
         <li><CustomLink to="/" setIsOpen={setIsOpen}><FaHome /> About</CustomLink></li>
         <li><CustomLink to="/packages" setIsOpen={setIsOpen}><FaBox /> Packages</CustomLink></li>
-        <li><CustomLink to="/authors" setIsOpen={setIsOpen}><FaUsers /> Authors</CustomLink></li>
+        <li><CustomLink to="/authors" setIsOpen={setIsOpen}><FaUsers /> Project</CustomLink></li>
+        <li><a href={BOOK} onClick={() => setIsOpen(false)}><FaBook /> Tutorial book</a></li>
         <li>
           <a 
-            href="https://doi.org/10.1093/bioinformatics/btaf286" 
+            href={PAPER}
             target="_blank" 
             rel="noopener noreferrer"
             onClick={() => setIsOpen(false)}

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { HashRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
+import { HashRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import './App.css';
 import Header from './components/Header';
 import Navbar from './components/Navbar';
@@ -10,13 +10,14 @@ import License from './components/License';
 import Footer from './components/Footer';
 import Acknowledgements from './components/Acknowledgements';
 import useScrollToTop from './hooks/useScrollToTop';
-import { FaTrophy, FaExternalLinkAlt, FaBookOpen, FaDatabase } from 'react-icons/fa';
+import { FaBook, FaExternalLinkAlt } from 'react-icons/fa';
+import { BOOK, PAPER } from './siteContent';
 
 function PublicationParticles() {
   const particlesRef = useRef(null);
 
   useEffect(() => {
-    if (window.particlesJS && particlesRef.current) {
+    if (window.particlesJS && particlesRef.current && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       window.particlesJS(particlesRef.current.id, {
         particles: {
           number: {
@@ -106,21 +107,27 @@ function PublicationBanner() {
       <div className="publication-highlight">
         <PublicationParticles />
         <div className="publication-icon">
-          <FaTrophy />
+          <FaBook aria-hidden="true" />
         </div>
         <div className="publication-content">
-          <h4>Our research has been published!</h4>
+          <h2>Publication and citation</h2>
           <p className="publication-description">
-            We are pleased to announce that our work on dsOMOP has been published in the prestigious journal <strong>Bioinformatics</strong>. This publication represents a significant milestone in advancing secure, federated collaborative research with observational health data, empowering medical institutions worldwide to unite in clinical research while safeguarding patient privacy.
+            Read the dsOMOP paper in <strong>Bioinformatics</strong> (2025), article btaf286.
+            When using dsOMOP in research, cite the paper and record the versions of both packages used.
+            Use <code>citation("dsOMOP")</code> and <code>citation("dsOMOPClient")</code> in their respective R environments
+            for package citations.
           </p>
           <div className="publication-actions">
             <a 
-              href="https://doi.org/10.1093/bioinformatics/btaf286" 
+              href={PAPER}
               target="_blank" 
               rel="noopener noreferrer"
               className="publication-btn primary"
             >
               <FaExternalLinkAlt /> Read the paper
+            </a>
+            <a href={`${BOOK}authors.html#citation`} className="publication-btn primary">
+              <FaBook aria-hidden="true" /> Package citation
             </a>
           </div>
         </div>
@@ -156,7 +163,7 @@ function AppContent() {
       case '/packages':
         return 'Packages';
       case '/authors':
-        return 'Authors';
+        return 'Project';
       case '/license':
         return 'License';
       case '/acknowledgements':
@@ -178,6 +185,7 @@ function AppContent() {
         <Route path="/authors" element={<main><Authors /></main>} />
         <Route path="/license" element={<main><License /></main>} />
         <Route path="/acknowledgements" element={<main><Acknowledgements /></main>} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <Footer />
     </div>

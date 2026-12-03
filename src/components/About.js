@@ -1,123 +1,138 @@
 import React from 'react';
-import { FaDatabase, FaShieldAlt, FaLock, FaExchangeAlt, FaPuzzlePiece, FaSearch, FaUser, FaServer, FaFilter, FaChartBar, FaCheckCircle, FaArrowRight, FaCogs, FaUserShield } from 'react-icons/fa';
+import { FaDatabase, FaShieldAlt, FaPuzzlePiece, FaSearch, FaUser, FaServer, FaChartBar, FaArrowRight, FaCogs, FaBook } from 'react-icons/fa';
 import { Link } from 'react-router-dom';
+import { BOOK, RELEASE, SERVER_REPO, chapter } from '../siteContent';
+
+const features = [
+  {
+    title: 'Recipes and reusable definitions', icon: FaPuzzlePiece,
+    text: 'Define populations, index events, time windows and variables with omop_recipe(), then publish analysis tables on the servers with recipe_execute(). Start from editable recipe-library templates or build your own.',
+    page: 'book-05-recipe', link: 'Build a first recipe',
+  },
+  {
+    title: 'Catalogues and OHDSI tools', icon: FaSearch,
+    text: 'Browse tables and concepts, discover registered analyses, and use supported QueryLibrary, Achilles and HADES result routes. Exchange supported ATLAS/Circe cohorts and concept sets. Each entry describes its availability and limits; catalogue coverage does not mean every upstream algorithm can run.',
+    page: 'book-25-analyses', link: 'Explore the analysis catalogue',
+  },
+  {
+    title: 'Derived variables', icon: FaCogs,
+    text: 'Create categorical and numeric variables, clinical scores, growth measures and timed clinical features. Define units, missingness and event selection explicitly, with a codebook that records the meaning of each output.',
+    page: 'book-27-clinical', link: 'Use scores and clinical formulas',
+  },
+  {
+    title: 'Longitudinal and study tools', icon: FaChartBar,
+    text: 'Prepare cohorts, matching, risk windows, survival inputs, repeated measures and person-period panels. Save study definitions, codebooks and provenance for reproducible work; use compatible DataSHIELD analysis packages on the server outputs.',
+    page: 'book-30-study', link: 'Keep a complete study record',
+  },
+  {
+    title: 'OMOP Studio', icon: FaUser,
+    text: 'An optional Shiny interface to an existing DataSHIELD session. Explore metadata and protected summaries, build and execute recipes, and save generated R code. Studio uses the same public APIs and disclosure controls as the R client.',
+    page: 'book-32-studio', link: 'Work in OMOP Studio',
+  },
+  {
+    title: 'Federated analysis', icon: FaServer,
+    text: 'Apply the same definitions across participating servers, check compatible schemas and categories, and inspect per-site and pooled results where supported. Patient-level tables remain on the servers; missing or suppressed answers are not zero.',
+    page: 'book-23-case-table1', link: 'Describe a population across sites',
+  },
+];
 
 function About() {
   return (
     <div className="about">
       <h2 className="section-title">About dsOMOP</h2>
-      
       <div className="about-section">
-        <h3>What is dsOMOP?</h3>
+        <h3>OMOP data, analysed through DataSHIELD</h3>
         <p>
-          dsOMOP is an innovative, open-source project designed to bridge the gap between Observational Medical Outcomes Partnership Common Data Model (OMOP CDM) databases and the DataSHIELD environment. It was developed by the <strong><a href="https://brge.isglobal.org/" target="_blank" rel="noopener noreferrer" className="highlight-link">Bioinformatics Research Group in Epidemiology (BRGE)</a></strong> at the <strong><a href="https://www.isglobal.org/" target="_blank" rel="noopener noreferrer" className="highlight-link">Barcelona Institute for Global Health (ISGlobal)</a></strong>.
+          dsOMOP connects databases in the Observational Medical Outcomes Partnership Common Data Model (OMOP CDM)
+          to DataSHIELD. Analysts use <strong>dsOMOPClient</strong> in R to explore metadata, define study populations
+          and build analysis datasets. The companion <strong>dsOMOP</strong> package validates and executes those
+          requests beside each database, keeping patient-level data on the servers.
         </p>
         <p>
-          Our project enables researchers to perform sophisticated statistical analyses across multiple OMOP CDM databases without compromising patient privacy. By leveraging DataSHIELD's federated learning capabilities, dsOMOP allows for the analysis of distributed healthcare datasets while ensuring that sensitive patient information never leaves its original location.
+          The current paired release is <strong>{RELEASE}</strong>. Use matching client and server versions and
+          follow the <a href={BOOK}>tutorial book</a> for executed examples, from a first recipe to a complete study.
         </p>
       </div>
 
       <div className="about-section">
-        <h3>What are OMOP CDM and DataSHIELD?</h3>
+        <h3>What you can do today</h3>
         <div className="card-container">
-          <div className="card">
-            <FaDatabase className="card-icon" />
-            <h4>OMOP CDM</h4>
-            <p>The Observational Medical Outcomes Partnership Common Data Model is a standardized format for healthcare data, facilitating efficient analysis and collaboration across different institutions.</p>
-            <a href="https://www.ohdsi.org/data-standardization/" target="_blank" rel="noopener noreferrer">Learn more</a>
-          </div>
-
-          <div className="card">
-            <FaShieldAlt className="card-icon" />
-            <h4>DataSHIELD</h4>
-            <p>A software solution that enables the analysis of sensitive data without physical data transfer, ensuring data privacy and security in collaborative research.</p>
-            <a href="https://www.datashield.org/" target="_blank" rel="noopener noreferrer">Learn more</a>
-          </div>
+          {features.map(({ title, icon: Icon, text, page, link }) => (
+            <div className="card feature-card" key={title}>
+              <Icon className="card-icon" aria-hidden="true" />
+              <h4>{title}</h4>
+              <p>{text}</p>
+              <a href={chapter(page)}>{link}</a>
+            </div>
+          ))}
         </div>
-      </div>
-
-      <div className="about-section">
-        <h3>What is the goal of dsOMOP?</h3>
-        <p>
-          The primary goal of dsOMOP is to enable secure and privacy-preserving analysis of sensitive medical data across multiple institutions without the need for physical data transfer. This approach facilitates collaborative research while maintaining strict data protection standards, a critical requirement in the field of medical research. By integrating OMOP CDM with DataSHIELD, dsOMOP allows researchers to perform standardized analyses on harmonized data from various sources, enhancing the power and scope of clinical research studies.
-        </p>
       </div>
 
       <div className="about-section how-it-works-section">
-        <h3>How does dsOMOP work?</h3>
-        <p>
-          dsOMOP operates as a middleware between OMOP CDM databases and the DataSHIELD environment, facilitating secure and privacy-preserving analysis of sensitive medical data. The process involves several steps, with the user driving the data selection and tailoring to meet their specific research needs:
-        </p>
+        <h3>From a study question to an answer</h3>
         <div className="dsomop-workflow-cards">
           <div className="card process-card">
-            <FaUser className="card-icon" />
-            <h4>1. User Request</h4>
-            <p>The user initiates a request through the DataSHIELD client, specifying the data they need in a format that suits their research needs.</p>
+            <FaUser className="card-icon" aria-hidden="true" />
+            <h4>1. Define and inspect</h4>
+            <p>Connect to approved resources, discover their metadata, and describe populations, variables and outputs in a recipe.</p>
           </div>
           <div className="card process-card">
-            <FaDatabase className="card-icon" />
-            <h4>2. Data Retrieval</h4>
-            <p>The dsOMOP server receives the request and retrieves the relevant data from the OMOP CDM database.</p>
+            <FaDatabase className="card-icon" aria-hidden="true" />
+            <h4>2. Prepare on each server</h4>
+            <p>Validate the definition and publish compatible server-side tables. Analyse them with reviewed DataSHIELD methods.</p>
           </div>
           <div className="card process-card">
-            <FaFilter className="card-icon" />
-            <h4>3. Data Processing</h4>
-            <p>Retrieved data is transformed into a user-intelligible format, including concept translation, and made compatible with DataSHIELD's analytical tools.</p>
-          </div>
-          <div className="card process-card">
-            <FaUserShield className="card-icon" />
-            <h4>4. Privacy Checks</h4>
-            <p>Disclosure control measures are applied to ensure patient data privacy and compliance with DataSHIELD's security model.</p>
-          </div>
-          <div className="card process-card">
-            <FaChartBar className="card-icon" />
-            <h4>5. Analysis</h4>
-            <p>The processed data is integrated into DataSHIELD's server-side environment for analysis.</p>
-          </div>
-          <div className="card process-card">
-            <FaCheckCircle className="card-icon" />
-            <h4>6. Results</h4>
-            <p>Only aggregate results that pass all privacy checks are returned to the user's client interface.</p>
+            <FaShieldAlt className="card-icon" aria-hidden="true" />
+            <h4>3. Inspect released results</h4>
+            <p>Read the permitted summaries, protection metadata and any refusal or suppression reasons before combining or interpreting results.</p>
           </div>
         </div>
       </div>
 
       <div className="about-section">
-        <h3>What are the key features of dsOMOP?</h3>
+        <h3>How privacy is handled</h3>
         <p>
-          dsOMOP offers a range of powerful features that make it a valuable tool for researchers working with sensitive medical data across multiple institutions:
+          Core connections, recipes, transformations and exploration use standard DataSHIELD disclosure controls,
+          including minimum-person rules and small-cell protection where declared. They operate independently of
+          the protected-release service for integrated OHDSI tools.
         </p>
+        <p>
+          OHDSI tools use protected routes by default. Supported fixed public synopses have a bounded differential-privacy
+          contract; flexible scopes use sticky noise as a heuristic disclosure control. Repeated equivalent questions
+          reuse answers under unchanged data and secrets. This does not provide a finite privacy guarantee for an
+          entire sequence of different queries or changing data.
+        </p>
+        <p>
+          Protection also depends on the server method allowlist, disclosure settings, database permissions and
+          downstream analysis methods. dsOMOP accepts reviewed, typed operations; it does not expose arbitrary SQL
+          or arbitrary joins. See <a href={chapter('book-12-privacy')}>what stays private</a> and
+          the <a href={`${SERVER_REPO}/blob/main/DISCLOSURE_CONTROL.md`}>disclosure guarantees and limits</a>.
+        </p>
+      </div>
+
+      <div className="about-section">
+        <h3>The standards behind the workflow</h3>
         <div className="card-container">
-          <div className="card feature-card">
-            <FaLock className="card-icon" />
-            <h4>Enhanced Data Privacy</h4>
-            <p>Enables secure analysis of sensitive medical data, adhering to DataSHIELD's strict disclosure control measures and ensuring compliance with data protection regulations.</p>
+          <div className="card">
+            <FaDatabase className="card-icon" aria-hidden="true" />
+            <h4>OMOP CDM</h4>
+            <p>A common structure and vocabulary for observational health data, maintained by the OHDSI community.</p>
+            <a href="https://www.ohdsi.org/data-standardization/">About OMOP CDM</a>
           </div>
-          <div className="card feature-card">
-            <FaDatabase className="card-icon" />
-            <h4>Multi-Database Compatibility</h4>
-            <p>Supports simultaneous analysis across various database management systems and institutions, facilitating standardized and comparable analyses in a distributed manner.</p>
-          </div>
-          <div className="card feature-card">
-            <FaPuzzlePiece className="card-icon" />
-            <h4>Extensibility</h4>
-            <p>Supports community-driven extensions, allowing for the incorporation of new functionalities and expanding its capabilities to meet evolving research needs.</p>
-          </div>
-          <div className="card feature-card">
-            <FaCogs className="card-icon" />
-            <h4>High Customizability</h4>
-            <p>Offers flexibility in data selection, dataset formatting, and user experience, allowing researchers to tailor their analyses to specific research requirements while maintaining privacy safeguards.</p>
+          <div className="card">
+            <FaShieldAlt className="card-icon" aria-hidden="true" />
+            <h4>DataSHIELD</h4>
+            <p>A framework for analysing distributed sensitive data through server-side computation and controlled aggregate outputs.</p>
+            <a href="https://www.datashield.org/">About DataSHIELD</a>
           </div>
         </div>
       </div>
 
       <div className="about-section">
-        <h3>Ready to get started?</h3>
-        <p>If you want to use dsOMOP in your research, you can install our packages now!</p>
-        <div className="center-button">
-          <Link to="/packages" className="btn-large">
-            Get started <FaArrowRight className="btn-icon" />
-          </Link>
+        <h3>Get started</h3>
+        <div className="package-links">
+          <Link to="/packages" className="btn-large">Install by role <FaArrowRight className="btn-icon" aria-hidden="true" /></Link>
+          <a href={BOOK} className="btn-large">Read the tutorial book <FaBook className="btn-icon" aria-hidden="true" /></a>
         </div>
       </div>
     </div>
