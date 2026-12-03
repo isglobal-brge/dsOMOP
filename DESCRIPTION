@@ -6,24 +6,16 @@ Authors@R: c(
     person("David", "Sarrat González", role = c("aut", "cre"), email = "david.sarrat@isglobal.org"),
     person("Xavier", "Escribà-Montagut", role = "aut"),
     person("Juan R", "González", role = "aut"))
-Description: Server-side DataSHIELD package providing typed, reviewed access to
-    OMOP Common Data Model databases. It uses vendored OHDSI CDM metadata, with
-    optional CommonDataModel metadata, for schema and concept-role
-    classification. Features include a curated query library with 80 locally
-    controlled SQL templates, selected pre-computed and live-computed Achilles
-    analysis contracts, plan-based extraction with feature engineering, cohort
-    management, and endpoint-specific controls informed by DataSHIELD nfilter
-    settings. Disclosure safety still depends on the deployed method allowlist,
-    server policy, database privileges, and the contract of each operation.
-    Includes DBI/ODBC resource connectors for PostgreSQL, SQLite, DuckDB,
-    MySQL/MariaDB, SQL Server/Synapse/PDW, Oracle, Redshift, BigQuery,
-    Snowflake, Spark, and Databricks, plus a small built-in SQL helper for
-    parameter rendering, common DATEADD/DATEDIFF/TOP translations, and Oracle
-    alias syntax. Canonical OHDSI
-    SQL can optionally be rendered and translated with OHDSI SqlRender on its
-    supported dialects; MySQL/MariaDB remain an explicitly reviewed extension.
-    Query feature parity depends on the target DBMS and installed driver.
+Description: Server-side DataSHIELD operations for OMOP Common Data Model
+    databases, including schema and vocabulary exploration, cohorts, typed
+    extraction plans, feature engineering and reviewed analysis catalogs.
+    Uses DBI resource connectors with backend-specific SQL capabilities.
+    Applies endpoint-specific disclosure controls; protection depends on the
+    deployed method allowlist, server policy and database privileges.
 License: MIT + file LICENSE
+URL: https://github.com/isglobal-brge/dsOMOP,
+    https://isglobal-brge.github.io/dsOMOPClient/
+BugReports: https://github.com/isglobal-brge/dsOMOP/issues
 Encoding: UTF-8
 Depends:
     R (>= 4.1.0)
