@@ -1,21 +1,17 @@
 {
   "files": {
-    "main.css": "/dsOMOP/static/css/main.0bfc183d.css",
-    "main.js": "/dsOMOP/static/js/main.111da750.js",
+    "main.css": "/dsOMOP/static/css/main.7355e0cb.css",
+    "main.js": "/dsOMOP/static/js/main.db065119.js",
     "static/js/453.aa434637.chunk.js": "/dsOMOP/static/js/453.aa434637.chunk.js",
     "static/media/logo.png": "/dsOMOP/static/media/logo.471583bd516a8db546f2.png",
     "static/media/ciencia.png": "/dsOMOP/static/media/ciencia.95f42f386eb8bb4f4c8a.png",
-    "static/media/xavi.jpeg": "/dsOMOP/static/media/xavi.8e5c5560043d0c8fba2f.jpeg",
-    "static/media/david.jpeg": "/dsOMOP/static/media/david.9938640690ff22930153.jpeg",
-    "static/media/isglobal-logo.png": "/dsOMOP/static/media/isglobal-logo.c86bb7fcedd290761048.png",
-    "static/media/juanr.jpg": "/dsOMOP/static/media/juanr.1c1c23844fc6780eee45.jpg",
     "index.html": "/dsOMOP/index.html",
-    "main.0bfc183d.css.map": "/dsOMOP/static/css/main.0bfc183d.css.map",
-    "main.111da750.js.map": "/dsOMOP/static/js/main.111da750.js.map",
+    "main.7355e0cb.css.map": "/dsOMOP/static/css/main.7355e0cb.css.map",
+    "main.db065119.js.map": "/dsOMOP/static/js/main.db065119.js.map",
     "453.aa434637.chunk.js.map": "/dsOMOP/static/js/453.aa434637.chunk.js.map"
   },
   "entrypoints": [
-    "static/css/main.0bfc183d.css",
-    "static/js/main.111da750.js"
+    "static/css/main.7355e0cb.css",
+    "static/js/main.db065119.js"
   ]
 }
