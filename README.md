@@ -21,7 +21,7 @@ for changes and migration instructions.
 
 ## Analysts
 
-Use R 4.1 or later. Install the released client from its GitHub tag; DSOpal is
+Use R 4.3 or later (the current DSI and DSOpal require it). Install the released client from its GitHub tag; DSOpal is
 the DSI driver used by the Opal example below.
 
 ```r
