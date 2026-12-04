@@ -57,7 +57,8 @@ opalr::opal.logout(o)
 See the [Opal administration guide](https://opaldoc.obiba.org/en/latest/web-user-guide/administration/datashield.html)
 and [opalr installation reference](https://www.obiba.org/opalr/reference/dsadmin.install_github_package.html).
 Declared R dependencies install automatically; install the database driver and
-its system libraries for your backend separately. Create an OMOP resource and
+its system libraries for your backend separately. WHO growth z-scores additionally
+need the optional packages `anthro` and `anthroplus` (>= 1.1.0) on the R servers. Create an OMOP resource and
 grant analysts access as described in the [administration guide](inst/doc/administration.md).
 Connector availability does not imply support for every plan on every DBMS.
 
