@@ -1,3 +1,12 @@
+# dsOMOP 2.10.15
+
+## Installation
+- The WHO growth packages `anthro` and `anthroplus` are now optional (Suggests). dsOMOP installs from GitHub
+  on Rock images whose CRAN snapshot predates their 1.1.0 releases (January and February 2026); before this
+  change the installation stopped on those images while Opal reported the task as completed. Plans that ask
+  for WHO growth z-scores or flags are refused with the reason `number_dependency_unavailable` until the
+  server administrator installs `anthro` and `anthroplus` (>= 1.1.0). Every other feature is unchanged.
+
 # dsOMOP 2.10.14
 
 ## Corrected

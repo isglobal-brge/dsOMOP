@@ -1,4 +1,6 @@
 test_that("WHO results match pinned official anthro and anthroplus implementations", {
+  skip_if_not_installed("anthro", "1.1.0")
+  skip_if_not_installed("anthroplus", "1.1.0")
   reference<-read.csv(testthat::test_path("..","fixtures","who-growth-reference.csv"))
   for(i in seq_len(nrow(reference))) {
     x<-reference[i,]
@@ -56,7 +58,8 @@ test_that("van Walraven weights, negative points and tumour exclusion are retain
   expect_equal(.comorbidityScoreRows(def,c(1,1),index("drug","drug"),1),-7)
 })
 
-test_that("private integer64 clinical operands are checked before fractional arithmetic", {
+test_that("private integer64 growth operands are converted before the WHO calculation", {
+  skip_if_not_installed("anthro", "1.1.0")
   d<-list(reference="who2006",indicator="height_for_age",age_unit="days",measure="length",output="zscore")
   f<-data.frame(age=c(731,731),sex=c(1,2),height=c(86,86))
   expected<-.growthValues(d,f)
@@ -67,6 +70,9 @@ test_that("private integer64 clinical operands are checked before fractional ari
   f$age<-bit64::as.integer64(c("1","9223372036854775807"))
   expect_warning(actual<-.growthValues(d,f),NA)
   expect_true(is.na(actual[2]))
+})
+
+test_that("private integer64 clinical operands are checked before fractional arithmetic", {
   expect_warning(converted<-.clinicalDouble(bit64::as.integer64(c("9007199254740992","9007199254740993",NA))),NA)
   expect_equal(converted,c(2^53,NA,NA))
   expect_warning(large<-.clinicalDouble(bit64::as.integer64("1152921504606846976")),NA)
@@ -75,4 +81,15 @@ test_that("private integer64 clinical operands are checked before fractional ari
   expect_equal(.akiPriorMin(bit64::as.integer64(0:2),bit64::as.integer64(1:3),3),c(NA,1,1))
   expect_warning(stages<-.akiStages(bit64::as.integer64(c("1","9223372036854775807")),0:1),NA)
   expect_true(all(is.na(stages)))
+})
+
+test_that("growth numbers are refused, with a named reason, when the WHO packages are missing", {
+  local_mocked_bindings(.growthPackageAvailable=function(pkg) FALSE)
+  for(reference in c("who2006","who2007")) {
+    err<-tryCatch(.growthPackageCheck(reference),error=function(e)e)
+    expect_s3_class(err,"dsomop_plan_rejection")
+    expect_identical(err$reason,"number_dependency_unavailable")
+    expect_match(conditionMessage(err),if(reference=="who2006")"anthro " else "anthroplus ")
+  }
+  expect_true("number_dependency_unavailable" %in% .REJECTION_REASONS)
 })

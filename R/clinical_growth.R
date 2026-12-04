@@ -11,7 +11,23 @@
   }
   as.double(x)
 }
+# The WHO growth references are optional server packages (Suggests): dsOMOP installs and
+# runs without them, for example on Rock images whose CRAN snapshot predates anthro and
+# anthroplus 1.1.0. A plan that asks for a growth number is refused while they are missing.
+.growthPackage <- function(reference) if(identical(reference,"who2006"))"anthro" else "anthroplus"
+.growthPackageAvailable <- function(pkg) {
+  requireNamespace(pkg,quietly=TRUE)&&utils::packageVersion(pkg)>=package_version("1.1.0")
+}
+.growthPackageCheck <- function(reference) {
+  pkg<-.growthPackage(reference)
+  if(!.growthPackageAvailable(pkg))
+    .numberReject(paste0("WHO growth references need the R package ",pkg,
+      " (>= 1.1.0) on this server; ask the server administrator to install it."),
+      "number_dependency_unavailable")
+  invisible(TRUE)
+}
 .growthInputsCheck <- function(ctx,d,inputs) {
+  .growthPackageCheck(d$reference)
   required<-c("age","sex",if(d$indicator!="weight_for_age")"height",
     if(d$indicator!="height_for_age")"weight")
   aliases<-vapply(inputs,function(i)i$alias,"")
@@ -50,6 +66,7 @@
   }
   ix<-which(valid)
   if(!length(ix))return(out)
+  .growthPackageCheck(d$reference)
   # The closed indicator map selects only documented result columns. WHO handles
   # position adjustment, interpolation, tail extension, two decimals and flags.
   # Conditions from calculations on private measurements must not be released.

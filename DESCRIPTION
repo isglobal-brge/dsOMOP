@@ -1,7 +1,7 @@
 Package: dsOMOP
 Type: Package
 Title: DataSHIELD Server-Side Integration for OMOP CDM Databases
-Version: 2.10.14
+Version: 2.10.15
 Authors@R: c(
     person("David", "Sarrat González", role = c("aut", "cre"), email = "david.sarrat@isglobal.org"),
     person("Xavier", "Escribà-Montagut", role = "aut"),
@@ -20,8 +20,6 @@ Encoding: UTF-8
 Depends:
     R (>= 4.1.0)
 Imports:
-    anthro (>= 1.1.0),
-    anthroplus (>= 1.1.0),
     bit64,
     DBI,
     R6,
@@ -34,6 +32,8 @@ Imports:
     stats,
     utils
 Suggests:
+    anthro (>= 1.1.0),
+    anthroplus (>= 1.1.0),
     comorbidity,
     arrow,
     gmp,
