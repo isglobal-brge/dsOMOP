@@ -2,7 +2,7 @@
 
 This guide covers OMOP resources, database capabilities and server-local outputs.
 Start with the [tagged installation and profile publication instructions](https://github.com/isglobal-brge/dsOMOP#datashield-administrators).
-Use dsOMOP and dsOMOPClient 2.10.14 together. Historical migration notes are in
+Use dsOMOP 2.10.15 with dsOMOPClient 2.10.14. Historical migration notes are in
 [NEWS](https://github.com/isglobal-brge/dsOMOP/blob/main/NEWS.md); the [disclosure-control contract](https://github.com/isglobal-brge/dsOMOP/blob/main/DISCLOSURE_CONTROL.md)
 defines the privacy boundary.
 

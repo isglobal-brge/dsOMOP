@@ -13,7 +13,7 @@ prepare study tables and request protected summaries.
 | Role | Install | Release pair |
 | --- | --- | --- |
 | Analyst | dsOMOPClient on your computer | dsOMOPClient **2.10.14** |
-| DataSHIELD administrator | dsOMOP in the server's R environment | dsOMOP **2.10.14** |
+| DataSHIELD administrator | dsOMOP in the server's R environment | dsOMOP **2.10.15** |
 
 Use matching client and server versions at every participating site. See
 [NEWS](NEWS.md) and [GitHub releases](https://github.com/isglobal-brge/dsOMOP/releases)
@@ -33,7 +33,7 @@ remotes::install_github("isglobal-brge/dsOMOPClient", ref = "2.10.14")
 
 Install dsOMOP in the R environment used by the selected DataSHIELD profile.
 In **Opal → Administration → DataSHIELD → Packages → Add Package**, choose
-GitHub, organization `isglobal-brge`, package `dsOMOP`, reference `2.10.14`.
+GitHub, organization `isglobal-brge`, package `dsOMOP`, reference `2.10.15`.
 If package management is disabled, enable **Allow R packages management** in
 Opal's general configuration. Then **Publish** the package's methods and
 options into the profile, including after an upgrade.
@@ -47,7 +47,7 @@ o <- opalr::opal.login(url = Sys.getenv("OPAL_URL"),
                        token = Sys.getenv("OPAL_ADMIN_TOKEN"))
 profile <- "default"  # Replace with the profile used by your analysts.
 opalr::dsadmin.install_github_package(
-  o, pkg = "dsOMOP", username = "isglobal-brge", ref = "2.10.14",
+  o, pkg = "dsOMOP", username = "isglobal-brge", ref = "2.10.15",
   profile = profile
 )
 opalr::dsadmin.publish_package(o, pkg = "dsOMOP", profile = profile)
