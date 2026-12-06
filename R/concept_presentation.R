@@ -430,7 +430,7 @@
 
 .conceptAssessIds <- function(contract, observed, n, reference_support = NULL, discover = TRUE) {
   if (identical(contract$kind, "date") || !is.null(contract$date_grain)) {
-    grain <- contract$date_grain %||% contract$calendar$precision %||% "day"
+    grain <- contract$date_grain %||% .omopCalendarDomainGrain(contract$calendar)
     safe_date <- tryCatch({ .omopDateRelease(character(), grain); TRUE }, error = function(e) FALSE)
     if (!safe_date) return(list(levels = character(), safe = FALSE, rules = "calendar month precision"))
   }

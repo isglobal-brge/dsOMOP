@@ -1,4 +1,11 @@
 # Calendar precision is a release contract, independent of all nfilter options.
+.omopCalendarDomainGrain <- function(calendar) {
+  if (!is.null(calendar$precision)) return(calendar$precision)
+  switch(calendar$category %||% "",
+    calendar_year = "year", month_of_year = "month", birth_year_band = "year",
+    age_band = "duration", age_band_index = "duration", "day")
+}
+
 .omopCalendarGrain <- function(column) {
   inherited <- attr(column, "calendar_grain", exact = TRUE)
   if (!is.null(inherited)) return(inherited)
@@ -19,7 +26,7 @@
   }
   if (!is.null(spec)) return(spec$precision %||% "day")
   calendar <- attr(column, "category_domain", exact = TRUE)$calendar
-  if (!is.null(calendar)) return(calendar$precision %||% "day")
+  if (!is.null(calendar)) return(.omopCalendarDomainGrain(calendar))
   if (isTRUE(column$type %in% c("date", "datetime", "datetime_utc"))) return("day")
   NULL
 }
@@ -33,6 +40,7 @@
 
 .omopInheritDateGrain <- function(column, sources) {
   grains <- unlist(lapply(sources, .omopCalendarGrain), use.names = FALSE)
+  grains <- setdiff(grains, "duration")
   if (length(grains)) attr(column, "calendar_grain") <- if (all(grains %in%
     c("month", "quarter", "year", "semester", "fiscal_month", "fiscal_quarter", "fiscal_year", "fiscal_semester"))) "month" else "day"
   column
@@ -73,7 +81,7 @@
 
 .omopDateRelease <- function(value, grain = NULL, statistic = "category") {
   if (is.null(grain) && !is.null(attr(value, "omop_date_contract", exact = TRUE)))
-    grain <- attr(value, "omop_date_contract", exact = TRUE)$spec$precision %||% "day"
+    grain <- .omopCalendarDomainGrain(attr(value, "omop_date_contract", exact = TRUE)$spec)
   typed <- inherits(value, c("Date", "POSIXct", "POSIXlt"))
   if (!typed && identical(grain, "duration")) return(invisible(TRUE))
   if (!typed && is.null(grain)) return(invisible(TRUE))

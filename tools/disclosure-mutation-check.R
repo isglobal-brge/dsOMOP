@@ -12,7 +12,7 @@ mutants <- c("baseline", "partitions_off", "sequences_off", "references_off", "c
   "sccs_classes_off", "sccs_case_classes_off", "poisson_one_parameter", "cox_zero_parameters", "sccs_limit_off",
   "month_grid_off", "datetime_daily", "date_release_off", "calendar_bounds_off",
   "date_level_report_off", "date_provenance_off", "categorical_dates_off", "sccs_rare_outcome_off",
-  "date_rename_off", "staged_grains_off", "mutate_grains_off", "factor_occurrence_off", "legacy_levels_off", "date_contract_grains_off", "date_report_refusal_off", "fixed_anchor_off", "derived_grains_off",
+  "date_rename_off", "staged_grains_off", "mutate_grains_off", "factor_occurrence_off", "legacy_levels_off", "date_contract_grains_off", "date_report_refusal_off", "fixed_anchor_off", "derived_grains_off", "calendar_domain_off",
   paste0("caller_", seq_len(12)))
 if (!length(args) || args[1]=="list") { cat(paste(mutants,collapse="\n"),"\n"); quit(status=0) }
 mutant<-args[1];stopifnot(mutant %in% mutants)
@@ -92,9 +92,10 @@ if(mutant=='date_rename_off') {replace_function('.omopRenameDateGrains',function
 if(mutant=='date_contract_grains_off') {replace_function('.omopDateContractGrains',function(contracts,grains,mapping=NULL) contracts);filter<-'disclosure-date-model'}
 if(mutant=='date_report_refusal_off') {replace_function('.omopDateLevelVerdict',function(assessment) invisible(TRUE));filter<-'disclosure-date-model'}
 if(mutant=='fixed_anchor_off') {replace_function('.omopFixedDateSource',function(source) FALSE);filter<-'disclosure-date-model'}
+if(mutant=='calendar_domain_off') {rewrite_expression('.omopCalendarDomainGrain',quote("day"),quote("month"));filter<-'disclosure-date-model'}
 if(mutant=='derived_grains_off') {replace_function('.omopInheritDateGrain',function(column,sources) column);filter<-'disclosure-date-model'}
 if(mutant=='staged_grains_off') {rewrite('.conceptStageCapture','if (length(attr(df, "dsomop_date_grains")))','if (FALSE)');filter<-'disclosure-date-model'}
-if(mutant=='mutate_grains_off') {rewrite('omopMutateDS','if (any(refs %in% names(date_grains)))','if (FALSE)');filter<-'disclosure-date-model'}
+if(mutant=='mutate_grains_off') {rewrite('omopMutateDS','if (any(refs %in% calendar_columns))','if (FALSE)');filter<-'disclosure-date-model'}
 if(mutant %in% c('factor_occurrence_off','legacy_levels_off')) {
   name<-if(mutant=='factor_occurrence_off') '.factorLevelsInUse' else '.omopConceptLevelAssessment'
   fn<-get(name,ns);parts<-as.list(body(fn));parts<-Filter(function(x) !(is.call(x)&&identical(x[[1]],as.name('.omopDateRelease'))),parts)

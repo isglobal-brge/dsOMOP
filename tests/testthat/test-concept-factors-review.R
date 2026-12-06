@@ -1,7 +1,7 @@
 # Independent review of 2.10.6 (concept IDs as categories): each test pins one
 # fix. Assignment never answers about columns the site refuses; untranslated
-# and translated generated columns share one admission; dates keep their gate
-# in counted releases; refusals never name concept-bearing keys; legacy
+# and translated generated columns share one admission; counted categories keep
+# level gates and date categories refuse; refusals never name concept-bearing keys; legacy
 # dictionaries are references; old clients cannot leave unreconciled factors;
 # legacy interval concepts are categories.
 
@@ -72,7 +72,7 @@ test_that("generated concept columns share one admission and refusals never name
   expect_length(.conceptLevelReport(admitted)$unsafe, 0L)
 })
 
-test_that("counted releases keep the level gate on date columns", {
+test_that("counted releases keep level gates and refuse date categories", {
   h <- create_test_handle(n_persons = 120)
   on.exit(cleanup_handle(h), add = TRUE)
   .buildBlueprint(h)
@@ -81,11 +81,21 @@ test_that("counted releases keep the level gate on date columns", {
   DBI::dbWriteTable(h$conn, "observation", data.frame(observation_id = 1:120, person_id = 1:120,
     observation_concept_id = 4500000L, observation_date = dates,
     observation_type_concept_id = rep(c(32817L, 32818L), 60L), value_as_concept_id = 4600001L), append = TRUE)
+  # A non-date coded vocabulary field retains the independent level gate.
+  codes <- DBI::dbReadTable(h$conn, "concept")[rep(1L, 120), , drop = FALSE]
+  codes$concept_id <- seq_len(120)
+  codes$standard_concept <- paste0("category_", rep(0:59, each = 2L))
+  codes$invalid_reason <- rep(c("D", "U"), 60L)
+  DBI::dbExecute(h$conn, "DELETE FROM concept")
+  DBI::dbWriteTable(h$conn, "concept", codes, append = TRUE)
   withr::with_options(list(nfilter.tab = 3, nfilter.subset = 3, nfilter.levels.max = 40,
                            nfilter.levels.density = 0.33), {
-    expect_error(.profileValueCounts(h, "observation", "observation_date"), "Disclosive")
-    expect_error(.profileCrossTab(h, "observation", "observation_date", "observation_type_concept_id"),
+    expect_error(.profileValueCounts(h, "concept", "standard_concept"), "Disclosive")
+    expect_error(.profileCrossTab(h, "concept", "standard_concept", "invalid_reason", count_mode = "records"),
                  "Disclosive")
+    expect_error(.profileValueCounts(h, "observation", "observation_date"), "calendar month")
+    expect_error(.profileCrossTab(h, "observation", "observation_date", "observation_type_concept_id"),
+                 "calendar month")
   })
 })
 

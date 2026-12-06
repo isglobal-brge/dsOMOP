@@ -71,8 +71,13 @@ test_that("profileDomainCoverage returns coverage data", {
     expect_true(is.data.frame(result))
     expect_true("table_name" %in% names(result))
     expect_true("n_persons" %in% names(result))
+    expect_equal(nrow(result), 0L) # Some domains omit only one fixture person.
+    people <- DBI::dbReadTable(handle$conn, "person")[1:3, , drop = FALSE]
+    people$person_id <- 16:18
+    DBI::dbAppendTable(handle$conn, "person", people)
+    result <- .profileDomainCoverage(handle)
     expect_gt(nrow(result), 0L)
-    expect_equal(result$n_persons[result$table_name == "person"], 15)
+    expect_equal(result$n_persons[result$table_name == "person"], 18)
     expect_true(any(result$n_persons == 0))
   })
 })
@@ -1222,13 +1227,13 @@ test_that("numeric quantile and profiling-window inputs fail closed", {
     ),
     "ISO date"
   )
-  withr::with_options(list(dsomop.nfilter.date_range = 30), {
+  for (width in c(1, 30)) withr::with_options(list(dsomop.nfilter.date_range = width), {
     expect_error(
       .profileDateCounts(
-        handle, "measurement",
+        handle, "measurement", granularity = "month",
         window = list(start = "2020-01-01", end = "2020-01-10")
       ),
-      "span at least 30 days"
+      "whole calendar month"
     )
   })
 })

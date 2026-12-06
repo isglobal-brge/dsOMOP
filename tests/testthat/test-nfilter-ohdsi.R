@@ -85,5 +85,5 @@ test_that("typed anonymised ranges reject dates and retain dsBase values", {
   actual <- omopTableSummaryDS(x, list(statistic = "range", variable = "value"))
   expect_equal(unname(unlist(actual[c("minimum", "maximum")])), dsBase::rangeDS(oracle))
   x$value <- as.Date("2020-01-01") + seq_len(nrow(x))
-  expect_error(omopTableSummaryDS(x, list(statistic = "range", variable = "value")), "extreme dates")
+  expect_error(omopTableSummaryDS(x, list(statistic = "range", variable = "value")), "calendar month")
 })

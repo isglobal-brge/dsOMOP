@@ -200,3 +200,31 @@ test_that("disclosure regression: nested numeric formulas and category indicator
   class(frame)<-c("omop.table","data.frame")
   expect_error(omopTableSummaryDS(frame,list(statistic="distinct",variable="copy")),"calendar month")
 })
+
+test_that("disclosure regression: generated calendar domains preserve coarse periods and ages", {
+  withr::local_options(list(nfilter.tab=3,nfilter.subset=3,nfilter.levels.max=40,nfilter.levels.density=1))
+  domains <- c(calendar_year="year",month_of_year="month",birth_year_band="year",
+    age_band="duration",age_band_index="duration",unknown_calendar="day")
+  for(category in names(domains)) {
+    column <- .fragmentColumn("integer",TRUE,"measure")
+    attr(column,"category_domain") <- list(calendar=list(category=category))
+    expect_identical(.omopCalendarGrain(column),unname(domains[[category]]))
+    x <- .testPseudonymize(data.frame(person_id=1:40,label=rep(c("1","2"),each=20)))
+    class(x) <- c("omop.table","data.frame")
+    x$label <- .dateFactor(x$label,c("1","2"),list(category=category))
+    x <- .omopTagDateGrains(.dateCapture(x,list(label=column)),list(label=column))
+    if(category=="unknown_calendar") expect_error(.conceptLevelReport(x),"calendar month") else
+      expect_silent(.conceptLevelReport(x))
+    if(domains[[category]]=="duration") {
+      derived <- .omopInheritDateGrain(.fragmentColumn("numeric",TRUE,"measure"),list(column))
+      expect_null(.omopCalendarGrain(derived))
+    }
+  }
+  expect_error(.omopDateRelease(.dateFactor(c("1","2"),c("1","2"),list(category="unknown_calendar"))),"calendar month")
+  expect_silent(.omopDateRelease(.dateFactor(c("2020","2021"),c("2020","2021"),list(category="calendar_year"))))
+  x <- .testPseudonymize(data.frame(person_id=1:40,age=50:89))
+  class(x) <- c("omop.table","data.frame");attr(x,"dsomop_date_grains") <- list(age="duration")
+  out <- omopMutateDS(x,list(version=1L,assign=list(list(name="copy",expr=list(col="age")))))
+  expect_null(attr(out,"dsomop_date_grains")$copy)
+  expect_equal(omopTableSummaryDS(out,list(statistic="mean",variable="copy"))$mean,69.5)
+})

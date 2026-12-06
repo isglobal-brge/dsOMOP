@@ -756,7 +756,8 @@ omopMutateDS <- function(x, exprs) {
   for (col in names(x)) if (inherits(x[[col]], c("Date", "POSIXct", "POSIXlt"))) date_grains[[col]] <- "day"
   for (a in assigns) {
     refs <- unlist(a$expr, use.names = FALSE)
-    if (any(refs %in% names(date_grains))) date_grains[[a$name]] <- "day"
+    calendar_columns <- names(Filter(function(grain) !identical(grain, "duration"), date_grains))
+    if (any(refs %in% calendar_columns)) date_grains[[a$name]] <- "day"
     value <- .mutateEval(a$expr, result, types)
     if (length(value) == 1L && nrow(result) != 1L) value <- rep(value, nrow(result))
     .mutateCheckResult(value, a$type, nrow(result), a$name)
