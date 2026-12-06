@@ -1,4 +1,4 @@
-export const RELEASE = '2.11.2';
+export const RELEASE = '2.11.3';
 export const BOOK = 'https://isglobal-brge.github.io/dsOMOPClient/';
 export const SERVER_REPO = 'https://github.com/isglobal-brge/dsOMOP';
 export const CLIENT_REPO = 'https://github.com/isglobal-brge/dsOMOPClient';
