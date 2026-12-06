@@ -101,6 +101,7 @@
       frame <- component$frame
       if (is.null(frame)) frame <- .executeQuery(ctx$handle, component$statement)
       frame <- .publicationCompiledFrame(frame, component$fragment, candidate$output)
+      frame <- .omopTagDateGrains(frame, component$fragment$columns)
       attr(frame, "omop_column_contract") <- component$fragment$columns
       attr(frame, "omop_concept_reference") <- identical(candidate$grain, "none")
       .publishPrepare(ctx, candidate, frame)

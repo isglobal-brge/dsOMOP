@@ -54,6 +54,7 @@
     if(d$missing=="zero")value[is.na(value)&available]<-0L
     value[!available]<-NA_integer_
     out<-.fragmentColumn("integer",TRUE,"measure");attr(out,"semantic_flag")<-TRUE
+    out<-.omopInheritDateGrain(out,list(col))
     attr(out,"privacy_class")<-attr(col,"privacy_class");attr(out,"category_available")<-available
     attr(out,"category_spec")<-v$category_spec
     attr(out,"category_input_contract")<-.categoryInputContract(ctx,d$variable)

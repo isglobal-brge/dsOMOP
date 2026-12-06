@@ -321,6 +321,7 @@
 }
 
 .conceptPresentOnce <- function(ctx, frame, columns) {
+  frame <- .omopTagDateGrains(frame, columns)
   # A presentation builds this site's own levels: no longer the shared union.
   attr(frame, "dsomop_levels_shared") <- NULL
   for(n in intersect(names(frame),names(columns))) {
@@ -392,6 +393,8 @@
   }
   frame <- .categoryPresent(ctx, frame, columns)
   contracts <- attr(frame,"omop_concepts") %||% contracts
+  contracts <- .omopDateContractGrains(contracts, attr(frame, "dsomop_date_grains"))
+  if (length(contracts)) attr(frame, "omop_concepts") <- contracts
   if (translate) frame <- .conceptReferenceNames(frame, contracts)
   generated <- list()
   for (key in intersect(names(columns), names(frame))) {
@@ -416,6 +419,7 @@
     attr(frame, "omop_generated_columns") <- generated
     attr(frame, "omop_column_names") <- mapping
     names(frame) <- unname(mapping)
+    attr(frame, "dsomop_date_grains") <- .omopRenameDateGrains(attr(frame, "dsomop_date_grains"), mapping)
   }
   if (length(contracts) || length(generated)) {
     attr(frame, "omop_presentation_handle") <- .conceptHandleKey(ctx)
@@ -425,6 +429,11 @@
 }
 
 .conceptAssessIds <- function(contract, observed, n, reference_support = NULL, discover = TRUE) {
+  if (identical(contract$kind, "date") || !is.null(contract$date_grain)) {
+    grain <- contract$date_grain %||% contract$calendar$precision %||% "day"
+    safe_date <- tryCatch({ .omopDateRelease(character(), grain); TRUE }, error = function(e) FALSE)
+    if (!safe_date) return(list(levels = character(), safe = FALSE, rules = "calendar month precision"))
+  }
   observed <- unique(as.character(observed[!is.na(observed)]))
   # These references name generated columns whose identities were admitted by
   # their existing name policy. They do not discover an additional value domain.
@@ -467,6 +476,8 @@
 
 .conceptAssess <- function(df, col, contract, discover = TRUE) {
   if (length(contract$ids) != nrow(df)) stop("Incomplete concept identity metadata.", call. = FALSE)
+  contract <- .omopDateContractGrains(stats::setNames(list(contract), col),
+    attr(df, "dsomop_date_grains"), attr(df, "omop_column_names"))[[col]]
   .conceptAssessIds(contract, contract$ids, .densityObservations(df, contract$ids),
     if(isTRUE(attr(df,"omop_concept_reference")))attr(df,"omop_reference_support"), discover)
 }
@@ -481,6 +492,7 @@
   for (col in names(contracts)) {
     c <- contracts[[col]]
     a <- .conceptAssess(df, col, c, discover)
+    .omopDateLevelVerdict(a)
     if (!isTRUE(a$safe)) {
       out$unsafe <- c(out$unsafe, col)
       out$unsafe_rules[[col]] <- c(a$rules, if (identical(c$auto_levels, "too_long")) "dsomop.auto_declared_levels_max")
@@ -544,7 +556,11 @@
   attr(df, "omop_concepts") <- refreshed$contracts
   attr(df, "omop_generated_columns") <- refreshed$generated
   physical <- attr(df, "omop_column_names")
-  if (length(physical)) names(df) <- names(physical)
+  if (length(physical)) {
+    attr(df, "dsomop_date_grains") <- .omopRenameDateGrains(attr(df, "dsomop_date_grains"),
+      stats::setNames(names(physical), unname(physical)))
+    names(df) <- names(physical)
+  }
   contracts <- attr(df, "omop_concepts") %||% list()
   if (!setequal(names(contracts), names(spec$columns))) {
     stop("Incomplete shared concept-column contract.", call. = FALSE)
@@ -597,6 +613,7 @@
     }
     .conceptValidateNames(mapping, names(df), attr(df, "omop_generated_columns") %||% list())
     names(df) <- unname(mapping[names(df)])
+    attr(df, "dsomop_date_grains") <- .omopRenameDateGrains(attr(df, "dsomop_date_grains"), mapping)
     attr(df, "omop_column_names") <- mapping
   }
   # Every concept column now holds the shared union the client computed, so its

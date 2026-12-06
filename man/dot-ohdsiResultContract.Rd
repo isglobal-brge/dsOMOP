@@ -12,7 +12,9 @@
   statistic_columns = character(0),
   unit = "admin",
   release = "public",
-  statistic_basis = NULL
+  statistic_basis = NULL,
+  partitions = list(),
+  independent_counts = NULL
 )
 }
 \description{

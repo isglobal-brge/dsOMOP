@@ -89,17 +89,30 @@
 #'   count-basis column that must clear \code{nfilter.tab}.
 #' @param min_max Logical; whether minimum/maximum outputs require protection.
 #' @param gate Character; disclosure-gate strategy.
+#' @param partitions List of total/part column pairs; each difference must be zero or supported.
+#' @param sequences List of step contracts with cols, optional order_by, group_by
+#'   and optional_group_by keys, aggregate (sum per step), and total (initial
+#'   population column).
+#' @param references List of contracts with key, value and col identifying a total row.
+#' @param ratio_cols Character vector of released ratio columns.
+#' @param independent_counts Reviewed reason why counts or rates have no subset relation.
+#' @param private_cols Internal support columns removed after the gate.
 #' @keywords internal
 .omopAnalysisDisclosure <- function(unit = "person", count_cols = character(0),
                                     person_id_col = NULL,
                                     dist_count_col = NULL, min_max = FALSE,
-                                    gate = "distinct_person") {
+                                    gate = "distinct_person", partitions = list(),
+                                    sequences = list(), references = list(),
+                                    ratio_cols = character(), independent_counts = NULL,
+                                    private_cols = character()) {
   list(person_id_col = person_id_col,
        count_cols    = count_cols %||% character(0),
        dist_count_col = dist_count_col,
        unit          = unit,
        min_max       = isTRUE(min_max),
-       gate          = gate)
+       gate          = gate, partitions = partitions, sequences = sequences,
+       references = references, ratio_cols = ratio_cols,
+       independent_counts = independent_counts, private_cols = private_cols)
 }
 
 # --- Pack-facing constructors (re-exported) ----------------------------------
@@ -169,11 +182,16 @@ omopAnalysisScope <- function(accepts_cohort = TRUE, accepts_tables = TRUE,
 omopAnalysisDisclosure <- function(unit = "person", count_cols = character(0),
                                    person_id_col = NULL,
                                    dist_count_col = NULL, min_max = FALSE,
-                                   gate = "distinct_person") {
+                                   gate = "distinct_person", partitions = list(),
+                                    sequences = list(), references = list(),
+                                    ratio_cols = character(), independent_counts = NULL,
+                                    private_cols = character()) {
   .omopAnalysisDisclosure(unit = unit, count_cols = count_cols,
                           person_id_col = person_id_col,
                           dist_count_col = dist_count_col, min_max = min_max,
-                          gate = gate)
+                          gate = gate, partitions = partitions, sequences = sequences,
+                          references = references, ratio_cols = ratio_cols,
+                          independent_counts = independent_counts, private_cols = private_cols)
 }
 
 #' Reconcile a derived ratio over released counts (for pack analysis entries)
@@ -478,8 +496,8 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
       unit = if (identical(mode, "assign")) "person" else unit,
       count_cols = count_cols,
       person_id_col = person_col,
-      min_max = isTRUE(dist_spec$is_dist)
-    )
+      min_max = isTRUE(dist_spec$is_dist),
+      partitions = if (identical(qid, "condition.mortality_rate")) list(c("n_total", "n_deaths")) else list(), independent_counts = if (!identical(qid, "condition.mortality_rate") && all(count_cols %in% c("n_persons", "n_records", "n_values", "n_visits"))) "Native templates release a distinct-person count and optional record/value totals, not two nested person counts." else NULL)
     query_disclosure$dist_count_col <- dist_spec$count_col
     query_disclosure$summary_cols <- dist_spec$summary_cols
     query_disclosure$extreme_cols <- dist_spec$extreme_cols
@@ -1188,6 +1206,11 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     stop("QueryLibrary top-N has no reviewed public support/key contract.",
          call. = FALSE)
   }
+  if (identical(entry$name, "dsomop:txpath.percentage_treated")) {
+    support <- "n_treated"; key_cols <- "treatment_concept_id"
+    return(.omopCountTopN(df, support_cols = support, top_n = top_n,
+      key_cols = key_cols, priority_cols = "treatment_layer"))
+  }
   .omopCountTopN(
     df, support_cols = support, top_n = top_n, key_cols = key_cols
   )
@@ -1400,11 +1423,6 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     settings <- .omopDisclosureSettings()
 
     thr <- settings$nfilter_tab
-    # Persons at risk without the outcome are the second cell of each stratum's
-    # two-cell table: an unsupported complement withholds the complete result.
-    non_cases <- suppressWarnings(as.numeric(df$persons_at_risk) -
-                                    as.numeric(df$person_outcomes))
-    if (any(!.omopNonzeroSupport(non_cases, thr))) return(df[FALSE, , drop = FALSE])
     suppress <- function(raw) {
       v <- as.numeric(as.numeric(raw))
       v[! .omopNonzeroSupport(as.numeric(raw), thr)] <- NA_real_
@@ -1462,7 +1480,8 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
       unit = "record",
       count_cols = c("outcomes", "persons_at_risk", "person_outcomes",
                      "person_days"),
-      person_id_col = "person_outcomes"),
+      person_id_col = "person_outcomes",
+      partitions = list(c("persons_at_risk", "person_outcomes")), ratio_cols = c("proportion", "rate")),
     scope = .omopAnalysisScope(accepts_cohort = TRUE, accepts_tables = TRUE,
                                max_tables = 1L),
     mode  = "aggregate",
@@ -1547,7 +1566,8 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     disclosure = .omopAnalysisDisclosure(
       unit = "record",
       count_cols = c("concept_count", "subject_count"),
-      person_id_col = "subject_count"),
+      person_id_col = "subject_count",
+      independent_counts = "Record/event totals and their distinct-person support are different units, not complementary person counts."),
     scope = .omopAnalysisScope(accepts_cohort = TRUE, accepts_tables = TRUE,
                                max_tables = 1L),
     mode  = "aggregate",
@@ -1678,8 +1698,8 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
 
   disclosure <- .omopAnalysisDisclosure(
     unit = "dist", count_cols = c("count_value", "n_persons"),
-    dist_count_col = c("count_value", "n_persons"), min_max = TRUE
-  )
+    dist_count_col = c("count_value", "n_persons"), min_max = TRUE,
+      independent_counts = "Value/record count and distinct-person support are different units; for per-person summaries they coincide.")
 
   .omopAnalysisEntry(
     name        = name,
@@ -1787,7 +1807,8 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     dependencies = list(tables = character(0), packages = character(0)),
     disclosure = .omopAnalysisDisclosure(
       unit = "dist", count_cols = c("count_value", "n_persons"),
-      dist_count_col = c("count_value", "n_persons"), min_max = TRUE),
+      dist_count_col = c("count_value", "n_persons"), min_max = TRUE,
+      independent_counts = "Value/record count and distinct-person support are different units; for per-person summaries they coincide."),
     scope = .omopAnalysisScope(accepts_cohort = TRUE, accepts_tables = TRUE,
                                max_tables = 1L),
     mode  = "aggregate",
@@ -1898,7 +1919,8 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
                         packages = character(0)),
     disclosure = .omopAnalysisDisclosure(
       unit = "record", count_cols = c("num_events", "persons"),
-      person_id_col = "persons"),
+      person_id_col = "persons",
+      independent_counts = "Record/event totals and their distinct-person support are different units, not complementary person counts."),
     scope = .omopAnalysisScope(accepts_cohort = TRUE, accepts_tables = TRUE,
                                max_tables = 1L),
     mode  = "aggregate",
@@ -2373,6 +2395,8 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     }
     out <- do.call(rbind, Filter(Negate(is.null), list(pad(binary), pad(dist))))
     if (is.null(out) || nrow(out) == 0) return(data.frame())
+    out$.cohort_size <- as.numeric(.executeQuery(handle, paste0(
+      "SELECT COUNT(DISTINCT subject_id) AS n FROM ", ctx$scoped_cohort))$n[1L])
     rownames(out) <- NULL
     out
   }
@@ -2398,7 +2422,8 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
       tables = c("person", "concept", "condition_occurrence", "drug_exposure"),
       packages = character(0)),
     disclosure = .omopAnalysisDisclosure(
-      unit = "person", count_cols = "sum_value"),
+      unit = "person", count_cols = "sum_value",
+      partitions = list(c(".cohort_size", "sum_value")), ratio_cols = "average", private_cols = ".cohort_size"),
     scope = .omopAnalysisScope(accepts_cohort = TRUE, accepts_tables = TRUE,
                                max_tables = 1L),
     mode  = "aggregate",
@@ -2449,7 +2474,8 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     dependencies = list(tables = c("condition_occurrence", "concept"),
                         packages = character(0)),
     disclosure = .omopAnalysisDisclosure(
-      unit = "person", count_cols = c("sum_value", "cohort_size")),
+      unit = "person", count_cols = c("sum_value", "cohort_size"),
+      partitions = list(c("cohort_size", "sum_value")), ratio_cols = "average"),
     scope = .omopAnalysisScope(accepts_cohort = TRUE, accepts_tables = TRUE,
                                max_tables = 1L),
     mode  = "aggregate",
@@ -2528,7 +2554,8 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
                         packages = character(0)),
     disclosure = .omopAnalysisDisclosure(
       unit = "dist", count_cols = c("count_value", "n_persons"),
-      dist_count_col = c("count_value", "n_persons"), min_max = TRUE),
+      dist_count_col = c("count_value", "n_persons"), min_max = TRUE,
+      independent_counts = "Value/record count and distinct-person support are different units; for per-person summaries they coincide."),
     scope = .omopAnalysisScope(accepts_cohort = TRUE, accepts_tables = TRUE,
                                max_tables = 1L),
     mode  = "aggregate",
@@ -2729,7 +2756,8 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
                         packages = character(0)),
     disclosure = .omopAnalysisDisclosure(
       unit = "dist", count_cols = c("count_value", "n_persons"),
-      dist_count_col = c("count_value", "n_persons"), min_max = TRUE),
+      dist_count_col = c("count_value", "n_persons"), min_max = TRUE,
+      independent_counts = "Value/record count and distinct-person support are different units; for per-person summaries they coincide."),
     scope = .omopAnalysisScope(accepts_cohort = TRUE, accepts_tables = TRUE,
                                max_tables = 1L),
     mode  = "aggregate",
@@ -2833,6 +2861,8 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
 
     out <- do.call(rbind, Filter(Negate(is.null), list(bin_out, cont_out)))
     if (is.null(out) || nrow(out) == 0) return(data.frame())
+    out$.cohort_size <- as.numeric(.executeQuery(handle, paste0(
+      "SELECT COUNT(DISTINCT subject_id) AS n FROM ", ctx$scoped_cohort))$n[1L])
     rownames(out) <- NULL
     out
   }
@@ -2861,7 +2891,8 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
       tables = c("condition_occurrence", "measurement", "concept"),
       packages = character(0)),
     disclosure = .omopAnalysisDisclosure(
-      unit = "person", count_cols = "sum_value"),
+      unit = "person", count_cols = "sum_value",
+      partitions = list(c(".cohort_size", "sum_value")), ratio_cols = "average", private_cols = ".cohort_size"),
     scope = .omopAnalysisScope(accepts_cohort = TRUE, accepts_tables = TRUE,
                                max_tables = 1L),
     mode  = "aggregate",
@@ -2948,7 +2979,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     df$average <- rep(NA_real_, nrow(df))
     df <- .omopAnalysisReconcileRatio(
       df, numerator_col = "sum_value", denominator_col = "group_size",
-      ratio_col = "average", scale = 1
+      ratio_col = "average", scale = 1, complement = TRUE
     )
     rownames(df) <- NULL
     df
@@ -2978,7 +3009,8 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     dependencies = list(tables = c("condition_occurrence", "concept"),
                         packages = character(0)),
     disclosure = .omopAnalysisDisclosure(
-      unit = "person", count_cols = c("sum_value", "group_size")),
+      unit = "person", count_cols = c("sum_value", "group_size"),
+      partitions = list(c("group_size", "sum_value")), ratio_cols = "average"),
     scope = .omopAnalysisScope(accepts_cohort = TRUE, accepts_tables = TRUE,
                                max_tables = 1L),
     mode  = "aggregate",
@@ -3176,12 +3208,15 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
   out <- data.frame(
     covariate_id   = ids,
     covariate_name = as.character(names_map[as.character(ids)]),
+    .a_n = rep(a_n, length(ids)), .b_n = rep(b_n, length(ids)),
     a_sum_value    = a_b,
     b_sum_value    = b_b,
     a_average      = pa,
     b_average      = pb,
     smd            = .omopBinarySmd(pa, pb),
     stringsAsFactors = FALSE)
+  out <- .omopCountRelations(out, .omopAnalysisDisclosure(partitions = list(
+    c(".a_n", "a_sum_value"), c(".b_n", "b_sum_value"))))
   out <- .omopCountTopN(
     out, support_cols = c("a_sum_value", "b_sum_value"), top_n = top_n,
     key_cols = "covariate_id")
@@ -3332,7 +3367,8 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     dependencies = list(tables = c("condition_occurrence", "concept"),
                         packages = character(0)),
     disclosure = .omopAnalysisDisclosure(
-      unit = "person", count_cols = c("case_sum_value", "non_case_sum_value")),
+      unit = "person", count_cols = c("case_sum_value", "non_case_sum_value"),
+      partitions = list(c(".a_n", "case_sum_value"), c(".b_n", "non_case_sum_value")), ratio_cols = c("case_average", "non_case_average"), private_cols = c(".a_n", ".b_n")),
     scope = .omopAnalysisScope(accepts_cohort = TRUE, accepts_tables = TRUE,
                                max_tables = 2L),
     mode  = "aggregate",
@@ -3392,7 +3428,8 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
                         packages = character(0)),
     disclosure = .omopAnalysisDisclosure(
       unit = "person",
-      count_cols = c("target_sum_value", "comparator_sum_value")),
+      count_cols = c("target_sum_value", "comparator_sum_value"),
+      partitions = list(c(".a_n", "target_sum_value"), c(".b_n", "comparator_sum_value")), ratio_cols = c("target_average", "comparator_average"), private_cols = c(".a_n", ".b_n")),
     scope = .omopAnalysisScope(accepts_cohort = TRUE, accepts_tables = TRUE,
                                max_tables = 2L),
     mode  = "aggregate",
@@ -4205,6 +4242,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     return(handle$analysis_catalog)
   }
 
+  .omopCoreCountContracts()
   native <- c(
     .omopAnalysisQueryEntries(handle),
     .omopAnalysisAchillesEntries(handle),
@@ -4227,6 +4265,8 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
   .omopAnalysisWarnDeps(handle, entries)
 
   entries <- .omopAttachReleaseDecisions(entries)
+  for (entry in entries) if (identical(entry$disclosure$classification, "SAFE"))
+    .omopValidateCountRelations(entry)
   handle$analysis_catalog <- entries
   entries
 }
@@ -4817,6 +4857,13 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
 #' @return \code{df} with the per-patient invariant enforced.
 #' @keywords internal
 .omopAnalysisGate <- function(handle, df, entry) {
+  df <- .omopCountRelations(df, entry$disclosure)
+  df <- .omopAnalysisGateCounts(handle, df, entry)
+  if (!is.data.frame(df)) return(df)
+  df[, setdiff(names(df), entry$disclosure$private_cols), drop = FALSE]
+}
+
+.omopAnalysisGateCounts <- function(handle, df, entry) {
   if (identical(entry$name, "dsomop:dqd.checks") && identical(entry$meta$adapter, "dqd"))
     return(.dqdGate(df))
   if (identical(entry$meta$adapter, "querylibrary_reference"))
@@ -5065,12 +5112,9 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
   if (!all(needed %in% names(df))) return(df)
 
   if (isTRUE(complement)) {
-    remainder <- suppressWarnings(as.numeric(df[[denominator_col]]) -
-                                    as.numeric(df[[numerator_col]]))
-    threshold <- .omopDisclosureSettings()$nfilter_tab
-    if (any(!.omopNonzeroSupport(remainder, threshold))) {
-      return(df[FALSE, , drop = FALSE])
-    }
+    df <- .omopCountRelations(df, .omopAnalysisDisclosure(
+      partitions = list(c(denominator_col, numerator_col))))
+    if (!nrow(df)) return(df)
   }
   df <- .suppressSmallCounts(df, c(numerator_col, denominator_col))
   if (!nrow(df)) return(df)

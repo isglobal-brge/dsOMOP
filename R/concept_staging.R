@@ -12,9 +12,13 @@
 # A-27 uses the existing descriptor and controlled factor transport. The
 # descriptor's presentation capsule stays server-side and is manifest-bound.
 .conceptStageCapture <- function(df, descriptor) {
+  if (length(attr(df, "dsomop_date_grains"))) descriptor$metadata$date_grains <-
+    .conceptEncode(attr(df, "dsomop_date_grains"))
   # Ordinary categorical columns also need their complete domain in CSV and
   # Parquet. This capsule is private and bound by the descriptor manifest.
   contracts <- attr(df, "omop_concepts") %||% list()
+  contracts <- .omopDateContractGrains(contracts, attr(df, "dsomop_date_grains"),
+    attr(df, "omop_column_names"))
   controlled <- names(contracts)
   mapping <- attr(df, "omop_column_names")
   if (length(mapping)) controlled <- unname(mapping[controlled])
@@ -61,6 +65,7 @@
     c <- meta$contracts[[col]]
     support <- unlist(meta$support[[col]], use.names = TRUE)
     a <- .conceptAssessIds(c, names(support), meta$observations[[col]] %||% meta$total, meta$reference_support, discover)
+    .omopDateLevelVerdict(a)
     if (!a$safe) {
       out$unsafe <- c(out$unsafe, col)
       out$unsafe_rules[[col]] <- c(a$rules, if (identical(c$auto_levels, "too_long")) "dsomop.auto_declared_levels_max")
@@ -214,6 +219,9 @@
   meta$names <- as.list(new_names)
   updated$metadata$columns <- unname(new_names[names(old_names)])
   updated$metadata$column_types <- types
+  if (!is.null(updated$metadata$date_grains)) updated$metadata$date_grains <- .conceptEncode(
+    .omopRenameDateGrains(.ds_arg(updated$metadata$date_grains),
+      stats::setNames(unname(new_names[names(old_names)]), unname(old_names))))
   updated$metadata$concept_presentation <- .conceptEncode(meta)
   # Existing federation rollback owns the destination and all staged files.
   if (!file.rename(pending, path)) stop("Staged concept replacement failed.", call. = FALSE)
@@ -271,7 +279,7 @@
   raw_sample <- sample
   sample <- .conceptPresent(ctx, sample, columns)
   updated <- .conceptStageCapture(sample, descriptor)
-  if (is.null(updated$metadata$concept_presentation)) return(descriptor)
+  if (is.null(updated$metadata$concept_presentation)) return(updated)
   meta <- .ds_arg(updated$metadata$concept_presentation)
   mappings <- lapply(names(meta$contracts), function(col) {
     physical <- as.character(meta$names[[col]])

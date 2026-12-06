@@ -150,6 +150,17 @@
   # A verb over published sources: their factors are already presented.
   if (any(vapply(sources, function(s) !is.null(attr(s, "omop_concepts", exact = TRUE)), logical(1))))
     attr(result, "omop_republished") <- TRUE
+  grains <- list()
+  for (source in sources) {
+    sg <- attr(source, "dsomop_date_grains", exact = TRUE) %||% list()
+    for (col in names(result)) {
+      key <- sub("[.][xy]$", "", col)
+      grain <- sg[[key]]
+      if (inherits(source[[key]], c("Date", "POSIXct", "POSIXlt"))) grain <- "day"
+      if (!is.null(grain)) grains[[col]] <- if (is.null(grains[[col]]) || identical(grains[[col]], grain)) grain else "day"
+    }
+  }
+  attr(result, "dsomop_date_grains") <- if (length(grains)) grains else NULL
   class(result) <- union("omop.table", class(result))
   result
 }

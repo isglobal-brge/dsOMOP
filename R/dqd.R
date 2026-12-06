@@ -21,7 +21,9 @@
     compute = list(kind = "r", fn = .dqdRun),
     dependencies = list(tables = character(), packages = character()),
     disclosure = .omopAnalysisDisclosure("record", count_cols = c("violated", "compliant"),
-      person_id_col = "violation_persons"),
+      person_id_col = "violation_persons",
+      ratio_cols = "percent",
+      independent_counts = "Violated and compliant are disjoint record cells, each with a separate distinct-person support gate. The denominator and percentage derive only from these released cells."),
     scope = .omopAnalysisScope(FALSE, FALSE), mode = "aggregate",
     meta = list(adapter = "dqd", accepts_cohort = FALSE, cdm_version = "5.4",
       source = .dqdDefinitions()$source, availability = "supported_summary"))

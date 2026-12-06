@@ -161,6 +161,7 @@
   r<-d$reducer;type<-if(is.null(r))expression_type else .reduceValueType(r$fn,expression_type)
   out_names<-if(is.null(r))name else .reduceColumnNames(name,r)
   columns<-setNames(lapply(out_names,function(n).fragmentColumn(type,TRUE,"measure")),out_names)
+  columns<-lapply(columns,.omopInheritDateGrain,sources=do.call(c,lapply(records,`[[`,"columns")))
   privacy<-max(c(3L,unlist(lapply(records,function(rec) attr(rec$columns[[1]],"privacy_class")))))
   if(growth||any(vapply(records,function(rec)identical(attr(rec$columns[[1]],"privacy_class"),2L),logical(1))))privacy<-2L
   for(n in names(columns))attr(columns[[n]],"privacy_class")<-privacy

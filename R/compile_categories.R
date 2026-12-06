@@ -78,6 +78,7 @@
   attr(input,"name")<-dep;rec<-.compileVariable(ctx,input,cons$roster,cons)
   if(length(rec$columns)!=1L) .categoryReject("Indicators require exactly one typed operand.")
   cn<-names(rec$columns)[1L];column<-.fragmentColumn("integer",TRUE,"measure")
+  column<-.omopInheritDateGrain(column,rec$columns)
   attr(column,"semantic_flag")<-TRUE
   attr(column,"category_input_contract")<-.categoryInputContract(ctx,input)
   attr(column,"privacy_class")<-attr(rec$columns[[cn]],"privacy_class")
@@ -138,6 +139,7 @@
   if(r$fn %in% c("any","all","sum")&&!flag) .categoryReject("any/all/sum require explicit semantic indicators.")
   numeric<-r$fn %in% c("count","n_distinct","any","all","sum")
   column<-.fragmentColumn(if(numeric)"integer" else "text",TRUE,"measure")
+  column<-.omopInheritDateGrain(column,rec$columns)
   attr(column,"privacy_class")<-attr(input_column,"privacy_class")
   attr(column,"category_input_contract")<-.categoryInputContract(ctx,input)
   # Input lineage also exists on counts and indicators; only selectors return

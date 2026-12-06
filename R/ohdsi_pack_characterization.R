@@ -168,7 +168,8 @@
   .omopAnalysisDisclosure(
     unit = "person",
     count_cols = c("num_dechallenge_attempt", "num_dechallenge_success",
-                   "num_rechallenge_attempt", "num_rechallenge_success"))
+                   "num_rechallenge_attempt", "num_rechallenge_success"),
+      partitions = list(c("num_dechallenge_attempt", "num_dechallenge_success"), c("num_rechallenge_attempt", "num_rechallenge_success"), c("num_dechallenge_attempt", "num_rechallenge_attempt")), ratio_cols = c("pct_dechallenge_success", "pct_rechallenge_success"))
 }
 
 #' Scope spec shared by the dechallenge/rechallenge entries

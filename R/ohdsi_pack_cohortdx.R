@@ -714,7 +714,8 @@
     disclosure  = .omopAnalysisDisclosure(
       unit          = "record",
       count_cols    = c("cohort_subjects", "cohort_entries"),
-      person_id_col = "cohort_subjects"),
+      person_id_col = "cohort_subjects",
+      independent_counts = "Record/event totals and their distinct-person support are different units, not complementary person counts."),
     scope = .omopAnalysisScope(accepts_cohort = TRUE, accepts_tables = TRUE,
                                max_tables = 1L, requires_cohort = TRUE),
     mode  = "aggregate",
@@ -736,7 +737,8 @@
     dependencies = list(tables = c("condition_occurrence", "concept"),
                         packages = character(0)),
     disclosure  = .omopAnalysisDisclosure(
-      unit = "person", count_cols = c("sum_value", "cohort_size")),
+      unit = "person", count_cols = c("sum_value", "cohort_size"),
+      partitions = list(c("cohort_size", "sum_value")), ratio_cols = "average"),
     scope = .omopAnalysisScope(accepts_cohort = TRUE, accepts_tables = TRUE,
                                max_tables = 1L, requires_cohort = FALSE),
     mode  = "aggregate",
@@ -759,7 +761,8 @@
                         packages = character(0)),
     disclosure  = .omopAnalysisDisclosure(
       unit = "dist", count_cols = c("count_value", "n_persons"),
-      dist_count_col = c("count_value", "n_persons"), min_max = TRUE),
+      dist_count_col = c("count_value", "n_persons"), min_max = TRUE,
+      independent_counts = "Value/record count and distinct-person support are different units; for per-person summaries they coincide."),
     scope = .omopAnalysisScope(accepts_cohort = TRUE, accepts_tables = TRUE,
                                max_tables = 1L, requires_cohort = FALSE),
     mode  = "aggregate",
@@ -782,7 +785,8 @@
     disclosure  = .omopAnalysisDisclosure(
       unit          = "person",
       count_cols    = c("subjects", "records", "person_days"),
-      person_id_col = "subjects"),
+      person_id_col = "subjects",
+      independent_counts = "Record/event totals and their distinct-person support are different units, not complementary person counts."),
     scope = .omopAnalysisScope(accepts_cohort = TRUE, accepts_tables = TRUE,
                                max_tables = 1L, requires_cohort = FALSE),
     mode  = "aggregate",
@@ -812,7 +816,8 @@
     disclosure  = .omopAnalysisDisclosure(
       unit          = "record",
       count_cols    = c("concept_count", "concept_subjects"),
-      person_id_col = "concept_subjects"),
+      person_id_col = "concept_subjects",
+      independent_counts = "Record/event totals and their distinct-person support are different units, not complementary person counts."),
     scope = .omopAnalysisScope(accepts_cohort = TRUE, accepts_tables = TRUE,
                                max_tables = 1L, requires_cohort = FALSE),
     mode  = "aggregate",
@@ -920,7 +925,8 @@
     disclosure  = .omopAnalysisDisclosure(
       unit          = "record",
       count_cols    = c("n_records", "n_persons"),
-      person_id_col = "n_persons"),
+      person_id_col = "n_persons",
+      independent_counts = "Record/event totals and their distinct-person support are different units, not complementary person counts."),
     scope = .omopAnalysisScope(accepts_cohort = TRUE, accepts_tables = TRUE,
                                max_tables = 1L, requires_cohort = FALSE),
     mode  = "aggregate",

@@ -261,7 +261,8 @@
     disclosure  = .omopAnalysisDisclosure(
       unit          = "record",
       count_cols    = c("count_value", "n_persons"),
-      person_id_col = "n_persons"),
+      person_id_col = "n_persons",
+      independent_counts = "Value/record count and distinct-person support are different units; for per-person summaries they coincide."),
     scope = .omopAnalysisScope(accepts_cohort = TRUE, accepts_tables = TRUE,
                                max_tables = 1L, requires_cohort = FALSE),
     mode  = "aggregate",

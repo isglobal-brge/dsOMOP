@@ -1,4 +1,4 @@
-# Disclosure control in 2.11.0
+# Disclosure control in 2.11.1
 
 The analyst release standard is dsBase/DataSHIELD. Every community analysis,
 query template, imported result table and core aggregate has an explicit entry
@@ -21,8 +21,25 @@ a cohort, attempts that succeeded) is a two-cell table: the complement
 `denominator - numerator` needs the same support, otherwise the whole result is
 withheld, as `dsBase::tableDS` withholds a table with one small cell. Event rates
 per person or per person-time are not partitions and keep the count rules above.
-Time series use calendar months or coarser periods: date and UTC datetime histogram
-breaks must start a calendar month, so exact days and instants are never cells.
+Every released calendar-derived cell, category, level or window uses calendar
+months or coarser periods. Date and UTC datetime histogram breaks must start a
+calendar month at midnight UTC. Other typed statistics on exact dates/datetimes
+refuse, including mean, distinct, binary rate and categorical histogram. Derived
+day/week labels retain their grain through publication, table verbs and staging
+and cannot be released through summaries or factor-level reports. Categorical
+CDM profilers refuse date columns; date counts require whole calendar periods,
+including the last day for datetime columns. No threshold setting relaxes this.
+Relative durations from a private index are durations, not calendar dates; their
+supported day/week bins remain available, as with dsBase duration histograms.
+
+Count relations are declared in `.omopAnalysisDisclosure()` and checked by the
+common gate before any result is released. Partitions name total/part pairs;
+sequences name ordered steps (including summed treatment layers); references
+name a total row such as all CDM persons. Each difference must be zero or reach
+`nfilter.tab`. Internal denominators are gated and removed before release. A
+SAFE output with multiple counts or a ratio cannot enter the registry without
+relations or an explicit reviewed reason for independent counts. The inventory
+records these declarations for catalogue, physical and core outputs.
 
 Means and sample SDs require the dsBase minimum support. The item definition states its value unit and any within-person reducer;
 record-based statistics also require a distinct-person support basis. Quantiles call
@@ -54,6 +71,17 @@ included) may not exceed `nfilter.glm` times the number of observations. A Cox
 baseline hazard and the case strata of a self-controlled conditional Poisson model are
 conditioned out, as in DataSHIELD's survival models, and are not released. Imported
 model internals without those verifiable bases are closed.
+
+Binary response classes, binary predictor columns and binary offsets must each
+reach `nfilter.tab` on the design actually fitted, for every model family.
+Poisson comparative effects count intercept plus arm (two parameters); Cox counts
+one arm coefficient. SCCS deliberately counts one exposure coefficient against
+case-period rows: its case strata are conditioned out, following dsSurvival's
+`coxphSLMADS`/`strata()` precedent. This is an explicit exception to applying
+`glmDS1` literally to the fallback's case-indicator columns; it does not count
+those nuisance strata as released regression parameters.
+The fallback still checks its explicitly fitted case-indicator columns for small
+binary classes; the parameter-count exception does not exempt that check.
 
 ## Rigid admission
 
@@ -107,7 +135,7 @@ metadata. Free text is capped by `nfilter.string`; there is no patient gate.
 
 ## Federation and migration
 
-Upgrade both packages together to 2.11.0 and regenerate the profile from
+Upgrade both packages together to 2.11.1 and regenerate the profile from
 DESCRIPTION. The package is pure R. Its first load removes the obsolete secret
 file from an existing state directory; it never creates that file. Keep the
 pseudonymisation key and the persistent state directory.
@@ -139,3 +167,8 @@ Public measurement conversions can be configured through
 nonzero `factor`, and finite `offset`. Conversion applies `factor * value +
 offset` on the server before aggregation. It changes units, never disclosure
 thresholds or admission; every resulting table still passes the same controls.
+
+As with dsBase, supported results from separate overlapping cohorts, concepts or
+relative-time requests can be differenced. These controls address disclosure
+within one released result; they are not a cross-query privacy budget. Relative
+one-day or one-week duration bins do not claim to prevent that residual.

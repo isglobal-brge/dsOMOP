@@ -752,7 +752,11 @@ omopMutateDS <- function(x, exprs) {
   attributes(result) <- attributes(x)[c("names", "row.names", "class")]
   class(result) <- "data.frame"
   types <- vapply(result, .verbColumnType, "")
+  date_grains <- attr(x, "dsomop_date_grains", exact = TRUE) %||% list()
+  for (col in names(x)) if (inherits(x[[col]], c("Date", "POSIXct", "POSIXlt"))) date_grains[[col]] <- "day"
   for (a in assigns) {
+    refs <- unlist(a$expr, use.names = FALSE)
+    if (any(refs %in% names(date_grains))) date_grains[[a$name]] <- "day"
     value <- .mutateEval(a$expr, result, types)
     if (length(value) == 1L && nrow(result) != 1L) value <- rep(value, nrow(result))
     .mutateCheckResult(value, a$type, nrow(result), a$name)
@@ -762,6 +766,7 @@ omopMutateDS <- function(x, exprs) {
   rownames(result) <- NULL
   written <- unique(vapply(assigns, `[[`, "", "name"))
   result <- .retagOmopTable(result, x)
+  attr(result, "dsomop_date_grains") <- if (length(date_grains)) date_grains else NULL
   # A rewritten column is no longer the concept column it may have been.
   concept_cols <- setdiff(attr(result, "omop_concept_cols") %||% character(0), written)
   attr(result, "omop_concept_cols") <- if (length(concept_cols)) concept_cols else NULL

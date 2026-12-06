@@ -64,6 +64,7 @@
     values<-setNames(lapply(operands,function(x)x$value),vapply(d$inputs,function(i)i$alias,""))
     value<-.numberExpression(d$exprs,as.data.frame(values),d$result)
     c<-.fragmentColumn(if(inherits(value,"integer64"))"bigint" else if(is.integer(value))"integer" else "numeric",TRUE,"measure")
+    c<-.omopInheritDateGrain(c,lapply(operands,`[[`,"column"))
     if(any(vapply(operands,function(x)identical(attr(x$column,"privacy_class"),2L),logical(1))))attr(c,"privacy_class")<-2L
     meta<-list(unit=d$unit,available=Reduce(`&`,lapply(operands,function(x).numberColumnMeta(x$column)$available)),offset_allowed=TRUE,derived=d)
     spec<-.numberEffective(v$number_spec,if(!as_input)recipe else NULL)

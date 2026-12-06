@@ -4,18 +4,25 @@
 \alias{.validateAggregateDateBounds}
 \title{Preserve the aggregate date-window disclosure policy}
 \usage{
-.validateAggregateDateBounds(start = NULL, end = NULL, context)
+.validateAggregateDateBounds(
+  start = NULL,
+  end = NULL,
+  context,
+  granularity = "month"
+)
 }
 \arguments{
 \item{start, end}{Optional ISO date bounds.}
 
 \item{context}{Label used in structural errors.}
+
+\item{granularity}{Calendar period: month, quarter or year.}
 }
 \value{
 Validated date bounds.
 }
 \description{
 Assignment predicates use only structural date validation. Profiling retains
-its controller-owned minimum width in addition to its count/suppression gates.
+whole calendar periods in addition to its count/suppression gates.
 }
 \keyword{internal}

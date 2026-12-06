@@ -10,14 +10,17 @@ line <- function(file, pattern) {
 }
 entry_ref <- line('R/disclosure_admission.R', '.omopAssertCatalogueRelease <-')
 gate_ref <- line('R/analysis_catalog.R', '.omopAnalysisGate <-')
-add <- function(tool,id,name,returns,classification,reason,action,reference,equivalent='') {
+add <- function(tool,id,name,returns,classification,reason,action,reference,equivalent='', relations=NULL) {
   rows[[length(rows)+1L]] <<- data.frame(tool=tool, `item id`=as.character(id),name=name,
     returns=paste(returns,collapse='; '),classification=classification,reason=reason,
     action=action,`server file:line`=reference,dsbase_equivalent=equivalent,
+    count_relations=if(is.null(relations)) '' else as.character(jsonlite::toJSON(.omopCountRelationSpec(relations), auto_unbox=TRUE, null='null')),
     check.names=FALSE,stringsAsFactors=FALSE)
 }
 entry_row <- function(tool,id,e,name=e$description,returns=NULL) {
   d <- .omopCatalogueDecision(e$name)
+  if (grepl('sccs.incidence_rate_ratio|es_sccs_result', e$name, fixed=FALSE))
+    d$reason <- paste(d$reason, 'SCCS parameter count exception: one exposure coefficient against case-period rows, following dsSurvival coxphSLMADS conditioned strata; not glmDS1 counting fallback case indicators. The fallback still checks binary classes in its explicit case-indicator design.')
   if(is.null(returns)) returns <- e$meta$output_fields %||% names(e$meta$pooling_contract$columns) %||%
     (if(is.list(e$meta$definition)) e$meta$definition$released_columns else NULL) %||% e$disclosure$count_cols
   if(!length(returns) && is.list(e$meta$definition)) {
@@ -30,7 +33,7 @@ entry_row <- function(tool,id,e,name=e$description,returns=NULL) {
   add(tool,id,name,returns,d$classification,d$reason,
     if(d$classification=='SAFE') 'RETAIN: whole-result non-zero small-cell suppression; exact admitted counts; fixed dsBase statistics' else
       if(e$mode=='assign') 'CLOSE aggregate: private assignment only' else 'CLOSE: unconditional refusal; catalogue marked unavailable',
-    paste(line('R/disclosure_policy.R', paste0('`',e$name,'`')),entry_ref,gate_ref,sep='; '), d$dsbase_equivalent)
+    paste(line('R/disclosure_policy.R', paste0('`',e$name,'`')),entry_ref,gate_ref,sep='; '), d$dsbase_equivalent, relations=e$disclosure)
 }
 for(e in entries) entry_row('analysis_catalog',e$name,e)
 up <- .omopAchillesUpstream()
@@ -64,7 +67,8 @@ for(tid in names(registry)) for(tbl in registry[[tid]]$table_names) {
       'No verified dsBase-equivalent physical output contract; model internals, private labels, rows or missing support cannot be released.',
     if(safe)'RETAIN: whole-table small-cell suppression' else 'CLOSE: unconditional refusal including registered prefixes',
     line('R/ohdsi_results.R','.ohdsiResolveResultContract <-'),
-    if(safe)'ds.table / tableDS (nfilter.tab)' else '')
+    if(safe)'ds.table / tableDS (nfilter.tab)' else '', relations=.omopAnalysisDisclosure(
+      count_cols=c$count_columns, partitions=c$partitions, independent_counts=c$independent_counts))
 }
 # Pinned HADES physical result models are distinct from native live aliases.
 for(model in .omopHadesModels()) {
@@ -78,7 +82,8 @@ for(model in .omopHadesModels()) {
       'The original physical schema has no verified dsBase-equivalent release basis. A separate native analysis, where listed, is a different executable item.',
     if(safe)'RETAIN only the count projection' else 'CLOSE physical release; native aliases are separately inventoried',
     line('R/hades_catalogue.R','.omopHadesCountRun <-'),
-    if(safe)'ds.table / tableDS (nfilter.tab); ds.dim / dimDS (study dimensions)' else '')
+    if(safe)'ds.table / tableDS (nfilter.tab); ds.dim / dimDS (study dimensions)' else '',
+    relations=if(safe) entries[[paste0('dsomop:hades.',tolower(model$package),'.',model$table)]]$disclosure else NULL)
 }
 stat <- c('count','record_count','categorical_histogram','numeric_histogram','distinct','mean','quantiles','binary_rate','range',
           'min','max','rows','identifiers','exact_dates','arbitrary_quantiles')
@@ -90,9 +95,10 @@ for(s in stat) {
     distinct='ds.levels / levelsDS and ds.table / tableDS (supported categorical levels)',
     'ds.table / tableDS (nfilter.tab); ds.length / lengthDS (dimensions)')
   add('typed_summary',s,paste('omopTableSummaryDS',s),s,if(safe)'SAFE' else 'DISCLOSIVE',
-    if(safe)'Private person keys are excluded from statistic values. The named dsBase method is used after a per-person reducer.' else 'No exact individual, row-level or arbitrary-tail output is admitted.',
+    if(safe)'Private person keys are excluded. Calendar-derived values require month or coarser grain; exact Date/datetime values allow only numeric_histogram with calendar-month breaks. Other date statistics refuse. The named dsBase method follows a per-person reducer.' else 'No exact individual, row-level or arbitrary-tail output is admitted.',
     if(safe)'RETAIN with dsBase controls' else 'CLOSE: statistic allowlist is fixed in code',
-    line('R/typed_summary.R','omopTableSummaryDS <-'),if(safe)eq else '')
+    line('R/typed_summary.R','omopTableSummaryDS <-'),if(safe)eq else '',
+    relations=.omopCoreCountContracts()[[if(s=='binary_rate') 'omopTableSummaryDS.binary_rate' else 'omopTableSummaryDS']])
 }
 for(d in .dqdDefinitions()$checks) {
   unavailable <- .dqdAdmission(d)
@@ -127,7 +133,7 @@ for(id in c(methods,'omopAchillesHeelDS','omopCohortGetDefinitionDS')) {
   eq <- contract$dsbase_equivalent
   add('core',id,id,contract$returns,
     if(closed)'DISCLOSIVE' else 'SAFE',if(closed)'Free text and record totals do not establish person support.' else if(institutional)'Institutional metadata without patient gating; custom fields excluded.' else 'Reviewed core output contract; identifiers and individual values stay server-side.',
-    if(closed)'CLOSE: unconditional server and client refusal' else 'RETAIN with the stated dsBase controls',ref,if(closed)'' else eq)
+    if(closed)'CLOSE: unconditional server and client refusal' else 'RETAIN with the stated dsBase controls',ref,if(closed)'' else eq, relations=.omopCoreCountContracts()[[id]])
 }
 for(id in assign_methods) {
   files <- list.files('R',pattern='[.]R$',full.names=TRUE)

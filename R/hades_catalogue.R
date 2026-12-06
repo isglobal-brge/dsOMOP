@@ -132,7 +132,8 @@
       stop(reason, call. = FALSE) })
     counts <- if (is.null(spec)) character() else spec$counts
     disc <- .omopAnalysisDisclosure("record", counts,
-      person_id_col = if (!is.null(spec)) spec$persons else NULL)
+      person_id_col = if (!is.null(spec)) spec$persons else NULL,
+      sequences = if (!is.null(spec$sequence)) list(list(order_by = spec$sequence, cols = spec$persons, group_by = setdiff(spec$keys, spec$sequence), optional_group_by = "database_id")) else list(), independent_counts = "Record totals and their distinct-person support are different units.")
     disc$class <- if (!is.null(spec)) "person_supported_result_counts" else class
     disc$release_rule <- route; disc$rationale <- rationale
     entry <- .omopAnalysisEntry(name,

@@ -208,7 +208,8 @@
     # is small-cell suppressed + released by the universal final pass.
     disclosure = .omopAnalysisDisclosure(
       unit = "record", count_cols = c("n_persons", "n_outcomes"),
-      person_id_col = "n_persons"),
+      person_id_col = "n_persons",
+      partitions = list(c("n_persons", "n_outcomes")), sequences = list(list(order_by = "step_order", cols = c("n_persons", "n_outcomes")))),
     scope = .omopAnalysisScope(accepts_cohort = TRUE, accepts_tables = TRUE,
                                max_tables = 1L),
     mode  = "aggregate",
@@ -578,7 +579,8 @@
     # fully gate it; the gate also drops the whole (one-metric) row if it rests on
     # too few persons.
     disclosure = .omopAnalysisDisclosure(
-      unit = "person", count_cols = "population_size"),
+      unit = "person", count_cols = "population_size",
+      independent_counts = "Performance metrics use the admitted binary model population; no additional subset count is released."),
     scope = .omopAnalysisScope(accepts_cohort = TRUE, accepts_tables = TRUE,
                                max_tables = 1L),
     mode  = "aggregate",
@@ -670,7 +672,8 @@
     # a safe zero-outcome low-risk decile is reported (released) rather than dropped.
     disclosure = .omopAnalysisDisclosure(
       unit = "record", count_cols = "n_persons",
-      person_id_col = "n_persons"),
+      person_id_col = "n_persons",
+      partitions = list(c("n_persons", "n_outcomes")), ratio_cols = "observed_risk"),
     scope = .omopAnalysisScope(accepts_cohort = TRUE, accepts_tables = TRUE,
                                max_tables = 1L),
     mode  = "aggregate",
@@ -747,7 +750,8 @@
     disclosure = .omopAnalysisDisclosure(
       unit = "record",
       count_cols = c("n_positive", "n_negative"),
-      person_id_col = "n_positive"),
+      person_id_col = "n_positive",
+      partitions = list(c("n_positive", "tp"), c("n_negative", "tn")), ratio_cols = c("sensitivity", "specificity", "ppv")),
     scope = .omopAnalysisScope(accepts_cohort = TRUE, accepts_tables = TRUE,
                                max_tables = 1L),
     mode  = "aggregate",
@@ -808,7 +812,8 @@
     # every non-zero outcome count meets the standard threshold.
     disclosure = .omopAnalysisDisclosure(
       unit = "record", count_cols = "population_size",
-      person_id_col = "population_size"),
+      person_id_col = "population_size",
+      partitions = list(c("population_size", "n_outcomes")), ratio_cols = "outcome_incidence"),
     scope = .omopAnalysisScope(accepts_cohort = TRUE, accepts_tables = TRUE,
                                max_tables = 1L),
     mode  = "aggregate",

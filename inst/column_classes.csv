@@ -10,12 +10,12 @@ patient_birth_datetime,person_ext,extension,2,blocked,extension birth-date name:
 age,derived,derived,2,admitted,exact annual age (reference year - year_of_birth): assigned on request; aggregate endpoints band it on dsomop.age_breaks,ordinary
 age_group,derived,derived,2,admitted,"age band on any strictly increasing grid (assignment: grouping, no suppression); aggregate grouping keeps .computeAgeGroups()",ordinary
 birth_year_band,derived,derived,2,admitted,birth-year band of width >= 1 on assignment paths; aggregate: released by the endpoint,ordinary
-condition_start_date,condition_occurrence,cdm,2,admitted,absolute date: exact dates are kept on server-side assignment paths only and never released; aggregate date endpoints keep their own tabulation,ordinary
-drug_exposure_start_date,drug_exposure,cdm,2,admitted,absolute date: exact dates are kept on server-side assignment paths only and never released; aggregate date endpoints keep their own tabulation,ordinary
-measurement_date,measurement,cdm,2,admitted,absolute date: exact dates are kept on server-side assignment paths only and never released; aggregate date endpoints keep their own tabulation,ordinary
-visit_start_date,visit_occurrence,cdm,2,admitted,absolute date: exact dates are kept on server-side assignment paths only and never released; aggregate date endpoints keep their own tabulation,ordinary
-death_date,death,cdm,2,admitted,absolute date: exact dates are kept on server-side assignment paths only and never released; aggregate date endpoints keep their own tabulation,ordinary
-observation_period_start_date,observation_period,cdm,2,admitted,absolute date: exact dates are kept on server-side assignment paths only and never released; aggregate date endpoints keep their own tabulation,ordinary
+condition_start_date,condition_occurrence,cdm,2,admitted,absolute date: exact dates stay private; aggregate cells and levels require calendar months or coarser; partial calendar windows refuse,ordinary
+drug_exposure_start_date,drug_exposure,cdm,2,admitted,absolute date: exact dates stay private; aggregate cells and levels require calendar months or coarser; partial calendar windows refuse,ordinary
+measurement_date,measurement,cdm,2,admitted,absolute date: exact dates stay private; aggregate cells and levels require calendar months or coarser; partial calendar windows refuse,ordinary
+visit_start_date,visit_occurrence,cdm,2,admitted,absolute date: exact dates stay private; aggregate cells and levels require calendar months or coarser; partial calendar windows refuse,ordinary
+death_date,death,cdm,2,admitted,absolute date: exact dates stay private; aggregate cells and levels require calendar months or coarser; partial calendar windows refuse,ordinary
+observation_period_start_date,observation_period,cdm,2,admitted,absolute date: exact dates stay private; aggregate cells and levels require calendar months or coarser; partial calendar windows refuse,ordinary
 person_source_value,person,cdm,1,blocked,source value / free text; blocked on every path,ordinary
 condition_source_value,condition_occurrence,cdm,1,blocked,source value; blocked on every path,ordinary
 value_as_string,observation,cdm,1,blocked,free text; blocked on every path,ordinary

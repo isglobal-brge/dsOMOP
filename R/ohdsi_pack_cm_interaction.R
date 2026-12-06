@@ -325,6 +325,7 @@
   # dsBase saturation rule on the final design (intercept + arm for Poisson; the
   # arm coefficient for Cox, whose baseline is conditioned out).
   if (!.omopModelWithinGlmLimit(if (use_cox) 1L else 2L, nrow(df))) return(na_fit)
+  if (!.omopModelBinaryClasses(if (use_cox) as.integer(df$events > 0) else df$events, data.frame(arm = df$arm, offset = if (use_cox) 0 else log(df$person_days)))) return(na_fit)
 
   fit_res <- tryCatch({
     if (use_cox) {
@@ -453,6 +454,8 @@
       rows[[length(rows) + 1L]] <- data.frame(
         subgroup_label         = sg$label,
         model_type             = fit$model_type,
+        .target_outcome_persons = as.numeric(ta$outcome_persons),
+        .comparator_outcome_persons = as.numeric(co$outcome_persons),
         target_persons         = as.numeric(ta$persons),
         comparator_persons     = as.numeric(co$persons),
         target_outcomes        = as.numeric(ta$outcomes),
@@ -548,7 +551,8 @@
       count_cols    = c("target_persons", "comparator_persons",
                         "target_outcomes", "comparator_outcomes",
                         "target_person_days", "comparator_person_days"),
-      person_id_col = "target_persons"),
+      person_id_col = "target_persons",
+      partitions = list(c("target_persons", ".target_outcome_persons"), c("comparator_persons", ".comparator_outcome_persons")), private_cols = c(".target_outcome_persons", ".comparator_outcome_persons")),
     scope = .omopAnalysisScope(accepts_cohort = TRUE, accepts_tables = TRUE,
                                max_tables = 2L, requires_cohort = FALSE),
     mode  = "aggregate",

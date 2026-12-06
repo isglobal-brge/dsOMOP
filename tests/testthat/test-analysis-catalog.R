@@ -1490,8 +1490,7 @@ test_that("recurrent episodes never substitute for distinct-person distribution 
     expect_equal(comorbidity$n_persons, 3)
     expect_true(is.finite(comorbidity$median_value))
 
-    table1_entry <- .omopAnalysisResolve(h, "dsomop:fe.table1")
-    table1 <- table1_entry$compute$fn(h, ctx, list())
+    table1 <- gated("dsomop:fe.table1")
     age_row <- table1[
       table1$unit == "dist" & table1$characteristic == "age", ,
       drop = FALSE

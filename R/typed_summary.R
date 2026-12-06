@@ -288,6 +288,8 @@ omopTableSummaryDS <- function(x, spec) {
   variable <- if (!statistic %in% c("count", "record_count"))
     .omopSummaryColumn(x, spec$variable, "variable") else NULL
   order_by <- .omopSummaryColumn(x, spec$order_by, "order_by", required = FALSE)
+  if (!is.null(variable)) .omopDateRelease(x[[variable]],
+    (attr(x, "dsomop_date_grains", exact = TRUE) %||% list())[[variable]], statistic)
   keep <- !is.na(x[[key]])
   x <- x[keep, , drop = FALSE]
   token <- as.character(x[[key]])
@@ -333,7 +335,8 @@ omopTableSummaryDS <- function(x, spec) {
     yes <- sum(status, na.rm = TRUE)
     out <- data.frame(numerator = yes, denominator = n, n_persons = n, rate = NA_real_)
     # Both binary cells must be supported. No denominator may reveal a small complement.
-    if (!.omopNonzeroSupport(yes, floor) || !.omopNonzeroSupport(n - yes, floor)) out <- out[FALSE, , drop = FALSE]
+    out <- .omopCountRelations(out, .omopCoreCountContracts()$omopTableSummaryDS.binary_rate)
+    if (!.omopNonzeroSupport(yes, floor)) out <- out[FALSE, , drop = FALSE]
     counts <- c("numerator", "denominator", "n_persons")
   } else if (statistic == "distinct") {
     pairs <- unique(data.frame(person = token, value = as.character(values)))
@@ -450,6 +453,7 @@ omopTableSummaryDS <- function(x, spec) {
   entry <- list(name = "typed.summary", meta = list(), disclosure = list(
     unit = unit, count_cols = counts, person_id_col = "n_persons",
     dist_count_col = if (statistic == "distinct") "n_persons" else c("count", "n_persons"), summary_cols = c("mean", "sd")))
+  entry$disclosure$partitions <- if (statistic == "binary_rate") list(c("denominator", "numerator")) else list()
   out <- .omopAnalysisGate(NULL, out, entry)
   if (statistic == "binary_rate") out$rate <- out$numerator / out$denominator
   rownames(out) <- NULL

@@ -32,7 +32,7 @@ test_that("malformed CDM dates cannot distinguish pathway scopes through an erro
   DBI::dbExecute(h$conn, "DELETE FROM drug_exposure WHERE person_id <> 7")
   DBI::dbExecute(h$conn, "UPDATE drug_exposure SET drug_exposure_start_date = 'not-a-date' WHERE person_id = 7")
   run <- function(scope) .release_values(.omopAnalysisRun(h, "dsomop:derived.pathways",
-    list(start_date = "2020-01-01", end_date = "2021-01-01"), scope = scope))
+    list(start_date = "2020-01-01", end_date = "2020-12-31"), scope = scope))
   expect_equal(run("final_invalid"), run("final_clean"))
   expect_true(is.na(.derivedDate(c("not-a-date", "2020-01-01"))[1L]))
   expect_true(is.na(.derivedDate(c("2020-01-01", "not-a-date"))[2L]))

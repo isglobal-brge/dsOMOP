@@ -222,6 +222,16 @@ test_that("(b) char.target_covariates returns binary + continuous covariates", {
   on.exit(cleanup_handle(h))
   withr::with_options(p1bc_opts(), {
     ct <- p1bc_diabetes(h)
+    # Five of the six diabetics have HbA1c: the missing person's complement
+    # withholds the mixed table, even though its measurement count is supported.
+    df <- .omopAnalysisRun(h, "dsomop:char.target_covariates", scope = ct)
+    expect_equal(nrow(df), 0L)
+    measurement <- DBI::dbGetQuery(h$conn,
+      "SELECT * FROM measurement WHERE measurement_concept_id = 3004410 LIMIT 1")
+    measurement$measurement_id <- DBI::dbGetQuery(h$conn,
+      "SELECT MAX(measurement_id) + 1 AS id FROM measurement")$id[1]
+    measurement$person_id <- 11L
+    DBI::dbWriteTable(h$conn, "measurement", measurement, append = TRUE)
     df <- .omopAnalysisRun(h, "dsomop:char.target_covariates", scope = ct)
     expect_true(nrow(df) >= 1L)
     expect_true(all(c("kind", "covariate_id", "covariate_name", "sum_value") %in%

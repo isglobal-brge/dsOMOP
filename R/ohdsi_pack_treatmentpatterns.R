@@ -301,9 +301,6 @@
     )
   }))
   rownames(out) <- NULL
-  out <- .omopCountTopN(
-    out, support_cols = "n_treated", top_n = top_n,
-    key_cols = "treatment_concept_id", priority_cols = "treatment_layer")
 
   # The ONE sanctioned ratio exception: recompute the percentage from the released
   # numerator + denominator (NA when either side is suppressed) BEFORE returning.
@@ -504,11 +501,12 @@
     dependencies = list(tables = c("drug_exposure", "concept"),
                         packages = character(0)),
     disclosure  = .omopAnalysisDisclosure(
-      unit = "person", count_cols = c("n_treated", "cohort_size")),
+      unit = "person", count_cols = c("n_treated", "cohort_size"),
+      partitions = list(c("cohort_size", "n_treated")), sequences = list(list(order_by = "treatment_layer", cols = "n_treated", aggregate = TRUE, total = "cohort_size")), ratio_cols = "pct_treated"),
     scope = .omopAnalysisScope(accepts_cohort = TRUE, accepts_tables = TRUE,
                                max_tables = 1L, requires_cohort = FALSE),
     mode  = "aggregate",
-    meta  = list(adapter = "diagnostic", accepts_cohort = TRUE)
+    meta  = list(post_gate_top_n = TRUE, adapter = "diagnostic", accepts_cohort = TRUE)
   )
 }
 

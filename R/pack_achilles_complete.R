@@ -91,7 +91,8 @@
     dist <- row$distribution == 1L
     disc <- .omopAnalysisDisclosure(if (dist) "dist" else "record",
       c("count_value", "n_persons"), person_id_col = "n_persons",
-      dist_count_col = "n_persons", min_max = dist)
+      dist_count_col = "n_persons", min_max = dist,
+      independent_counts = "Value/record count and distinct-person support are different units; for per-person summaries they coincide.")
     disc$class <- if (!is.null(blocked)) "private_metadata_or_unverifiable_support" else
       if (dist) "record_distribution" else "person_supported_counts"
     disc$release_rule <- if (!is.null(blocked)) "withhold_private_output" else

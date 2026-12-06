@@ -308,6 +308,7 @@
     if (length(y_num) != n || anyNA(y_num) || any(!y_num %in% c(0, 1))) {
       return(NULL)
     }
+    if (!.omopModelBinaryClasses(y_num, data.frame())) return(NULL)
     y <- as.integer(y_num)
     if (sum(y == 1L) < thr || sum(y == 0L) < thr) return(NULL)
   }
@@ -879,4 +880,16 @@
     )
   }
   name
+}
+
+# glmDS1 detects any two-valued response/predictor, not only a binomial family.
+# Strata in conditional SCCS are conditioned out and are not predictor columns.
+.omopModelBinaryClasses <- function(y, X) {
+  supported <- function(x) {
+    if (anyNA(x) || (is.numeric(x) && any(!is.finite(x)))) return(FALSE)
+    cells <- table(x)
+    cells <- cells[cells > 0L]
+    length(cells) != 2L || all(cells >= .omopDisclosureSettings()$nfilter_tab)
+  }
+  supported(y) && all(vapply(as.data.frame(X), supported, logical(1)))
 }

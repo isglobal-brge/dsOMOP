@@ -235,7 +235,8 @@
     disclosure = .omopAnalysisDisclosure(
       unit          = "record",
       count_cols    = c("persons", "exposures"),
-      person_id_col = "persons"),
+      person_id_col = "persons",
+      sequences = list(list(order_by = "step_order", cols = c("persons", "exposures")))),
     scope = .omopAnalysisScope(accepts_cohort = TRUE, accepts_tables = TRUE,
                                max_tables = 1L, requires_cohort = FALSE),
     mode  = "aggregate",
@@ -490,7 +491,8 @@
     disclosure = .omopAnalysisDisclosure(
       unit          = "record",
       count_cols    = c("persons", "outcomes", "person_days"),
-      person_id_col = "persons"),
+      person_id_col = "persons",
+      independent_counts = "Recurrent event totals and person-time are not subsets of persons; each event population has its own support gate."),
     scope = .omopAnalysisScope(accepts_cohort = TRUE, accepts_tables = TRUE,
                                max_tables = 2L, requires_cohort = FALSE),
     mode  = "aggregate",
@@ -766,7 +768,8 @@
       unit          = "record",
       count_cols    = c("n_persons_target", "n_persons_comparator",
                         "n_persons_min"),
-      person_id_col = "n_persons_min"),
+      person_id_col = "n_persons_min",
+      independent_counts = "Target and comparator are separate arms; n_persons_min is their minimum, not a subset. Attrition fractions are gated on private initial/final counts before assembly."),
     scope = .omopAnalysisScope(accepts_cohort = TRUE, accepts_tables = TRUE,
                                max_tables = 2L, requires_cohort = FALSE),
     mode  = "aggregate",
@@ -1251,7 +1254,8 @@
     disclosure = .omopAnalysisDisclosure(
       unit          = "record",
       count_cols    = "person_count",
-      person_id_col = "person_count"),
+      person_id_col = "person_count", ratio_cols = c("equipoise", "auc"),
+      independent_counts = "Equipoise is a sum of already released disjoint risk bins over their total; AUC is a performance metric of the admitted binary model."),
     scope = .omopAnalysisScope(accepts_cohort = TRUE, accepts_tables = TRUE,
                                max_tables = 2L, requires_cohort = FALSE),
     mode  = "aggregate",
@@ -1352,8 +1356,9 @@
 #' Fixed-grid bin edges (days) for the released Kaplan-Meier curve
 #'
 #' The released KM curve is reported on a COARSE fixed grid (monthly by default,
-#' quarterly optional) rather than at raw event times: coarse bins are exactly
-#' what makes per-time differencing of an individual's event date infeasible.
+#' quarterly optional) rather than at raw event times. These are relative-duration
+#' cells, protected by the same person-support rule as other duration histograms;
+#' they do not prevent differencing across separate analyst requests.
 #' \code{time_unit} selects the bin width in days (month ~ 30.4375, quarter
 #' ~ 91.3125, the average-length convention) and the grid spans 0 to the maximum
 #' observed follow-up time across BOTH arms, so every subject lands in one bin.
@@ -1479,7 +1484,8 @@
     disclosure = .omopAnalysisDisclosure(
       unit          = "record",
       count_cols    = c("at_risk", "events"),
-      person_id_col = "at_risk"),
+      person_id_col = "at_risk",
+      partitions = list(c("at_risk", "events")), independent_counts = "The KM kernel additionally checks disjoint events, censored and remaining persons per arm before releasing survival."),
     scope = .omopAnalysisScope(accepts_cohort = TRUE, accepts_tables = TRUE,
                                max_tables = 2L, requires_cohort = FALSE),
     mode  = "aggregate",

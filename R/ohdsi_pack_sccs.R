@@ -223,7 +223,8 @@
       unit = "record",
       count_cols = c("outcome_subjects", "outcome_events",
                      "outcome_observation_periods", "observed_days"),
-      person_id_col = "outcome_subjects"),
+      person_id_col = "outcome_subjects",
+      sequences = list(list(cols = c("outcome_subjects", "outcome_events", "outcome_observation_periods")))),
     scope = .omopAnalysisScope(accepts_cohort = TRUE, accepts_tables = TRUE,
                                max_tables = 1L, requires_cohort = FALSE),
     mode  = "aggregate",
@@ -345,7 +346,8 @@
     disclosure = .omopAnalysisDisclosure(
       unit = "record",
       count_cols = c("outcome_events", "observed_persons", "n_persons"),
-      person_id_col = "n_persons"),
+      person_id_col = "n_persons",
+      independent_counts = "Recurrent event totals and person-time are not subsets of persons; each event population has its own support gate."),
     scope = .omopAnalysisScope(accepts_cohort = TRUE, accepts_tables = TRUE,
                                max_tables = 1L, requires_cohort = FALSE),
     mode  = "aggregate",
@@ -457,7 +459,8 @@
     disclosure = .omopAnalysisDisclosure(
       unit = "record",
       count_cols = c("outcome_events", "n_persons"),
-      person_id_col = "n_persons"),
+      person_id_col = "n_persons",
+      independent_counts = "Recurrent event totals and person-time are not subsets of persons; each event population has its own support gate."),
     scope = .omopAnalysisScope(accepts_cohort = TRUE, accepts_tables = TRUE,
                                max_tables = 1L, requires_cohort = FALSE),
     mode  = "aggregate",
@@ -683,7 +686,8 @@
     disclosure = .omopAnalysisDisclosure(
       unit = "record",
       count_cols = c("numerator", "denominator", "n_persons"),
-      person_id_col = "n_persons"),
+      person_id_col = "n_persons",
+      independent_counts = "Check A is a person share gated before assembly; checks B and C compare recurrent event counts, not person subsets.", ratio_cols = "statistic"),
     scope = .omopAnalysisScope(accepts_cohort = TRUE, accepts_tables = TRUE,
                                max_tables = 1L, requires_cohort = FALSE),
     mode  = "aggregate",
@@ -852,12 +856,12 @@
 #' no events, fewer than two cases, non-finite SE, or fit error) — fail-closed.
 #'
 #' @param df Per-case two-period frame (case_id, exposed, events, person_time).
+#' @param use_gnm Use the conditioned-strata implementation when available.
 #' @return list(log_irr, se_log_irr, model_type) (NA on failure).
 #' @keywords internal
-.omopSccsIrrFit <- function(df) {
+.omopSccsIrrFit <- function(df, use_gnm = requireNamespace("gnm", quietly = TRUE)) {
   na_out <- function(mt) list(log_irr = NA_real_, se_log_irr = NA_real_,
                               model_type = mt)
-  use_gnm <- requireNamespace("gnm", quietly = TRUE)
   mt <- if (use_gnm) "gnm_conditional_poisson" else "stratified_poisson"
   if (!is.data.frame(df) || nrow(df) == 0) return(na_out(mt))
   # Both periods present, at least one event, and >= 2 distinct cases (a single
@@ -867,11 +871,17 @@
   if (length(unique(df$exposed)) < 2L) return(na_out(mt))
   if (sum(df$events, na.rm = TRUE) <= 0) return(na_out(mt))
   if (length(unique(df$case_id)) < 2L) return(na_out(mt))
-  # dsBase saturation rule: one estimated regression coefficient (exposure); the
-  # case strata are conditioned out (gnm eliminate; the stratified fallback gives the
-  # identical conditional estimate) and never released.
+  # Deliberate dsSurvival conditioned-strata convention: one exposure coefficient.
+  # Case strata are conditioned out (gnm eliminate; the stratified fallback gives
+  # the identical conditional estimate), rather than counted as glmDS1 indicators.
   if (!.omopModelWithinGlmLimit(1L, nrow(df))) return(na_out(mt))
   df$case_id <- factor(df$case_id)
+  # The fallback fits case indicators explicitly. The parameter-count exception
+  # does not exempt those actual design columns from glmDS1's binary-class rule.
+  design <- if (use_gnm) stats::model.matrix(~ exposed, data = df) else
+    stats::model.matrix(~ exposed + case_id, data = df)
+  if (!.omopModelBinaryClasses(df$events,
+      cbind(design, offset = log(df$person_time)))) return(na_out(mt))
 
   fit <- tryCatch({
     if (use_gnm) {
@@ -1043,7 +1053,8 @@
     disclosure = .omopAnalysisDisclosure(
       unit          = "record",
       count_cols    = c("n_cases", "exposed_events", "unexposed_events"),
-      person_id_col = "n_cases"),
+      person_id_col = "n_cases",
+      independent_counts = "Recurrent event totals and person-time are not subsets of persons; each event population has its own support gate."),
     scope = .omopAnalysisScope(accepts_cohort = TRUE, accepts_tables = TRUE,
                                max_tables = 1L, requires_cohort = FALSE),
     mode  = "aggregate",

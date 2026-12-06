@@ -9,7 +9,8 @@
   table,
   column,
   require_numeric = FALSE,
-  allow_identifiers = FALSE
+  allow_identifiers = FALSE,
+  categorical = FALSE
 )
 }
 \arguments{
@@ -23,9 +24,11 @@
 
 \item{allow_identifiers}{Logical; allow identifiers for operations that never
 emit their values (currently missingness rates only).}
+
+\item{categorical}{Logical; refuse Date/datetime columns as category axes.}
 }
 \value{
-List with the blueprint row and `is_numeric_measure`.
+List with the blueprint row, numeric, concept and date flags.
 }
 \description{
 This is the common release-policy gate for column statistics, value counts,

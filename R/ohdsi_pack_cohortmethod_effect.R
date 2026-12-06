@@ -170,6 +170,7 @@
   # dsBase saturation rule on the final design: Poisson estimates an intercept and
   # the arm coefficient; Cox estimates the arm coefficient (baseline conditioned out).
   if (!.omopModelWithinGlmLimit(if (use_cox) 1L else 2L, nrow(df))) return(na_out(mt))
+  if (!.omopModelBinaryClasses(df$event, data.frame(arm = df$arm, offset = if (use_cox) 0 else log(df$tar_days)))) return(na_out(mt))
 
   fit <- tryCatch({
     if (use_cox) {
@@ -336,7 +337,8 @@
     disclosure = .omopAnalysisDisclosure(
       unit          = "record",
       count_cols    = c("persons", "outcomes", "person_days"),
-      person_id_col = "persons"),
+      person_id_col = "persons",
+      partitions = list(c("persons", "outcomes"))),
     scope = .omopAnalysisScope(accepts_cohort = TRUE, accepts_tables = TRUE,
                                max_tables = 2L, requires_cohort = FALSE),
     mode  = "aggregate",

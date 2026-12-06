@@ -95,10 +95,11 @@
 #' @param require_numeric Logical; require a genuine numeric measure.
 #' @param allow_identifiers Logical; allow identifiers for operations that never
 #'   emit their values (currently missingness rates only).
-#' @return List with the blueprint row and `is_numeric_measure`.
+#' @param categorical Logical; refuse Date/datetime columns as category axes.
+#' @return List with the blueprint row, numeric, concept and date flags.
 #' @keywords internal
 .profilerColumnInfo <- function(bp, table, column, require_numeric = FALSE,
-                                allow_identifiers = FALSE) {
+                                allow_identifiers = FALSE, categorical = FALSE) {
   col_df <- bp$columns[[table]]
   if (is.null(col_df) || !column %in% col_df$column_name) {
     stop("Column '", column, "' not found in '", table, "'.", call. = FALSE)
@@ -161,7 +162,9 @@
   is_concept <- grepl("_concept_id$", column) ||
     (!is.na(crow$concept_role[1]) &&
        !identical(crow$concept_role[1], "non_concept"))
-  is_numeric_measure <- numeric_type && !is_concept
+  is_date <- isTRUE(crow$is_date[1L]) || any(grepl("date|time", types))
+  if (isTRUE(categorical) && is_date) .omopDateRelease(as.Date(character()))
+  is_numeric_measure <- numeric_type && !is_concept && !is_date
 
   if (isTRUE(require_numeric) && !is_numeric_measure) {
     stop("Column '", column,
@@ -169,7 +172,7 @@
          call. = FALSE)
   }
 
-  list(row = crow, is_numeric_measure = is_numeric_measure, is_concept = is_concept)
+  list(row = crow, is_numeric_measure = is_numeric_measure, is_concept = is_concept, is_date = is_date)
 }
 
 #' Require a reviewed population unit before profiling a table
@@ -457,7 +460,7 @@
     n_total = stats_result$n_total[1],
     n_missing = if (has_person) person_support$n_missing_persons[1]
                 else stats_result$n_missing[1],
-    n_distinct = stats_result$n_distinct[1]
+    n_distinct = if (isTRUE(column_info$is_date)) NA_real_ else stats_result$n_distinct[1]
   )
   if (has_person) result$n_persons <- stats_result$n_persons[1]
   if (isTRUE(column_info$is_numeric_measure)) { result$mean <- NA_real_; result$sd <- NA_real_ }
@@ -481,7 +484,9 @@
          n_missing_persons >= settings$nfilter_tab)
     value_safe <- isTRUE(n_value_unit == 0) ||
       (!is.na(n_value_persons) && n_value_persons >= settings$nfilter_tab)
-    if (!missing_safe || !value_safe) return(lapply(result, function(x) NA_real_))
+    relation <- .omopCountRelations(data.frame(n_persons = result$n_persons, n_missing = result$n_missing),
+      .omopCoreCountContracts()$omopColumnStatsDS)
+    if (!nrow(relation) || !missing_safe || !value_safe) return(lapply(result, function(x) NA_real_))
   } else if (!is.na(result$n_missing) && result$n_missing > 0 &&
              result$n_missing < settings$nfilter_tab) {
     return(lapply(result, function(x) NA_real_))
@@ -593,6 +598,7 @@
   }
 
   if (any(results$suppressed) || anyNA(results$n_persons)) return(results[FALSE, , drop = FALSE])
+  results <- .omopCountRelations(results, .omopCoreCountContracts()$omopDomainCoverageDS)
   .dropSuppressed(results)
 }
 
@@ -695,9 +701,9 @@
       total_unit <- counts$n_total[1]
       n_missing <- counts$n_missing[1]
     }
-    n_value <- total_unit - n_missing
-    groups_safe <- (n_missing == 0 || n_missing >= settings$nfilter_tab) &&
-      (n_value == 0 || n_value >= settings$nfilter_tab)
+    relation <- .omopCountRelations(data.frame(n_total = total_unit, n_missing = n_missing),
+      .omopCoreCountContracts()$omopMissingnessDS)
+    groups_safe <- nrow(relation) > 0L && .omopNonzeroSupport(n_missing, settings$nfilter_tab)
     if (!isTRUE(groups_safe)) return(results[FALSE, , drop = FALSE])
     total_released <- as.numeric(total_unit)
     missing_released <- as.numeric(n_missing)
@@ -750,7 +756,7 @@
   has_person <- .profilerHasReviewedPersonScope(
     bp, table, cohort_table = cohort_table
   )
-  column_info <- .profilerColumnInfo(bp, table, column)
+  column_info <- .profilerColumnInfo(bp, table, column, categorical = TRUE)
   if (isTRUE(column_info$is_numeric_measure)) {
     stop("Column '", column, "' is continuous; use a protected numeric range, ",
          "histogram, quantile, or cutpoint profiler instead of value counts.",
@@ -802,9 +808,9 @@
   # Concept columns are categorical codes: every released value passes the
   # distinct-person cell rule below and its counts are released; values below
   # nfilter.tab are dropped, not reported, so unreleased rare codes do not
-  # refuse the frequent ones. Other columns (dates, times, free codes) keep the
-  # level gate on all their distinct values: an exact date shared by a few
-  # persons is a quasi-identifier the cell rule alone does not protect.
+  # refuse the frequent ones. Other admitted categorical columns (free codes)
+  # keep the level gate on all their distinct values. Date columns are refused
+  # before this query, independently of level density and cell support.
   if (!isTRUE(column_info$is_concept)) {
     n_levels_sql <- paste0(
       "SELECT COUNT(DISTINCT t.", column, ") AS n FROM ", from_clause,
@@ -1979,7 +1985,7 @@
            call. = FALSE)
     }
     window <- .validateAggregateDateBounds(window$start, window$end,
-                                  "profiling window")
+                                  "profiling window", granularity = granularity)
     if (!is.null(window$start)) {
       where_parts <- c(where_parts,
                        paste0("t.", date_col, " >= ",
@@ -1987,8 +1993,8 @@
     }
     if (!is.null(window$end)) {
       where_parts <- c(where_parts,
-                       paste0("t.", date_col, " <= ",
-                              .quoteLiteral(window$end, handle)))
+                       paste0("t.", date_col, " < ",
+                              .quoteLiteral(window$end + 1, handle)))
     }
   }
 
@@ -2128,10 +2134,9 @@
     )
     n_multi <- tryCatch(.executeQuery(handle, multi_sql)$n_multi[1],
                         error = function(e) NA_real_)
-    n_nonmulti <- summary_raw$n_persons[1] - n_multi
-    groups_safe <- !is.na(n_multi) &&
-      (n_multi == 0 || n_multi >= settings$nfilter_tab) &&
-      (n_nonmulti == 0 || n_nonmulti >= settings$nfilter_tab)
+    relation <- .omopCountRelations(data.frame(n_persons = summary_raw$n_persons[1], n_multi = n_multi),
+      .omopCoreCountContracts()$omopConceptDrilldownDS)
+    groups_safe <- nrow(relation) > 0L && .omopNonzeroSupport(n_multi, settings$nfilter_tab)
     if (groups_safe) {
       multi_released <- as.numeric(n_multi)
       persons_released <- as.numeric(summary_raw$n_persons[1])
@@ -2545,7 +2550,7 @@
   # forbidden as dimensions.
   for (cc in c(row_col, col_col, stratify_by)) {
     if (!is.null(cc)) {
-      info <- .profilerColumnInfo(bp, table, cc)
+      info <- .profilerColumnInfo(bp, table, cc, categorical = TRUE)
       .sqliteCategoryKind(handle, qualified, cc)
       if (isTRUE(info$is_numeric_measure)) {
         stop("Cross-tab axes must be categorical; continuous column '", cc,
@@ -2680,8 +2685,8 @@
   t <- max(t, settings$nfilter_subset)
   # Concept axes are categorical codes: only levels whose marginal support
   # clears nfilter_tab are released (below) and small cells are suppressed, so
-  # unreleased rare codes do not refuse the supported ones. Other axes (dates,
-  # times, free codes) keep the level gate on all their distinct values.
+  # unreleased rare codes do not refuse the supported ones. Other admitted categorical axes (free
+  # codes) keep the level gate on all their distinct values.
   concept_axis <- function(col) isTRUE(.profilerColumnInfo(bp, table, col)$is_concept)
   if (!concept_axis(row_col)) .assertSafeLevels(n_rows_lv, n_total)
   if (!concept_axis(col_col)) .assertSafeLevels(n_cols_lv, n_total)
@@ -2854,20 +2859,13 @@
 #' Preserve the aggregate date-window disclosure policy
 #'
 #' Assignment predicates use only structural date validation. Profiling retains
-#' its controller-owned minimum width in addition to its count/suppression gates.
+#' whole calendar periods in addition to its count/suppression gates.
 #' @param start,end Optional ISO date bounds.
 #' @param context Label used in structural errors.
+#' @param granularity Calendar period: month, quarter or year.
 #' @return Validated date bounds.
 #' @keywords internal
-.validateAggregateDateBounds <- function(start = NULL, end = NULL, context) {
-  bounds <- .validateDateBounds(start, end, context)
-  if (!is.null(bounds$start) && !is.null(bounds$end)) {
-    settings <- .omopDisclosureSettings()
-    width <- as.numeric(bounds$end - bounds$start) + 1
-    if (settings$nfilter_subset > 0 && width < settings$nfilter_date_range) {
-      stop(context, " must span at least ", settings$nfilter_date_range,
-           " days while disclosure filtering is enabled.", call. = FALSE)
-    }
-  }
-  bounds
+.validateAggregateDateBounds <- function(start = NULL, end = NULL, context,
+                                         granularity = "month") {
+  .omopCalendarBounds(.validateDateBounds(start, end, context), context, granularity)
 }

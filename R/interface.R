@@ -2940,6 +2940,7 @@ omopAnalysisRunAssignDS <- function(omop_symbol, name, params = list(),
 }
 
 .omopConceptLevelAssessment <- function(df, col, person_col = NULL) {
+  .omopDateRelease(df[[col]], (attr(df, "dsomop_date_grains") %||% list())[[col]])
   ids <- .conceptIdText(df[[col]])
   .omopConceptDiscovery(ids, .densityObservations(df, ids))
 }
@@ -2973,6 +2974,7 @@ omopAnalysisRunAssignDS <- function(omop_symbol, name, params = list(),
 # observations (rows, a person's repeated value once).
 .factorLevelsInUse <- function(df, col) {
   f <- df[[col]]
+  .omopDateRelease(f, (attr(df, "dsomop_date_grains") %||% list())[[col]])
   used <- levels(f)[levels(f) %in% as.character(f[!is.na(f)])]
   c(.omopConceptDiscovery(used, .densityObservations(df, f)), list(used = used))
 }

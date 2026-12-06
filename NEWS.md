@@ -1,3 +1,25 @@
+# dsOMOP 2.11.1
+
+- Disclosure regression fixes declare person-count partitions, step sequences
+  and reference totals centrally. Unsupported differences withhold the whole
+  result, including ratios and observation durations. SAFE outputs with multiple
+  counts or ratios require relations or a reviewed independent-count reason.
+- Closes complementary-cell releases in CM, PLP and SCCS attrition, mortality,
+  covariate balance, fitted effects, dechallenge/rechallenge, treatment layers,
+  domain coverage and mixed binary/continuous covariates, including aliases.
+- Every in-session model checks binary response, predictor and offset classes
+  on its fitted design, alongside saturation. SCCS's single exposure parameter
+  deliberately follows dsSurvival's conditioned-strata precedent.
+- Calendar-derived cells and levels require calendar months or coarser precision.
+  Exact Date/datetime summaries only support calendar-month histograms; derived
+  day/week labels, categorical CDM dates and partial-period date windows refuse.
+  Date provenance survives publication, table verbs and staged materialisation.
+- `omopAnalysisReconcileRatio()` defaults to `complement = TRUE`; use FALSE
+  only for reviewed rates whose numerator is not a subset of the denominator.
+- Adds disclosure regression tests for boundary complements, every declared
+  relation, caller complement choices, model designs and calendar release paths.
+  All existing rigid closures remain in force.
+
 # dsOMOP 2.11.0
 
 - Aggregate releases use the dsBase/DataSHIELD contract: exact counts under

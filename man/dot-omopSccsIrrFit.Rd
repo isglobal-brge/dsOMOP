@@ -4,10 +4,12 @@
 \alias{.omopSccsIrrFit}
 \title{Fit the SCCS conditional Poisson in the R session and extract log-IRR + SE}
 \usage{
-.omopSccsIrrFit(df)
+.omopSccsIrrFit(df, use_gnm = requireNamespace("gnm", quietly = TRUE))
 }
 \arguments{
 \item{df}{Per-case two-period frame (case_id, exposed, events, person_time).}
+
+\item{use_gnm}{Use the conditioned-strata implementation when available.}
 }
 \value{
 list(log_irr, se_log_irr, model_type) (NA on failure).

@@ -248,7 +248,11 @@
     records<-setNames(lapply(seq_along(c$levels),function(i)list(kind="date",id=c$levels[i],label=c$labels[i],calendar=identity,order=ranks[i])),c$levels)
     resolved<-.dateResolveRecords(unname(records),identity)
     declared<-c$declared %||% setdiff(c$levels,unique(ids[!is.na(ids)]))
-    contracts[[col]]<-list(kind="date",calendar=identity,ids=ids,records=records,declared=declared,resolved=resolved)
+    grain <- .omopCalendarGrain(columns[[col]])
+    if (is.null(grain) && (isTRUE(identity$operation$kind %in% c("time_between", "age_at")) ||
+        identical(s$precision, "relative_days"))) grain <- "duration"
+    contracts[[col]]<-list(kind="date",calendar=identity,ids=ids,records=records,declared=declared,resolved=resolved,
+      date_grain=grain %||% s$precision %||% "day")
     # Completed calendar periods: their observed years count under the rule.
     if(length(c$auto_containers)) {
       contracts[[col]]$auto_kinds<-c$auto_containers

@@ -303,12 +303,14 @@
 .dsomopToolsDisclosure <- function(spec, shape) {
   if (shape %in% c("histogram", "partition")) {
     return(.omopAnalysisDisclosure(unit = "person", count_cols = "n_persons",
-                                   person_id_col = "n_persons"))
+                                   person_id_col = "n_persons",
+      independent_counts = "One person count and record/value totals from a reviewed per-person summary."))
   }
   s <- spec$summary
   count_cols <- c("n_persons", s$n_col)
   disclosure <- .omopAnalysisDisclosure(unit = "dist", count_cols = count_cols,
-                                        person_id_col = "n_persons")
+                                        person_id_col = "n_persons",
+      independent_counts = "One person count and record/value totals from a reviewed per-person summary.")
   disclosure$dist_count_col <- unique(c(s$n_col, "n_persons"))
   disclosure$summary_cols <- c(s$mean_col, s$sd_col)
   disclosure$extreme_cols <- character(0)

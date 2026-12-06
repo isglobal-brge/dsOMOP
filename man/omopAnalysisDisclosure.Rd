@@ -10,7 +10,13 @@ omopAnalysisDisclosure(
   person_id_col = NULL,
   dist_count_col = NULL,
   min_max = FALSE,
-  gate = "distinct_person"
+  gate = "distinct_person",
+  partitions = list(),
+  sequences = list(),
+  references = list(),
+  ratio_cols = character(),
+  independent_counts = NULL,
+  private_cols = character()
 )
 }
 \arguments{
@@ -26,6 +32,20 @@ count-basis column that must clear \code{nfilter.tab}.}
 \item{min_max}{Logical; whether minimum/maximum outputs require protection.}
 
 \item{gate}{Character; disclosure-gate strategy.}
+
+\item{partitions}{List of total/part column pairs; each difference must be zero or supported.}
+
+\item{sequences}{List of step contracts with cols, optional order_by, group_by
+and optional_group_by keys, aggregate (sum per step), and total (initial
+population column).}
+
+\item{references}{List of contracts with key, value and col identifying a total row.}
+
+\item{ratio_cols}{Character vector of released ratio columns.}
+
+\item{independent_counts}{Reviewed reason why counts or rates have no subset relation.}
+
+\item{private_cols}{Internal support columns removed after the gate.}
 }
 \value{
 A disclosure spec list.

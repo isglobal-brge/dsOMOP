@@ -16,8 +16,9 @@ Numeric vector of increasing bin edges starting at 0 (length >= 2).
 }
 \description{
 The released KM curve is reported on a COARSE fixed grid (monthly by default,
-quarterly optional) rather than at raw event times: coarse bins are exactly
-what makes per-time differencing of an individual's event date infeasible.
+quarterly optional) rather than at raw event times. These are relative-duration
+cells, protected by the same person-support rule as other duration histograms;
+they do not prevent differencing across separate analyst requests.
 \code{time_unit} selects the bin width in days (month ~ 30.4375, quarter
 ~ 91.3125, the average-length convention) and the grid spans 0 to the maximum
 observed follow-up time across BOTH arms, so every subject lands in one bin.

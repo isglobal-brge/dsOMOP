@@ -446,7 +446,10 @@
       # presenting them again would read their labels as concept IDs. Rows
       # kept, removed or stacked add no level, so nothing new is released.
       if (isTRUE(attr(value, "omop_republished", exact = TRUE))) columns <- NULL
-      if (!is.null(columns)) value <- .conceptPresent(ctx, value, columns)
+      if (!is.null(columns)) {
+        value <- .omopTagDateGrains(value, columns)
+        value <- .conceptPresent(ctx, value, columns)
+      }
     }
     if (inherits(value, "FlowerDatasetDescriptor") && !.isPlanV2(ctx$ir)) {
       value <- .conceptStagePresent(ctx, value, root = pc$output, component = pc$component, reference = identical(pc$grain, "none"))
@@ -831,6 +834,7 @@ omopStagedRevokeDS <- function(exec_symbol) {
 # CSV is a transport container. Restore its closed, manifest-bound column types
 # before releveling or feeding a private materialisation to downstream analysis.
 .publishRestoreTypes <- function(frame, descriptor) {
+  attr(frame, "dsomop_date_grains") <- if (!is.null(descriptor$metadata$date_grains)) .ds_arg(descriptor$metadata$date_grains) else NULL
   types <- unlist(descriptor$metadata$column_types, use.names = TRUE)
   for (col in intersect(names(frame), names(types))) {
     signature <- strsplit(types[[col]], "|", fixed = TRUE)[[1L]]

@@ -80,6 +80,10 @@
   type<-.dateResultType(s,d);column<-.fragmentColumn(type,TRUE,"measure")
   attr(column,"date_spec")<-s;attr(column,"privacy_class")<-2L
   attr(column,"date_operation")<-d[intersect(names(d),c("kind","part","unit","bands","age_breaks"))]
+  if (d$kind %in% c("time_between", "age_at") &&
+      (d$unit %||% if (d$kind == "age_at") "years" else "days") %in% c("days", "weeks", "decimal_years") &&
+      any(vapply(if (d$kind == "age_at") list(d$reference) else list(d$from, d$to),
+        .omopFixedDateSource, logical(1)))) attr(column,"date_operation")$fixed_calendar_anchor <- TRUE
   evaluate<-function() {
     roster<-.reduceRosterFrame(ctx,cons$roster)
     if(d$kind %in% c("calendar_date","date_part")) {

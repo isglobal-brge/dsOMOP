@@ -42,7 +42,8 @@
                                   statistic_columns = character(0),
                                   unit = "admin",
                                   release = "public",
-                                  statistic_basis = NULL) {
+                                  statistic_basis = NULL, partitions = list(),
+                                  independent_counts = NULL) {
   normalise <- function(x) unique(tolower(as.character(x %||% character(0))))
   pairs <- function(x) {
     lapply(x %||% list(), function(pair) {
@@ -83,6 +84,7 @@
     person_columns = normalise(person_columns),
     statistic_columns = normalise(statistic_columns),
     statistic_basis = basis,
+    partitions = partitions, independent_counts = independent_counts,
     optional_columns = optional,
     optional_types = optional_types
   )
@@ -172,7 +174,8 @@
                            "database_id"),
         filter_columns = c("cohort_id", "database_id"),
         count_columns = c("cohort_entries", "cohort_subjects"),
-        person_columns = "cohort_subjects", unit = "record"
+        person_columns = "cohort_subjects", unit = "record",
+        independent_counts = "Record totals and distinct-person support are different units, not complementary person counts."
       ),
       index_event_breakdown = .ohdsiResultContract(
         public_columns = c("cohort_id", "concept_id", "concept_name",
@@ -181,7 +184,8 @@
         filter_columns = c("cohort_id", "concept_id", "domain_field",
                            "database_id"),
         count_columns = c("concept_count", "subject_count"),
-        person_columns = "subject_count", unit = "record"
+        person_columns = "subject_count", unit = "record",
+        independent_counts = "Record totals and distinct-person support are different units, not complementary person counts."
       ),
       visit_context = .ohdsiResultContract(
         public_columns = c("cohort_id", "visit_concept_id", "visit_context",
@@ -196,7 +200,8 @@
         filter_columns = c("cohort_id", "calendar_year", "calendar_month",
                            "series_type", "database_id"),
         count_columns = c("records", "subjects"),
-        person_columns = "subjects", unit = "record"
+        person_columns = "subjects", unit = "record",
+        independent_counts = "Record totals and distinct-person support are different units, not complementary person counts."
       )
     ),
     cohort_incidence = list(
@@ -206,6 +211,7 @@
         filter_columns = c("target_cohort_definition_id", "outcome_id"),
         count_columns = c("persons_at_risk", "person_outcomes", "outcomes"),
         person_columns = c("persons_at_risk", "person_outcomes"),
+        partitions = list(c("persons_at_risk", "person_outcomes")),
         statistic_columns = character(0),
         unit = "record"
       )
@@ -442,6 +448,13 @@
     for (name in intersect(names(contracts), c("cm_result", "sccs_result",
         "plp_performances", "c_dechallenge_rechallenge")))
       contracts[[name]]$release <- "closed"
+    for (table_name in names(contracts)) {
+      contract <- contracts[[table_name]]
+      if (identical(contract$release, "public")) .omopValidateCountRelations(list(
+        name = paste(tool_id, table_name, sep = "/"),
+        disclosure = .omopAnalysisDisclosure(count_cols = contract$count_columns,
+          partitions = contract$partitions, independent_counts = contract$independent_counts)))
+    }
     registry[[tool_id]]$contracts <-
       contracts[registry[[tool_id]]$table_names]
   }
@@ -591,13 +604,6 @@
   unique(tolower(as.character(info$column_name %||% character(0))))
 }
 
-# (total, part) person columns of physical result tables whose difference is the
-# second cell of a two-cell table (persons at risk with and without the outcome).
-.OHDSI_PERSON_PARTITIONS <- list(
-  c("persons_at_risk", "person_outcomes"),
-  c("persons_at_risk_pe", "person_outcomes_pe")
-)
-
 #' Fail-closed distinct-person gate for a pre-computed OHDSI result
 #'
 #' Pre-computed OHDSI result tables hold no \code{person_id}, so the
@@ -635,9 +641,8 @@
              tool_id %in% names(registry)) {
     canonical <- .ohdsi_table_matches_tool(table_name, registry[[tool_id]])
     if (length(canonical) == 1L) {
-      person_cols <-
-        registry[[tool_id]]$contracts[[canonical]]$person_columns %||%
-        character(0)
+      contract <- registry[[tool_id]]$contracts[[canonical]]
+      person_cols <- contract$person_columns %||% character(0)
     }
   } else if (!is.null(tool_id) && tool_id %in% names(registry)) {
     person_cols <- registry[[tool_id]]$person_columns %||% character(0)
@@ -664,14 +669,8 @@
   }
   for (col in present_person) for (measure in intersect(count_cols, names(result)))
     keep <- keep & !(result[[col]] == 0 & result[[measure]] > 0)
-  # Persons at risk without the outcome are the second cell of the same table.
-  for (pair in .OHDSI_PERSON_PARTITIONS) {
-    if (all(pair %in% names(result))) {
-      remainder <- suppressWarnings(as.numeric(result[[pair[[1L]]]]) -
-                                      as.numeric(result[[pair[[2L]]]]))
-      keep <- keep & .omopNonzeroSupport(remainder, threshold)
-    }
-  }
+  result <- .omopCountRelations(result, contract %||% list())
+  if (!nrow(result)) return(result)
   gated <- .omopWholeTable(result, keep)
   released_count_cols <- intersect(unique(c(count_cols, present_person)), names(gated))
 

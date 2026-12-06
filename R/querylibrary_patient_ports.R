@@ -442,7 +442,8 @@
   run <- local({ s <- spec; function(handle, ctx, params) .omopQueryLibraryPatientRun(handle, ctx, params, s) })
   disc <- .omopAnalysisDisclosure(unit = if (isTRUE(spec$summary)) "dist" else if (spec$metric == "records") "record" else "person",
                                  count_cols = counts, person_id_col = "n_persons",
-                                 dist_count_col = "n_persons")
+                                 dist_count_col = "n_persons",
+      independent_counts = "One distinct-person support and a record/value total; repeated records are not a person subset.")
   if (isTRUE(spec$summary)) disc$summary_cols <- .OMOP_DIST_FIELDS
   disc$class <- if (identical(spec$group, "stop_reason")) "source_labels_with_public_domain_aggregate" else if (any(spec$group %in% c("zip_prefix", "zip_outcome"))) "fine_geography_with_coarse_aggregate" else "patient_aggregate"
   disc$release_rule <- "fixed_coarsening_distinct_person_whole_table_nfilter"
