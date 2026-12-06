@@ -18,16 +18,12 @@
 
 # --- small helpers ------------------------------------------------------------
 
-.irIsName <- function(x) {
-  is.character(x) && length(x) == 1L && !is.na(x) &&
-    grepl("^[A-Za-z][A-Za-z0-9_]{0,63}$", x)
-}
 
 .irItems <- function(x) if (is.null(x)) list() else .jsonArrayItems(x)
 
 # A-25 ownership is a registry-only preflight, before even site metadata is
 # built. A named input is borrowed, never registered as execution-owned, and
-# membership says nothing about its support or authenticated DP lineage.
+# membership says nothing about its support or lineage.
 .irCheckOwnedCohort <- function(handle, name, path) {
   if (!is.null(name) && !name %in% (handle$temp_tables %||% character(0))) {
     .irReject("named cohort reference must belong to this handle", field = path,

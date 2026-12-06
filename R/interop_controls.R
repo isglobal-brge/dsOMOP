@@ -1,4 +1,4 @@
-# Closed outcome definitions for the existing CohortMethod protected path.
+# Closed outcome definitions for CohortMethod aggregate analyses.
 .omopControlOutcome <- function(x) {
   fail <- function() stop("Invalid outcome_definition: use a concept set or cohort ID with documented fields.", call. = FALSE)
   if (is.character(x) && length(x) == 1L && !is.na(x) && nchar(x) <= 100000L)
@@ -77,8 +77,4 @@
   if (length(ids) > 10000L)
     stop("Expanded outcome concept sets accept at most 10000 IDs.", call. = FALSE)
   ids
-}
-
-.omopInteropOutcomeKey <- function(source, domain = "0") {
-  .omopReleaseOutcomeKey(source$id_list, source$identity_domain %||% domain)
 }

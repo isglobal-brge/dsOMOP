@@ -422,7 +422,7 @@
 #' @param plan List; the extraction plan
 #' @return Validation plus per-output source/projection metadata. Column names
 #'   are final only when \code{columns_complete} is true. Person counts, when
-#'   available, are disclosure-banded source-table counts, never row-count
+#'   available, are disclosure-released source-table counts, never row-count
 #'   estimates for the executed output.
 #' @keywords internal
 .planPreview <- function(handle, plan) {
@@ -449,11 +449,10 @@
       sources = node[["sources"]], options = node[["options"]],
       n_persons = NA_real_, n_persons_available = FALSE,
       n_persons_unavailable_reason = "native output populations are not executed by preview",
-      n_persons_banded = FALSE, band_width = settings$nfilter_band,
+      n_persons_released = FALSE,
       disclosive = NA
     ))
-    return(list(validation = validation, outputs = outputs,
-                band_width = settings$nfilter_band))
+    return(list(validation = validation, outputs = outputs))
   }
   bp <- .buildBlueprint(handle)
   cohort_errors <- validation$errors[grepl(
@@ -465,20 +464,7 @@
          call. = FALSE)
   }
 
-  # Disclosure note (differencing defence):
-  # The per-output n_persons counts below are the most-repeated, lowest-cost
-  # query in the API and are therefore the primary differencing signal. The
-  # nfilter_subset suppression already replaces any count < threshold with NA,
-  # but suppression of small cells does NOT protect against exact-count
-  # differencing: an attacker who narrows a filter and reads two EXACT
-  # supra-threshold counts (e.g. a 50 -> 47 funnel delta) recovers the size of
-  # the differenced subgroup without ever tripping the small-cell guard. The
-  # defence is twofold: (1) BAND every surviving count down to a multiple of
-  # band_width via .bandCount() so the 1-person resolution that differencing
-  # exploits is destroyed, and (2) audit-log the preview call (see
-  # omopPlanPreviewDS) so the data controller can detect repeated/probing
-  # previews that banding alone cannot stop. min/max are never returned.
-  band_width <- settings$nfilter_band
+
 
   # Preview deliberately does not materialize cohorts or execute filter trees.
   # A table-wide count is therefore meaningful only for a demonstrably
@@ -494,7 +480,7 @@
       return(list(
         n_persons = NA_real_, n_persons_available = FALSE,
         n_persons_unavailable_reason = "source table is not person-keyed",
-        n_persons_banded = FALSE, band_width = band_width,
+        n_persons_released = FALSE,
         disclosive = NA
       ))
     }
@@ -502,7 +488,7 @@
       return(list(
         n_persons = NA_real_, n_persons_available = FALSE,
         n_persons_unavailable_reason = unavailable_reason,
-        n_persons_banded = FALSE, band_width = band_width,
+        n_persons_released = FALSE,
         disclosive = NA
       ))
     }
@@ -511,11 +497,11 @@
                   tbl_row$qualified_name[1])
     n <- .executeQuery(handle, sql)$n[1]
     disclosive <- !is.na(n) && n < settings$nfilter_subset
-    n_banded <- if (disclosive) NA_real_ else .bandCount(n, band_width)
+    n_released <- if (disclosive) NA_real_ else as.numeric(n)
     list(
-      n_persons = n_banded, n_persons_available = TRUE,
+      n_persons = n_released, n_persons_available = TRUE,
       n_persons_unavailable_reason = NULL,
-      n_persons_banded = !is.na(n_banded), band_width = band_width,
+      n_persons_released = !is.na(n_released),
       disclosive = disclosive
     )
   }
@@ -544,8 +530,7 @@
 
   preview <- list(
     validation = validation,
-    outputs = list(),
-    band_width = band_width
+    outputs = list()
   )
 
   outputs <- plan$outputs %||% list()
@@ -951,13 +936,6 @@
   stop("Unknown or malformed population filter specification.", call. = FALSE)
 }
 
-.isCohortFilterLeaf <- function(x) {
-  if (!is.list(x) || is.null(names(x)) || !"type" %in% names(x)) return(FALSE)
-  isTRUE(tryCatch({
-    .validateCohortFilterTree(x)
-    TRUE
-  }, error = function(e) FALSE))
-}
 
 .isCohortFilterSpec <- function(x) {
   isTRUE(tryCatch({
@@ -1992,11 +1970,8 @@
       format  = file_info$format,
       layout  = file_info$layout %||% "file",
       parts   = file_info$parts %||% NULL,
-      n_rows  = .bandCount(
-        file_info$n_rows,
-        band_width = .omopDisclosureSettings()$nfilter_band
-      ),
-      row_count_policy = "banded_lower_bound",
+      n_rows  = as.numeric(file_info$n_rows),
+      row_count_policy = "exact",
       columns = file_info$columns,
       column_types = file_info$column_types %||% NULL,
       csv_encoding = file_info$csv_encoding %||% NULL,
@@ -2230,7 +2205,7 @@
   # first byte is written: person/subject keys become authenticated resource-
   # scoped tokens and every other OMOP row/entity identifier is removed.
   if (!already_tokenized) df <- .pseudonymizeIdentifiers(df, key, pseudonymization)
-  if (.isPlanContext(ctx) && !.dsomopDpIsV2(ctx$ir) && is.null(attr(df, "omop_concepts"))) {
+  if (.isPlanContext(ctx) && !.isPlanV2(ctx$ir) && is.null(attr(df, "omop_concepts"))) {
     parts <- strsplit(output_name, ".", fixed = TRUE)[[1L]]
     root <- parts[[1L]]
     component <- if (length(parts) > 1L) tail(parts, 1L) else root
@@ -3045,9 +3020,9 @@
 #'
 #' Validation runs before the context exists (design 4.5, WS-1): a language
 #' 2.0 plan's context carries its validated, normalised IR, which the native
-#' publication and DP contracts read (\code{.dsomopDpIsV2()}); a v1 plan's
+#' publication contracts read (\code{.isPlanV2()}); a v1 plan's
 #' carries the execution plan, which its v1 executors and the legacy
-#' publication and DP contracts read in their own fields (the lowered IR is
+#' publication contracts read in their own fields (the lowered IR is
 #' \code{ctx$validation$ir}). A refused plan keeps the plan as it arrived:
 #' only its refusal is published.
 #'
@@ -4154,15 +4129,4 @@
     attr(results, "omop_concept_cols") <- concept_cols_by_output
   }
   results
-}
-
-#' Infer the main date column for a table (plan helper)
-#'
-#' @param handle CDM handle
-#' @param table Character; table name
-#' @return Character; date column name, or NULL
-#' @keywords internal
-.inferDateColumn <- function(handle, table) {
-  bp <- .buildBlueprint(handle)
-  .getDateColumn(bp, tolower(table))
 }

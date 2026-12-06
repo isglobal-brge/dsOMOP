@@ -1,5 +1,5 @@
 # Native private survival controls used by the public OHDSI definition adapter.
-# No registration, release, support threshold or protected owner changes.
+# Normalizes scientific time-at-risk definitions without reading patient data.
 
 .survivalIndexObservationBlocks <- function(roster) {
   lapply(seq_len(nrow(roster)), function(i) data.frame(

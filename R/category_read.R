@@ -172,11 +172,11 @@
 }
 
 .readCategoryQuery <- function(handle, sql, category_columns = character(), params = NULL) {
-  normalize <- .categoryQueryBoundary(handle, sql, category_columns)
-  result <- .withDbReconnect(handle, function(conn) {
-    if (is.null(params)) DBI::dbGetQuery(conn, sql) else DBI::dbGetQuery(conn, sql, params = params)
+  .withDbReconnect(handle, function(conn) {
+    normalize <- .categoryQueryBoundary(handle, sql, category_columns)
+    result <- if (is.null(params)) DBI::dbGetQuery(conn, sql) else DBI::dbGetQuery(conn, sql, params = params)
+    normalize(result)
   })
-  normalize(result)
 }
 
 .categorySliceLiteral <- function(handle, qualified, column, value) {
@@ -195,10 +195,10 @@
 }
 
 .categorySupportGate <- function(df, columns) {
-  floor <- .omopDisclosureSettings()$nfilter_subset
+  threshold <- .omopDisclosureSettings()$nfilter_subset
   for (column in intersect(columns, names(df))) {
     support <- suppressWarnings(as.numeric(df[[column]]))
-    df <- df[is.finite(support) & support >= floor, , drop = FALSE]
+    df <- .omopWholeTable(df, .omopNonzeroSupport(support, threshold))
   }
   df
 }

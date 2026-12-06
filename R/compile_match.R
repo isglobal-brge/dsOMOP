@@ -1,4 +1,4 @@
-# Module: Matching -- the exact bounded risk-set sampler (design-2.10.3
+# Module: Matching -- the exact bounded risk-set selection (design-2.10.3
 # sections 2.8 and 6.10; amendments A-20 c, f and j)
 #
 #   1. Eligible pair relation (SQL, complete). The cases are the cases
@@ -189,7 +189,7 @@
 #' \code{.sqlSha256Hex(input = "hex")}; equal byte for byte to
 #' \code{.matchHash()} (tested on every family that has it). NULL where the
 #' family has no SQL SHA-256 or no encoder here: the R order is
-#' authoritative and is what the sampler uses.
+#' authoritative and is what the matching routine uses.
 #'
 #' @param h Handle, context, profile or dialect name.
 #' @param seed,namespace Plan constants (R values).
@@ -443,7 +443,7 @@
                                            if (length(strata_c)) paste0("s_", seq_along(strata_c))))
   .sqlAssertTypedSql(h, f_cases$select_body)
   # A mixed union may contain unindexed persons. Filter them before ranking
-  # and freezing: only episodes with a defined case time enter the sampler.
+  # and freezing: only episodes with a defined case time enter the matching routine.
   # Both bounded fetches below must use the same case identities and strata
   # even if the underlying CDM changes between statements.
   f_cases <- .populationFreezeFragment(ctx, f_cases)

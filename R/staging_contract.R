@@ -266,7 +266,7 @@
 
 # A portable staged contract can bind live workspace scope only through the
 # public declarations retained in plan$scope. Never derive compatibility from
-# frame contents, attributes, DP lineage ids, resource handles or site names.
+# frame contents, attributes, resource handles or site names.
 .validateStagedScopeDeclaration <- function(plan) {
   scope <- plan$scope
   if (is.null(scope)) return(invisible(TRUE))

@@ -19,7 +19,7 @@
 .numberRoundOne <- function(x,method,digits) {
   if(is.na(x)||!is.finite(x))return(NA_real_)
   if(x==0)return(0)
-  a<-abs(x);dy<-.dsomopDpDyadic(a)
+  a<-abs(x);dy<-.numberDyadic(a)
   numerator<-.dsomopBigShiftLeft(dy$odd,max(0L,dy$exponent))
   denominator<-.dsomopBigShiftLeft(1,max(0L,-dy$exponent))
   ten<-function(k).dsomopBigInteger(paste0("1",strrep("0",k)))

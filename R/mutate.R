@@ -1,16 +1,4 @@
-# Module: language-2.0 standalone row verbs (design-2.10.3 sections 2.11, 4.6)
-#
-# omopMutateDS() evaluates the closed mutation AST of inst/schema/mutate-v1.json
-# and omopFilterDS(expr =) the closed predicate grammar of plan-v2.json on a
-# server-side omop.table. Neither ever evaluates R code: a request is parsed
-# JSON (data), validated against the frozen schema, then type-checked against
-# the frame's columns before any row is touched, and only the operators the
-# schema lists are interpreted by the small evaluator below. Every result is a
-# released patient-level object and goes through the standalone publication
-# boundary (.publishStandalone(), design 7.3): its distinct-person support must
-# reach nfilter.subset; intermediate values stay private. Person, episode and
-# set keys and any dsomop_protected column can be neither read nor written,
-# class-1 names are refused, and DP provenance is invalidated (design 7.5).
+
 
 # --- column types --------------------------------------------------------------------
 
@@ -739,7 +727,7 @@
 #' even when the administrator permits sensitive-column projection. Class-2
 #' sources remain available. The result is
 #' published through the standalone publication boundary (its distinct-person
-#' support must reach \code{nfilter.subset}) and carries no DP provenance.
+#' support must reach \code{nfilter.subset}).
 #'
 #' @param x A server-side omop.table data.frame.
 #' @param exprs The mutation request (\code{list(version = 1, assign = ...)}),

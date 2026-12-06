@@ -199,11 +199,6 @@
   unname(final)
 }
 
-.conceptHasMaps <- function(plan) {
-  any(vapply(c(list(plan$options), plan$variables), function(x) {
-    length(x$labels) > 0L || length(x$column_names) > 0L
-  }, logical(1)))
-}
 
 .conceptNeedsPresentation <- function(plan) {
   TRUE # Concept IDs are categories even when their labels are decimal IDs.

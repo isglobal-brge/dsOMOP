@@ -4,7 +4,7 @@
 # QueryLibrary runs, Achilles and OHDSI readers with their companion support,
 # the exploration releases) and every loader whose output is sealed for later
 # releases runs all of its source reads inside ONE database snapshot, so its
-# support checks, owners, overlays and the fixed-synopsis generation describe
+# support checks, all support and statistic queries describe
 # one data state. Nothing is retained between requests: the context lives on
 # the handle only while the request runs.
 #
@@ -75,19 +75,6 @@
   is.environment(handle) && is.environment(handle$read_snapshot)
 }
 
-#' Public read-consistency label of the current request
-#'
-#' @param handle CDM handle.
-#' @return The snapshot kind of the active request snapshot, or the engine's
-#'   capability when called outside one.
-#' @keywords internal
-.dsomopReadSnapshotLabel <- function(handle) {
-  if (.dsomopReadSnapshotActive(handle)) {
-    return(handle$read_snapshot$kind)
-  }
-  if (is.environment(handle)) .dsomopReadSnapshotKind(handle) else
-    "not_isolated"
-}
 
 # One stable analyst error; the reason goes to the server log only.
 .dsomopSnapshotLost <- function(reason) {
@@ -166,11 +153,6 @@
     ctx$transaction <- FALSE
   }
   success <- TRUE
-  label <- attr(value, "dsomop_protection", exact = TRUE)
-  if (is.list(label)) {
-    label$read_snapshot <- ctx$kind
-    attr(value, "dsomop_protection") <- label
-  }
   value
 }
 

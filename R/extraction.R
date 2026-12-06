@@ -1169,29 +1169,6 @@
   )
 }
 
-#' Compile SQL for concept lookup
-#'
-#' @param handle CDM handle
-#' @param concept_ids Numeric vector
-#' @return Character; SQL returning concept_id, concept_name
-#' @keywords internal
-.compileConceptLookup <- function(handle, concept_ids) {
-  bp <- .buildBlueprint(handle)
-
-  if (!"concept" %in% bp$tables$table_name[bp$tables$present_in_db]) {
-    return(NULL)
-  }
-
-  schema <- .resolveTableSchema(handle, "concept", "Vocabulary")
-  concept_table <- .qualifyTable(handle, "concept", schema)
-  ids <- paste(as.integer(concept_ids), collapse = ", ")
-
-  paste0(
-    "SELECT concept_id, concept_name",
-    " FROM ", concept_table,
-    " WHERE concept_id IN (", ids, ")"
-  )
-}
 
 #' Columns a custom extraction filter is allowed to reference
 #'
@@ -4377,8 +4354,7 @@
 # --- Derived Columns ---
 
 # Normalize the closed set of person-level derived specifications. Execution
-# and DP lineage both use this function so ignored fields cannot create a new
-# sticky-noise identity for an unchanged computation.
+# uses this function to preserve the same semantics for ignored fields.
 .normalizeDerivedColumnSpecs <- function(derived_specs) {
   if (is.null(derived_specs) || length(derived_specs) == 0L) return(list())
   if (!is.list(derived_specs)) {

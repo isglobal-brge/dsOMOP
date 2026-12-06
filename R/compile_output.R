@@ -88,7 +88,6 @@
   srcs[!duplicated(keys)]
 }
 
-.outputSourceName <- function(src) as.character(unlist(src[["event"]] %||% src[["interval"]]))
 
 # --- the driver -----------------------------------------------------------------------------------
 

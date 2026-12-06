@@ -421,9 +421,6 @@
   invisible(TRUE)
 }
 
-.dateNeedsPresentation <- function(plan) {
-  !is.null(plan$options$date_spec) || any(vapply(plan$variables,function(v)!is.null(v$date_spec)||(v$derived$kind %||% "") %in% .DATE_KINDS,logical(1)))
-}
 
 # Native endpoint expansion is ordered independently of source column order.
 # Execution and local codebooks consume the same public schema declaration.

@@ -1,30 +1,4 @@
-# Semantic digest of a normalised plan IR (design-2.10.3 section 4.4;
-# amendment list: B1 of the WS-0 review).
-#
-# WS-0 frozen artefact. The digest is SHA-256 of the RFC 8785 (JSON
-# Canonicalization Scheme) serialisation of the normalised IR with
-#   (i)   map keys sorted by UTF-16 code units,
-#   (ii)  arrays kept in order,
-#   (iii) defaults expanded exactly once by the normaliser (the caller passes
-#         the normalised IR; this file never expands defaults),
-#   (iv)  null and absent kept distinct (an explicit null is serialised),
-#   (v)   advisory properties removed AT THEIR OWNING SCHEMA PATHS ONLY:
-#         meta.generated_by, meta.client_version, meta.recipe_hash,
-#         populations.<id>.label, outputs.<name>.result_symbol (and
-#         outputs.<name>.description / populations.<id>.description if a future
-#         schema adds them). A user-chosen definition NAME such as an event
-#         called `description` or `label` is clinical content and is never
-#         stripped; `version`, meta.language_version and meta.semantic_version
-#         stay in the payload,
-#   (vi)  everything else included.
-# Numbers follow ECMAScript Number::toString (RFC 8785 section 3.2.2.3):
-# the shortest round-tripping decimal digits, plain notation for exponents in
-# (-6, 21], exponent notation otherwise. The round-trip check parses with
-# jsonlite (a correctly rounded strtod); base R's as.numeric() is not
-# correctly rounded for every 16-17 digit input and is never used here.
-# The federation harmonisation signature and the DP provenance capsule bind
-# this same payload. inst/schema/digest-vectors.json holds the test vectors.
-# The identical file is vendored in dsOMOPClient (tests pin the byte identity).
+
 
 .DIGEST_ADVISORY_PATHS <- list(
   list(c("meta"), c("generated_by", "client_version", "recipe_hash")),

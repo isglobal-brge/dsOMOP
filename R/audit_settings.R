@@ -1,5 +1,5 @@
 # A-31: effective scientific settings, shared by server and client.
-# Public canonical/alias names only. No source reads or protection-key work.
+# Public canonical/alias names only. No source reads or changes to persistent keys.
 .auditSettingContract <- function(name, alias_target = NULL) {
   id <- alias_target %||% name
   if (!is.character(id) || length(id) != 1L || is.na(id)) return(NULL)

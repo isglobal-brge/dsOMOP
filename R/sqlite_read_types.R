@@ -149,6 +149,10 @@
     if (t$word[first] %in% c("CAST", "MIN", "MAX")) {
       inside <- idx[depth[idx] == depth[first] + 1L]
       as <- inside[t$word[inside] == "AS"]
+      # A typed NULL contributes no stored value to a UNION or CASE. Its cast
+      # must not force a numeric column into the integer64 or text family.
+      if (length(as) && identical(expression(indexes(first + 2L, as[1L] - 1L), relations), "null"))
+        return("null")
       if (length(as) && t$word[as[1L] + 1L] %in% c("TEXT", "CHAR", "VARCHAR")) return("text")
       # SQLite INTEGER casts can span the full int64 domain, even when the
       # first chunk contains only small constants. Use exact text for all of

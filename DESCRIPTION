@@ -1,7 +1,7 @@
 Package: dsOMOP
 Type: Package
 Title: DataSHIELD Server-Side Integration for OMOP CDM Databases
-Version: 2.10.15
+Version: 2.11.0
 Authors@R: c(
     person("David", "Sarrat González", role = c("aut", "cre"), email = "david.sarrat@isglobal.org"),
     person("Xavier", "Escribà-Montagut", role = "aut"),
@@ -22,6 +22,7 @@ Depends:
 Imports:
     bit64,
     DBI,
+    dsBase (>= 6.3.5),
     R6,
     resourcer,
     jsonlite,
@@ -83,7 +84,6 @@ AggregateMethods:
     omopPlanPreviewDS,
     omopPlanExplainDS,
     omopCohortListDS,
-    omopCohortGetDefinitionDS,
     omopConceptPrevalenceDS,
     omopCrossTabDS,
     omopNumericRangeDS,
@@ -109,9 +109,8 @@ AggregateMethods:
     omopAnalysisListDS,
     omopAnalysisGetDS,
     omopAnalysisRunDS,
-    omopQueryLibraryStickyCatalogDS,
-    omopDpStatusDS,
-    omopDpReleaseDS,
+    omopQueryLibrarySummaryCatalogDS,
+    omopTableSummaryDS,
     omopFactorLevelsDS
 AssignMethods:
     omopInitDS,
@@ -126,8 +125,7 @@ AssignMethods:
     omopSelectDS,
     omopBindRowsDS,
     omopMutateDS,
-    omopAnalysisRunAssignDS,
-    omopDpPlanExecuteDS
+    omopAnalysisRunAssignDS
 Options:
     nfilter.subset=3,
     nfilter.tab=3,
@@ -136,9 +134,8 @@ Options:
     nfilter.string=80,
     nfilter.stringShort=20,
     nfilter.noise=0.25,
+    nfilter.kNN=3,
     nfilter.glm=0.33,
-    dsomop.nfilter.dist=10,
-    dsomop.nfilter.band=5,
     dsomop.nfilter.age_range=5,
     dsomop.nfilter.date_range=30,
     dsomop.max_feature_specs=1000,
@@ -152,18 +149,11 @@ Options:
     dsomop.max_analysis_scope_tables=8,
     dsomop.max_temp_tables_per_handle=256,
     dsomop.datetime_timezone="UTC",
-    dsomop.query_strict=TRUE,
     dsomop.allow_absolute_dates=FALSE,
     dsomop.allow_sensitive_columns=FALSE,
-    default.dsomop.tools.enabled=TRUE,
-    default.dsomop.tools.mode="auto",
-    default.dsomop.dp.enabled=TRUE,
-    default.dsomop.dp.exclusive=FALSE,
-    default.dsomop.dp.domain="",
-    default.dsomop.dp.release_epsilon=0.1,
-    default.dsomop.dp.privacy_epoch=1,
-    default.dsomop.dp.max_levels=1000,
-    default.dsomop.dp.max_contributions=10,
-    default.dsomop.dp.numeric_grid=65535
+    dsomop.dqd=TRUE,
+    dsomop.query_strict=TRUE,
+    default.dsomop.tools.enabled=TRUE
 Config/testthat/edition: 3
+Config/roxygen2/version: 8.1.2
 RoxygenNote: 7.3.3

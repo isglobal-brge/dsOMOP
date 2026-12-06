@@ -30,7 +30,6 @@
   ctx$published_values <- list()
   ctx$published_variants <- list()
   ctx$commit_policy <- "server"
-  ctx$seal <- NULL
   ctx$already_tokenized <- FALSE
   ctx$dialect <- if (!is.null(handle)) {
     .sqlDialectProfile(handle, probe = TRUE)
@@ -384,7 +383,6 @@
     ctx$closed <- TRUE
     ctx$rosters <- new.env(parent = emptyenv())
     ctx$ir <- NULL
-    ctx$seal <- NULL
     ctx$rollback <- list()
     if (exists(ctx$id, .planContextRegistry, inherits = FALSE)) rm(list = ctx$id, envir = .planContextRegistry)
   }, add = TRUE)
@@ -417,7 +415,8 @@
   completed <- FALSE
   on.exit({ if (!completed) .publishAbort(ctx) }, add = TRUE)
   .publishResolveAvailability(ctx)
-  strict <- isTRUE(.omopDisclosureSettings()$query_strict) || identical(ctx$commit_policy, "all_or_none")
+  strict <- isTRUE(getOption("dsomop.query_strict", getOption("default.dsomop.query_strict", TRUE))) ||
+    identical(ctx$commit_policy, "all_or_none")
   rejected <- names(ctx$rejected)
   technical <- vapply(ctx$rejected, function(x) x$code != "insufficient_support", logical(1))
   accepted <- if ((strict && length(rejected)) || any(technical)) character(0) else {
@@ -442,18 +441,17 @@
       # Codebook reconciliation also visits untranslated reference components.
       attr(value, "omop_concept_reference") <- if (identical(pc$grain, "none")) TRUE else NULL
       columns <- attr(value, "omop_column_contract")
-      if (is.null(columns) && !.dsomopDpIsV2(ctx$ir)) columns <- .conceptLegacyColumns(ctx, value, pc$output, pc$component)
+      if (is.null(columns) && !.isPlanV2(ctx$ir)) columns <- .conceptLegacyColumns(ctx, value, pc$output, pc$component)
       # A verb's result keeps the shared factors of its published sources:
       # presenting them again would read their labels as concept IDs. Rows
       # kept, removed or stacked add no level, so nothing new is released.
       if (isTRUE(attr(value, "omop_republished", exact = TRUE))) columns <- NULL
       if (!is.null(columns)) value <- .conceptPresent(ctx, value, columns)
     }
-    if (inherits(value, "FlowerDatasetDescriptor") && !.dsomopDpIsV2(ctx$ir)) {
+    if (inherits(value, "FlowerDatasetDescriptor") && !.isPlanV2(ctx$ir)) {
       value <- .conceptStagePresent(ctx, value, root = pc$output, component = pc$component, reference = identical(pc$grain, "none"))
     }
     .publishInject(ctx, "tokenize")
-    if (is.function(ctx$seal)) value <- ctx$seal(value, pc)
     .publishInject(ctx, "seal")
     if (identical(ctx$output_mode, "staged") && is.data.frame(value)) {
       value <- .publishStageFrame(ctx, pc, value)
@@ -792,7 +790,7 @@ omopStagedRevokeDS <- function(exec_symbol) {
   canonical <- function(x) {
     x <- unclass(x)
     if (!is.null(x$metadata$column_types)) x$metadata$column_types <- as.list(x$metadata$column_types)
-    .dsomopDpCanonicalJson(x)
+    .dsomopCanonicalJson(x)
   }
   same <- vapply(manifest$outputs, function(x) {
     identical(x$dataset_id, descriptor$dataset_id) && identical(canonical(x), canonical(descriptor))

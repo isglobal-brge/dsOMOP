@@ -251,20 +251,6 @@
   )
 }
 
-#' R mask of a resolved concept set over a concept column
-#'
-#' The R mirror of \code{.conceptPredicateSql()}: \code{all} keeps every row,
-#' \code{none} none, \code{set} the rows whose concept is listed (a NULL
-#' concept is never listed).
-#' @keywords internal
-.conceptMask <- function(values, concept) {
-  switch(concept[["state"]],
-    all = rep(TRUE, length(values)),
-    none = rep(FALSE, length(values)),
-    set = !is.na(values) & values %in% concept[["ids"]],
-    stop("A resolved concept set needs a state (all, set or none).", call. = FALSE)
-  )
-}
 
 #' The RxNorm ingredient mapping of drug concepts as a fragment
 #'

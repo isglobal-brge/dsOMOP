@@ -163,7 +163,7 @@
 #' binds variable-specific semantics that cannot fit one legacy shape label.
 #' @keywords internal
 .publicationStagedContracts <- function(ctx, root, component = NULL) {
-  if (!.dsomopDpIsV2(ctx$ir)) {
+  if (!.isPlanV2(ctx$ir)) {
     return(list(semantic = .stagedSemanticContract(ctx$ir, root, component),
                 bundle = .stagedBundleContract(ctx$ir, root, ctx$staging_token)))
   }

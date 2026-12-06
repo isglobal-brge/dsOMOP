@@ -1422,32 +1422,6 @@
 
 # --- the population stage of a plan --------------------------------------------------
 
-#' Compile the populations of a set of outputs (the plan's population stage)
-#'
-#' Design section 6.1: after events and intervals, the populations the
-#' requested outputs read (their rows, with parents, set-op members and match
-#' arms) compile in topological order inside the private compilation context.
-#' Data-dependent refusals of this stage (\code{coverage_ambiguous} under
-#' \code{on_ambiguous = "error"}, \code{setop_identity_conflict},
-#' \code{match_candidates_exceeded}) are raised here, before any output is
-#' materialised.
-#'
-#' @param cctx Compilation context.
-#' @param outputs Names of the outputs to compute.
-#' @return The names of the compiled populations, invisibly.
-#' @keywords internal
-.planCompilePopulations <- function(cctx, outputs) {
-  ir <- cctx[["ir"]]
-  outputs <- intersect(as.character(outputs), names(ir[["outputs"]] %||% list()))
-  pops <- unique(unlist(lapply(outputs, function(o) {
-    names(.irOutputClosure(ir, o)[["populations"]] %||% list())
-  }), use.names = FALSE))
-  # a matching template is instantiated by its match, never compiled as a roster
-  templates <- .populationUses(ir)$templates
-  pops <- intersect(.irOrder(ir)[["populations"]], setdiff(pops, setdiff(templates, .populationUses(ir)$ordinary)))
-  for (p in pops) .compilePopulationByName(cctx, p)
-  invisible(pops)
-}
 
 # --- semantic rules of populations (section 4.1, rules a schema cannot express) ---
 

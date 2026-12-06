@@ -355,16 +355,3 @@
   }
   ok
 }
-
-#' Validate a plan against a packaged schema and stop on failure
-#' @keywords internal
-.jsonSchemaAssert <- function(instance, name = "plan-v2", package = "dsOMOP",
-                              what = "plan") {
-  res <- .jsonSchemaValidate(.jsonSchemaPackaged(name, package), instance)
-  if (!res$valid) {
-    stop("Invalid ", what, " (", name, "): ",
-         paste(utils::head(res$errors, 8L), collapse = "; "),
-         if (length(res$errors) > 8L) "; ..." else "", call. = FALSE)
-  }
-  invisible(TRUE)
-}

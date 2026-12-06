@@ -1,8 +1,4 @@
-# Persistent server-owned secret state.
-#
-# `configure` may prepare directories, but it must never generate key material:
-# package installation commonly runs as root or while building a reusable image.
-# Runtime bootstrap is serialized and commits a private file atomically.
+# Persistent pseudonymisation keys, created only when pseudonyms are used.
 
 .dsomopIsSymlink <- function(path) {
   link <- Sys.readlink(path)
@@ -272,7 +268,7 @@
 
 .dsomopSecretPath <- function(name) {
   if (!is.character(name) || length(name) != 1L || is.na(name) ||
-      !name %in% c("pseudonym_root", "dp_noise_root")) {
+      !name %in% "pseudonym_root") {
     stop("Unsupported dsOMOP secret name.", call. = FALSE)
   }
   file.path(.dsomopStateRoot(), "secrets", name)
@@ -739,4 +735,25 @@
   .ensureDsomopSecret(
     "pseudonym_root", require_existing = settings$require_existing)
   invisible("persistent_file")
+}
+
+# Upgrade migration: unlink the obsolete file without opening it or creating
+# its parent directory. Never recurse and never follow a directory symlink.
+.dsomopRemoveObsoleteState <- function() {
+  root <- .dsomopStateRoot()
+  if (!dir.exists(root)) return(invisible(NULL))
+  .dsomopAssertNoSymlinkComponents(root)
+  parent <- file.path(root, "secrets")
+  if (!dir.exists(parent)) return(invisible(NULL))
+  .dsomopAssertNoSymlinkComponents(parent)
+  path <- file.path(parent, "dp_noise_root") # Sole upgrade filename; never created.
+  if (file.exists(path) || isTRUE(nzchar(Sys.readlink(path), keepNA = TRUE))) {
+    if (dir.exists(path) && !.dsomopIsSymlink(path)) {
+      stop("Obsolete state path is a directory; contact the custodian.", call. = FALSE)
+    }
+    if (unlink(path, recursive = FALSE) != 0L || file.exists(path)) {
+      stop("Cannot remove obsolete state; contact the custodian.", call. = FALSE)
+    }
+  }
+  invisible(NULL)
 }

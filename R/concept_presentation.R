@@ -532,11 +532,6 @@
        !all(table_column %in% names(attr(df, "omop_concepts"))))) {
     stop("Table analysis requires a published concept column in an omop.table.", call. = FALSE)
   }
-  provenance <- NULL
-  if (!is.null(attr(df, "dsomop_dp_provenance"))) {
-    policy <- .dsomopDpPolicy()
-    provenance <- .dsomopDpVerifyPersonLocal(df, policy = policy)
-  }
   original <- df
   # The site's own verdict on its observed levels applies at assignment too:
   # a column this site refuses is never relevelled, whatever evidence is sent.
@@ -607,14 +602,6 @@
   # Every concept column now holds the shared union the client computed, so its
   # levels are public to it; level reports for models accept only such frames.
   if (is.null(table_column)) attr(df, "dsomop_levels_shared") <- TRUE
-  if (!is.null(provenance)) {
-    # Only the verified ID-preserving transformation above reaches this seal.
-    # Rows, keys and numeric measures are untouched; deliberate merges are
-    # restricted to the recodes already bound by the source plan's lineage.
-    df <- .dsomopDpSetFilterState(df, .dsomopDpFilterState(original, provenance = provenance, policy = policy))
-    df <- .dsomopDpSealInheritedLineage(df, provenance, provenance$producer, policy,
-                                         source = original)
-  }
   if (is.null(table_column)) .publishUpdateOwnedValue(original, df)
   df
 }

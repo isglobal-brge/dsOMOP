@@ -7,9 +7,6 @@
 # Mutable package state
 .pkg_state <- new.env(parent = emptyenv())
 .pkg_state$resolver <- NULL
-.pkg_state$dp_status <- NULL
-.pkg_state$dp_runtime <- NULL
-.pkg_state$dp_bootstrap_in_progress <- FALSE
 
 # Session-level handle storage
 .dsomop_env <- new.env(parent = emptyenv())
@@ -47,28 +44,15 @@
 
 #' Package load hook
 #'
-#' Registers the resource resolver. Loading never runs checks that can fail:
-#' R test-loads every package while installing it, so a failing load hook makes
-#' the package impossible to install.
+#' Removes an obsolete state file when present, preserving the pseudonym key,
+#' then registers the resource resolver. No secret is created at package load.
 #'
 #' @param libname Library path.
 #' @param pkgname Package name.
 #' @keywords internal
 .onLoad <- function(libname, pkgname) {
-  # Never generate or read key material, configuration or self-tests while
-  # loading a namespace. Armadillo also applies its authoritative DataSHIELD
-  # profile options only after loading packages, so binding privacy
-  # configuration here would be both too early and backend-dependent. The first
-  # real dsOMOP service entry point validates the final options and atomically
-  # initializes durable state; the DP bootstrap runs the canonical-encoder and
-  # sampler self-test (.dsomopDpCanonicalSelfTest) before any release, and
-  # pseudonym settings are validated when pseudonyms are first used.
-  .pkg_state$dp_sessions <- NULL
-  .pkg_state$dp_handle <- NULL
-  .pkg_state$dp_runtime <- NULL
-  .pkg_state$dp_bootstrap_in_progress <- FALSE
-  .pkg_state$dp_status <- .dsomopDpDormantStatus()
-
+  .dsomopRemoveObsoleteState()
+  # Pseudonym settings are validated when pseudonyms are first used.
   # Opal commonly loads the namespace without attaching the package.
   tryCatch(.cleanStaleStagingDirs(), error = function(e) NULL)
 

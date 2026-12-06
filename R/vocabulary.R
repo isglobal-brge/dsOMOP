@@ -689,7 +689,15 @@
   }
   qualified <- .qualifyTable(handle, "cdm_source",
                              .resolveTableSchema(handle, "cdm_source", "CDM"))
-  .executeQuery(handle, paste0("SELECT * FROM ", qualified))
+  fields <- intersect(c("cdm_source_name", "cdm_source_abbreviation", "cdm_holder",
+    "source_description", "source_documentation_reference", "cdm_etl_reference",
+    "source_release_date", "cdm_release_date", "cdm_version", "cdm_version_concept_id",
+    "vocabulary_version"), tolower(bp$columns$cdm_source$column_name))
+  if (!length(fields)) return(data.frame())
+  out <- .executeQuery(handle, paste0("SELECT ", paste(fields, collapse = ", "), " FROM ", qualified))
+  for (column in names(out)) if (is.character(out[[column]]))
+    out[[column]] <- substr(out[[column]], 1L, .omopDisclosureSettings()$nfilter_string)
+  out
 }
 
 #' Resolve the CDM version

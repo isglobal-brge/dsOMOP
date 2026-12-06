@@ -1,14 +1,4 @@
-# The normal form of a version-2 plan (amendment A-11 to design-2.10.3).
-#
-# This file is a frozen WS-0 artefact vendored BYTE-IDENTICALLY in dsOMOP and
-# dsOMOPClient (test-ws0-schema.R pins the identity); the Python reference is
-# tests/fixtures/contracts/normalize_reference.py and inst/schema/normalized-vectors.json pins
-# the normal forms of the canonical examples and the acceptance plans. The
-# semantic digest (R/semantic_digest.R) hashes this normal form, so the
-# federation harmonisation signature and the DP provenance capsule agree on
-# both sides. Package wrappers may adapt input representations but never add
-# defaulting or population-indexedness rules of their own. Wire validation
-# precedes normalisation; nothing here repairs an invalid plan.
+
 
 .pnv2Cache <- new.env(parent = emptyenv())
 
