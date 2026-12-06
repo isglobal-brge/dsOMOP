@@ -673,7 +673,7 @@ test_that("recurrent plan assignment splits and pseudonymizes both components", 
   # the entire family even though the complete risk set exceeds the threshold.
   refused <- withr::with_options(list(nfilter.subset = 3L), {
     omopPlanExecuteDS(handle_symbol, plan,
-                      stats::setNames(memory_base, "recurrent"))
+                      stats::setNames(memory_base, "recurrent"), concept_protocol = 1L)
   })
   expect_identical(refused$status, "refused")
   expect_identical(refused$rejected$recurrent$code, "insufficient_support")
@@ -688,7 +688,7 @@ test_that("recurrent plan assignment splits and pseudonymizes both components", 
   ))
   withr::with_options(list(nfilter.subset = 3L), {
     omopPlanExecuteDS(
-      handle_symbol, plan, stats::setNames(memory_base, "recurrent")
+      handle_symbol, plan, stats::setNames(memory_base, "recurrent"), concept_protocol = 1L
     )
   })
   memory_events <- get(paste0(memory_base, ".events"),
@@ -705,7 +705,7 @@ test_that("recurrent plan assignment splits and pseudonymizes both components", 
   withr::with_options(list(nfilter.subset = 3L), {
     omopPlanExecuteDS(
       handle_symbol, plan, stats::setNames(staged_base, "recurrent"),
-      output_mode = "staged"
+      output_mode = "staged", concept_protocol = 1L
     )
   })
   staged_events <- get(paste0(staged_base, ".events"),
@@ -756,7 +756,7 @@ test_that("multi-state plan assignment streams both protected components", {
   memory_base <- paste0("multistate_memory_", Sys.getpid())
   withr::with_options(list(nfilter.subset = 3L), {
     omopPlanExecuteDS(
-      handle_symbol, plan, stats::setNames(memory_base, "course")
+      handle_symbol, plan, stats::setNames(memory_base, "course"), concept_protocol = 1L
     )
   })
   memory_msdata <- get(paste0(memory_base, ".msdata"),
@@ -775,7 +775,7 @@ test_that("multi-state plan assignment streams both protected components", {
   withr::with_options(list(nfilter.subset = 3L), {
     omopPlanExecuteDS(
       handle_symbol, plan, stats::setNames(staged_base, "course"),
-      output_mode = "staged"
+      output_mode = "staged", concept_protocol = 1L
     )
   })
   staged_msdata <- get(paste0(staged_base, ".msdata"),

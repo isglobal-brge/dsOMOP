@@ -183,7 +183,12 @@ test_that("the vendored client copies are byte-identical", {
   d <- .ws0_schema_dir()
   client_dir <- system.file("schema", package = "dsOMOPClient")
   tp <- testthat::test_path()
-  siblings <- file.path(tp, "..", "..", "..", c("dsOMOPClient", "wt_ws0_dsOMOPClient", "dsOMOPClient_ws0"))
+  server_root <- normalizePath(file.path(tp, "..", ".."), mustWork = TRUE)
+  paired <- if (endsWith(basename(server_root), "dsOMOP"))
+    sub("dsOMOP$", "dsOMOPClient", basename(server_root)) else character()
+  # Prefer this checkout's paired client over an unrelated canonical symlink.
+  siblings <- file.path(dirname(server_root), unique(c(paired,
+    "dsOMOPClient", "wt_ws0_dsOMOPClient", "dsOMOPClient_ws0")))
   if (!nzchar(client_dir)) client_dir <- Find(dir.exists, file.path(siblings, "inst", "schema"))
   skip_if(is.null(client_dir) || !nzchar(client_dir), "dsOMOPClient schema directory not reachable")
   for (rel in c("plan-v2.json", "mutate-v1.json", "examples/plan-v2-example-A.json", "examples/plan-v2-example-B.json",
@@ -192,7 +197,6 @@ test_that("the vendored client copies are byte-identical", {
     expect_identical(.ws0_sha256_file(file.path(client_dir, rel)), .ws0_sha256_file(file.path(d, rel)), info = rel)
   }
   client_root <- Find(dir.exists, siblings)
-  server_root <- Find(dir.exists, file.path(tp, "..", ".."))
   skip_if(is.null(client_root) || is.null(server_root), "source trees not reachable")
   for (f in c("R/json_schema.R", "R/semantic_digest.R", "R/plan_normalize_v2.R", "inst/column_classes.csv")) {
     expect_identical(.ws0_sha256_file(file.path(client_root, f)), .ws0_sha256_file(file.path(server_root, f)), info = f)
