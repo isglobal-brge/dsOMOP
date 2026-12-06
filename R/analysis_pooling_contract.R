@@ -140,7 +140,7 @@
   strategy <- contract$strategy
   if (!is.character(strategy) || length(strategy) != 1L || is.na(strategy) ||
       !strategy %in% c("tabular", "effect_estimate", "kaplan_meier",
-                       "not_poolable")) {
+                       "not_poolable", "dqd_network")) {
     fail("has an unsupported strategy.")
   }
   required <- switch(
@@ -151,11 +151,13 @@
     kaplan_meier = c("version", "strategy", "columns", "strata", "order",
                      "at_risk", "events", "survival", "order_start",
                      "order_step"),
+    dqd_network = c("version", "strategy"),
     not_poolable = c("version", "strategy", "reason")
   )
   if (!setequal(names(contract), required)) {
     fail("fields must be exactly: ", paste(required, collapse = ", "), ".")
   }
+  if (identical(strategy, "dqd_network")) return(contract)
   if (identical(strategy, "not_poolable")) {
     if (!is.character(contract$reason) || length(contract$reason) != 1L ||
         is.na(contract$reason) || !nzchar(trimws(contract$reason))) {
@@ -318,11 +320,9 @@
                                      weight = "count_value") {
   mean_col <- intersect(c("avg_value", "average_value", "mean_value"), columns)
   sd_col <- intersect(c("stdev_value", "stddev_value", "sd_value"), columns)
-  nonpoolable <- intersect(
-    c("p10_value", "p25_value", "median_value", "p75_value", "p90_value"),
-    columns
-  )
-  weighted <- list()
+  quantiles <- intersect(c("p05_value", "p10_value", "p25_value", "median_value", "p75_value", "p90_value", "p95_value"), columns)
+  nonpoolable <- character()
+  weighted <- stats::setNames(lapply(quantiles, function(x) list(weight = weight)), quantiles)
   pooled <- list()
   if (length(mean_col) == 1L && weight %in% columns) {
     weighted[[mean_col]] <- list(weight = weight)
@@ -358,10 +358,13 @@
     "n_values"
   } else if ("n_records" %in% columns) {
     "n_records"
+  } else if ("count_value" %in% columns) {
+    "count_value"
   } else if ("n_persons" %in% columns) {
     "n_persons"
   } else NULL
-  for (mean_col in mean_cols) {
+  quantile_cols <- grep("^(p05|p10|p25|p50|p75|p90|p95|median)(_|$)", columns, value = TRUE)
+  for (mean_col in c(mean_cols, quantile_cols)) {
     if (is.null(weight)) nonpoolable <- c(nonpoolable, mean_col) else
       weighted[[mean_col]] <- list(weight = weight)
   }
@@ -508,7 +511,7 @@
 .omopNativePoolingContract <- function(entry) {
   id <- entry$name
   if (identical(id, "dsomop:dqd.checks")) {
-    return(.omopPoolingNotPoolable("DQD decisions use site-specific protected count intervals; inspect each site separately."))
+    return(list(version = 1L, strategy = "dqd_network"))
   }
   if (identical(id, "dsomop:derived.pathways")) {
     return(.omopPoolingTabular(c("pathway", "person_count"), sum_cols = "person_count"))
@@ -860,7 +863,7 @@
            "' has no typed pooling contract.", call. = FALSE)
     }
     contract <- .omopAnalysisValidatePoolingContract(contract, id)
-    entry <- .omopToolsReleasePoolingContract(entry, contract)
+    entry$meta$pooling_contract <- contract
     entries[[id]] <- entry
   }
   for (id in names(entries)) {
@@ -873,7 +876,6 @@
            "'.", call. = FALSE)
     }
     entry$meta$pooling_contract <- entries[[target]]$meta$pooling_contract
-    entry$meta$release_pooling <- entries[[target]]$meta$release_pooling
     entries[[id]] <- entry
   }
   for (id in names(entries)) {
@@ -893,7 +895,7 @@
 .omopAnalysisNormalizePoolingOutput <- function(df, entry) {
   contract <- entry$meta$pooling_contract
   if (!is.data.frame(df) || is.null(contract) ||
-      identical(contract$strategy, "not_poolable")) return(df)
+      contract$strategy %in% c("not_poolable", "dqd_network")) return(df)
   expected <- names(contract$columns)
   if (nrow(df) == 0L) {
     out <- stats::setNames(rep(list(logical(0)), length(expected)), expected)
