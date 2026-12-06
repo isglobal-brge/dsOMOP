@@ -1,3 +1,30 @@
+# dsOMOP 2.11.3
+
+- Closes the remaining findings of the independent verification of 2.11.2.
+  Upgrade from any 2.11.x release together with dsOMOPClient 2.11.3.
+- `omopAchillesResultsDS()` and `omopAchillesDistributionDS()` read one
+  analysis per request. Person-unit analyses nest by definition (partitions of
+  all persons or of persons with an observation period, 2002 within 2000, 200
+  within 2003, 402 within 400), so several analyses in one result could release
+  a small difference. Separate requests remain the ordinary dsBase residual.
+- Table verbs never coarsen a date column. Bound, joined, filtered, selected
+  and mutated tables record the finest grain of their inputs and keep a column
+  contract or calendar domain only when every input agrees. A row bind of a
+  monthly, yearly or relative-date table with an exact-date table no longer
+  publishes day cells under the first table's grain.
+- Restores two reviewed outputs that 2.11.2 refused, now with their relations.
+  The concept drilldown on dated tables releases each part only when its
+  difference from the concept's totals is zero or reaches `nfilter.tab`:
+  calendar years (people and records), people with a numeric value and records
+  with a categorical value; otherwise that part is withheld. Stratified Achilles
+  distributions release their reviewed `concept_id` and `gender_concept_id` keys.
+- Plan previews compare every released table count with the CDM's persons,
+  read privately when the plan does not list the person table.
+- External analysis-pack output refusals no longer name the result's columns.
+- Adds disclosure regression tests and mutation checks for these rules and for
+  partial date policies, mutate copies, mixed-grain binds, integer and date
+  fields, and path wildcards.
+
 # dsOMOP 2.11.2
 
 - Completes the 2.11.1 disclosure fixes with a structural check found by an
