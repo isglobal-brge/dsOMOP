@@ -92,15 +92,16 @@ function About() {
       <div className="about-section">
         <h3>How privacy is handled</h3>
         <p>
-          Core connections, recipes, transformations and exploration use standard DataSHIELD disclosure controls,
-          including minimum-person rules and small-cell protection where declared. They operate independently of
-          the protected-release service for integrated OHDSI tools.
+          Every result follows DataSHIELD&apos;s standard disclosure controls, the risk level dsBase accepts: exact
+          counts under the small-cell rule (a table with any small nonzero cell is withheld whole), distinct-person
+          support for record counts, dsBase&apos;s own quantiles, histograms and anonymised ranges, and
+          the <code>nfilter.glm</code> rule for fitted models. Patient-level data stay on each server.
         </p>
         <p>
-          OHDSI tools use protected routes by default. Supported fixed public synopses have a bounded differential-privacy
-          contract; flexible scopes use sticky noise as a heuristic disclosure control. Repeated equivalent questions
-          reuse answers under unchanged data and secrets. This does not provide a finite privacy guarantee for an
-          entire sequence of different queries or changing data.
+          The integrated OHDSI tools (Achilles, the Data Quality Dashboard, the Query Library and the OHDSI
+          analyses) release only what dsBase would release in the same form. Outputs that cannot be made safe, such
+          as person-level listings, exact dates or rare-cell lists, are closed in the server code, and no setting
+          reopens them. Combined results across centres are computed by the client from what each centre released.
         </p>
         <p>
           Protection also depends on the server method allowlist, disclosure settings, database permissions and
