@@ -2,15 +2,16 @@
 # check is fetched into R; no patient, source-string or vocabulary cache exists.
 .dqdCheckSql <- function(d, read, bp, handle) {
   type <- d$checkName; p <- d$parameters; table <- d$table; field <- d$field
-  fields <- c(field, unlist(p[grepl("FieldName$", names(p))], use.names = FALSE))
-  if (any(grepl("(^|_)source_value$", tolower(fields)) | .sourceConceptColumn(fields, table)))
-    return(.dqdRaw(d, "not_served_source_field"))
-  if (type %in% c("cdmTable", "cdmField")) return(.dqdCheck(d, NULL, bp))
+  unavailable <- .dqdAdmission(d)
+  if (!is.null(unavailable)) return(.dqdRaw(d, unavailable))
+  if (type %in% c("cdmTable", "cdmField")) {
+    present <- table %in% bp$tables$table_name[bp$tables$present_in_db]
+    if (type == "cdmField") present <- present && field %in% tolower(bp$columns[[table]]$column_name)
+    return(.dqdRaw(d, violated = as.numeric(!present), compliant = as.numeric(present),
+      supported = TRUE, structural = TRUE))
+  }
   if (!"person_id" %in% tolower(bp$columns[[table]]$column_name))
-    return(.dqdRaw(d, "not_served_no_person_basis"))
-  if (type == "plausibleTemporalAfter" &&
-      !tolower(p$plausibleTemporalAfterTableName) %in% c(table, "person"))
-    return(.dqdRaw(d, "not_served_cross_table_multiplicity"))
+    return(.dqdRaw(d, "unavailable_schema"))
   quote <- function(x) .quoteLiteral(x, handle)
   literal <- function(x) paste(vapply(x, quote, ""), collapse = ", ")
   add <- function(x, days) .sqlDateAddDays(handle, x, as.character(days))
@@ -92,9 +93,12 @@
             if (type %in% c("plausibleGender", "plausibleGenderUseDescendants")) "gender_concept_id" else
               c("birth_datetime", "year_of_birth", "month_of_birth", "day_of_birth"))
         ref <- read(ref_table, ref_columns)
-        duplicate <- .executeQuery(handle, paste0("SELECT COUNT(*) AS n FROM (SELECT ", ref_key,
-          " FROM ", ref, " r GROUP BY ", ref_key, " HAVING COUNT(*) > 1) duplicates"))$n[1L]
-        if (duplicate > 0) return(.dqdRaw(d))
+        # Reduce each reference field deterministically before joining. A
+        # duplicated key never multiplies source rows or changes the denominator.
+        reductions <- vapply(setdiff(ref_columns, ref_key), function(column)
+          paste0("MIN(", column, ") AS ", column), character(1))
+        ref <- paste0("(SELECT ", paste(c(ref_key, reductions), collapse = ", "),
+          " FROM ", ref, " reference_rows GROUP BY ", ref_key, ")")
         from <- paste0(from, " LEFT JOIN ", ref, " r ON r.", ref_key, " = x.", ref_key)
         if (ref_table == "death") {
           eligible <- paste0("r.person_id IS NOT NULL", if (type == "plausibleBeforeDeath") paste0(" AND ", value, " IS NOT NULL"))
@@ -121,13 +125,11 @@
   sql <- paste0("SELECT COUNT(CASE WHEN bad = 1 THEN 1 END) AS violated, ",
     "COUNT(CASE WHEN bad = 0 THEN 1 END) AS compliant, ",
     "COUNT(DISTINCT CASE WHEN bad = 1 THEN person_id END) AS violation_persons, ",
-    "COUNT(DISTINCT CASE WHEN bad = 0 THEN person_id END) AS compliant_persons, ",
-    "COUNT(CASE WHEN owned = 0 THEN 1 END) AS orphans FROM (SELECT x.person_id, CASE WHEN ",
-    bad, " THEN 1 ELSE 0 END AS bad, CASE WHEN ",
-    exists(paste0(person, " valid"), "valid.person_id = x.person_id"),
-    " THEN 1 ELSE 0 END AS owned FROM ", from, " WHERE ", eligible, ") checked")
+    "COUNT(DISTINCT CASE WHEN bad = 0 THEN person_id END) AS compliant_persons ",
+    "FROM (SELECT x.person_id, CASE WHEN ", bad, " THEN 1 ELSE 0 END AS bad FROM ",
+    from, " WHERE ", eligible, ") checked")
   result <- .executeQuery(handle, sql)
   .dqdRaw(d, violated = result$violated, compliant = result$compliant,
     violation_persons = result$violation_persons, compliant_persons = result$compliant_persons,
-    supported = result$orphans == 0)
+    supported = TRUE)
 }
