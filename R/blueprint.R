@@ -1978,7 +1978,7 @@
   }
 
   # A population total is still differencing material when combined with
-  # filtered releases. Apply the same admission gate and count banding as the
+  # filtered releases. Apply the same admission gate and count small-cell suppression as the
   # aggregate APIs; return NULL on a small population or connection failure.
   total_persons <- tryCatch({
     if ("person" %in% present$table_name) {
@@ -1986,8 +1986,9 @@
       sql <- paste0("SELECT COUNT(*) AS n FROM ", person_qualified)
       res <- .executeQuery(handle, sql)
       n <- as.numeric(res$n[1])
-      .assertMinPersons(n_persons = n)
-      .bandCount(n, .omopDisclosureSettings()$nfilter_band)
+      thresholds <- .omopDisclosureSettings()
+      if (.omopNonzeroSupport(n, max(thresholds$nfilter_subset, thresholds$nfilter_tab)))
+        as.numeric(n) else NULL
     } else {
       NULL
     }

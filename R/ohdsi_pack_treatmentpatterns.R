@@ -1,62 +1,4 @@
-# Module: OHDSI TreatmentPatterns catalog entries (native live compute)
-#
-# Group OHDSI-B2-treatmentpatterns-new. Three NEW canonical analyses that the
-# OHDSI TreatmentPatterns package would otherwise produce, re-implemented as
-# native, live-computing catalog entries. None of these is represented by any
-# .ohdsi_tool_registry result table (TreatmentPatterns writes no result table the
-# precomputed adapter ever read), so there is no legacy id to alias: the three
-# canonical ids below are introduced fresh and COMPUTE their metric LIVE from the
-# CDM over the SCOPED cohort. Nothing here reads a precomputed results table.
-#
-#   * dsomop:txpath.pathways           (Stage-2 showcase: treatment sequences)
-#   * dsomop:txpath.percentage_treated (Stage-3: % treated per drug per layer)
-#   * dsomop:txpath.duration_eras      (Stage-3: treatment-era duration dist)
-#
-# The scoped cohort IS the treatment population: each member's qualifying drug
-# events (domain selected by domain_code, default drug) are ordered by start date
-# into a treatment sequence. The treatment universe is optionally narrowed to a
-# concept set (filter_treatments, descendants expanded server-side). Drug
-# concepts are translated to their names by default (LEFT JOIN concept); no
-# *_source_value / free-text is ever selected. Every fn self-gates the scoped
-# population via .omopDiagAssertPersons BEFORE materialising, returns an
-# AGGREGATE-ONLY frame (no person key), and is cohort-relative (returns a
-# gate-safe empty frame when un-scoped).
-#
-# Disclosure (the SINGLE .omopAnalysisGate does all suppression/banding/coupling
-# from the declared spec; nothing here pre-gates a FINAL count except the two
-# sanctioned exceptions documented below):
-#   * pathways: unit="person" with a bespoke NODE-AND-EDGE HIERARCHICAL gate
-#     implemented INSIDE the fn (the one analysis whose gate logic exceeds the
-#     standard branches). Every prefix node and every edge whose distinct-person
-#     count is below nfilter.tab is suppressed; suppressed siblings under the same
-#     parent are collapsed into an "Other" node; every surviving node/edge count
-#     is banded to a multiple of nfilter_band. The suppression threshold BINDS to
-#     the disclosure nfilter (never the TreatmentPatterns package default of 5,
-#     never exposed as a param) and the path length is capped at <= 5. The fn
-#     returns an already-hierarchically-consistent frame; the gate's universal
-#     small-cell + band pass over person_count then re-applies idempotently.
-#   * percentage_treated: unit="person"; n_treated (numerator) and cohort_size
-#     (denominator) are gated and pct_treated is recomputed from the banded
-#     counts (or NA'd) via .omopAnalysisReconcileRatio inside the fn (the ONE
-#     sanctioned ratio exception), so a surviving percentage never re-derives a
-#     sub-threshold count.
-#   * duration_eras: unit="dist"; the gate strips min/max and MASKS the summary
-#     statistics on the distinct-PERSON companion (count_value = persons
-#     contributing, NOT the era count) below nfilter_dist. Quantiles are emitted
-#     as p10/p25/median/p75/p90 only (never native 0%/100% = min/max).
-#
-# Scope on every entry: accepts_cohort=TRUE, accepts_tables=TRUE, max_tables=1L
-# (the target cohort IS the scope), requires_cohort=FALSE (whole-DB /
-# database-characterization semantics; the fns return a gate-safe empty frame
-# un-scoped). meta$adapter="diagnostic" (these are native canonicals, not
-# precomputed-results delegates).
-#
-# The group registrar .ohdsiPackTreatmentPatternsEntries(handle) returns the
-# three entries keyed by their stable ids; it is concatenated at the single OHDSI
-# aggregation point (.omopAnalysisOhdsiEntries), exactly as the parallel ported
-# OHDSI groups are. handle is taken for signature parity ONLY and is never
-# queried at build time (catalog build is cached on handle$analysis_catalog; all
-# DB I/O happens later inside each compute$fn).
+
 
 # --- Shared treatment-event helpers ------------------------------------------
 
@@ -128,28 +70,6 @@
   df
 }
 
-#' Collapse a person's ordered concept names into a treatment path
-#'
-#' Applies the TreatmentPatterns era shaping in R: drops consecutive identical
-#' treatments (era collapse) and caps the path at \code{max_len} steps
-#' (\code{<= 5}). Returns the ordered character vector of treatment-layer labels
-#' for one person.
-#'
-#' @param names_ordered Character; the person's concept names in sequence order.
-#' @param max_len Integer; maximum path length (already floored to \code{<= 5}).
-#' @return Character vector of treatment labels (length \code{<= max_len}).
-#' @keywords internal
-.omopTxPathCollapse <- function(names_ordered, max_len) {
-  labs <- as.character(names_ordered)
-  labs[is.na(labs) | !nzchar(labs)] <- "Unmapped"
-  if (length(labs) > 1) {
-    keep <- c(TRUE, labs[-1] != labs[-length(labs)])
-    labs <- labs[keep]
-  }
-  if (length(labs) > max_len) labs <- labs[seq_len(max_len)]
-  labs
-}
-
 #' Collapse ordered treatment rows by stable OMOP concept identifier
 #'
 #' @keywords internal
@@ -175,34 +95,7 @@
 
 # --- pathways: bespoke hierarchical node/edge gate ----------------------------
 
-#' Hierarchically gate per-prefix node + edge person counts (the bespoke gate)
-#'
-#' The one analysis whose disclosure needs gate logic beyond the standard
-#' branches. Given each person's collapsed treatment path, this computes the
-#' distinct-person frequency of every PREFIX node (the first k treatments) and
-#' every EDGE (a parent prefix -> its next treatment) and enforces a
-#' parent-before-child consistent suppression so a released sunburst/sankey can
-#' never betray a sub-threshold sub-population:
-#' \enumerate{
-#'   \item the suppression threshold is the disclosure \code{nfilter.tab} (NEVER
-#'     the TreatmentPatterns package default of 5, and never a user param);
-#'   \item processing depth-by-depth from the root, every node/edge whose
-#'     distinct-person count is below the threshold is removed and its persons
-#'     are folded into an \code{"Other"} sibling under the SAME parent, so the
-#'     released children never sum past a banded parent and a small branch is
-#'     hidden behind one collapsed node rather than dropped (which would leak its
-#'     existence by a sum gap);
-#'   \item descendants of a path that has already diverged into \code{"Other"}
-#'     are not emitted (an \code{"Other"} branch is a leaf);
-#'   \item every surviving node and edge count is banded to a multiple of
-#'     \code{nfilter_band} (the differencing defence), so the frame is already
-#'     band-consistent and the gate's universal band pass re-applies idempotently.
-#' }
-#' Returns a single long frame (one row per node and per edge) the
-#' \code{unit="person"} gate then small-cell-suppresses + bands on
-#' \code{person_count} (a no-op on the already-gated values, or a fail-closed drop
-#' of an \code{"Other"} node still below \code{nfilter.tab}).
-#'
+#' Release counts under the DataSHIELD small-cell rule
 #' @param paths List of data frames with stable concept ids and display names;
 #'   one collapsed path per person.
 #' @param max_len Integer; the path-length cap (\code{<= 5}).
@@ -213,7 +106,7 @@
 .omopTxPathHierarchicalGate <- function(paths, max_len) {
   settings <- .omopDisclosureSettings()
   thr  <- settings$nfilter_tab
-  band <- settings$nfilter_band
+
   sep  <- " > "
 
   # Persons keyed by their full collapsed path; a fast membership test per node.
@@ -236,12 +129,8 @@
       stringsAsFactors = FALSE)
   }
 
-  # `survivors` maps a surviving parent-prefix string -> the integer indices of
-  # the persons still routed through it (those NOT folded into an ancestor's
-  # "Other"). The root holds everyone. We descend one depth at a time: within a
-  # parent, group its persons by their next treatment, suppress small groups into
-  # one "Other" leaf, band the survivors, and recurse into the kept (non-Other)
-  # children only.
+  # Descend through each supported prefix. Ending a path is a complementary
+  # cell, so it must pass the same check as every next-treatment cell.
   survivors <- list(`__root__` = seq_len(n_persons))
   parent_label <- c(`__root__` = "")
 
@@ -259,24 +148,14 @@
         if (nrow(p) >= depth) as.character(p$concept_id[[depth]]) else ""
       }, character(1))
       ended <- nxt == ""
-      # Persons whose path ENDS at this depth contribute to the parent node only
-      # (already emitted as a node below); they start no child.
       groups <- split(idx[!ended], nxt[!ended])
+      counts <- c(sum(ended), lengths(groups))
+      if (any(counts > 0 & counts < thr)) return(data.frame())
       if (length(groups) == 0) next
-
-      small_idx <- integer(0)
-      kept <- list()
-      for (treat in names(groups)) {
-        members <- groups[[treat]]
-        if (length(members) < thr) {
-          small_idx <- c(small_idx, members)
-        } else {
-          kept[[treat]] <- members
-        }
-      }
+      kept <- groups
 
       # Emit each kept child as a NODE (the prefix) and an EDGE (parent->child),
-      # band both counts, and queue it as a surviving parent for the next depth.
+      # release both counts, and queue it as a surviving parent for the next depth.
       for (treat_id in names(kept)) {
         members <- kept[[treat_id]]
         treat <- paths[[members[[1L]]]]$concept_name[[depth]]
@@ -284,7 +163,7 @@
         node_id <- if (nzchar(parent_id)) {
           paste0(parent_id, ">", treat_id)
         } else treat_id
-        cnt <- .bandCount(length(members), band_width = band)
+        cnt <- as.numeric(length(members))
         add_row("node", depth, parent_id, node_id, as.integer(treat_id),
                 plabel, node_path, treat, cnt)
         add_row("edge", depth, parent_id, node_id, as.integer(treat_id),
@@ -294,21 +173,6 @@
         next_parent_label[[ckey]] <- node_path
       }
 
-      # Fold every suppressed sibling under this parent into ONE "Other" node +
-      # edge. It is a LEAF (no descendants emitted), so a small branch is hidden
-      # behind a single collapsed node rather than leaking via a sum gap. The
-      # gate's universal pass drops it fail-closed if it is itself < nfilter.tab.
-      if (length(small_idx) > 0) {
-        node_path <- if (nzchar(plabel)) paste0(plabel, sep, "Other") else "Other"
-        node_id <- if (nzchar(parent_id)) {
-          paste0(parent_id, ">other")
-        } else "other"
-        cnt <- .bandCount(length(small_idx), band_width = band)
-        add_row("node", depth, parent_id, node_id, NA_integer_, plabel,
-                node_path, "Other", cnt)
-        add_row("edge", depth, parent_id, node_id, NA_integer_, plabel,
-                node_path, "Other", cnt)
-      }
     }
     if (length(next_survivors) == 0) break
     survivors <- next_survivors
@@ -328,7 +192,7 @@
 #' treatment path in R, and routes the per-person paths through the bespoke
 #' hierarchical node/edge gate (\code{\link{.omopTxPathHierarchicalGate}}).
 #' Returns the already-hierarchically-consistent node/edge frame (aggregate-only;
-#' \code{person_count} the gate then re-suppresses + re-bands idempotently).
+#' \code{person_count} retains its exact value after the shared support gate).
 #'
 #' @param handle CDM handle.
 #' @param ctx Run-path ctx (carries \code{scoped_cohort}).
@@ -368,9 +232,9 @@
 #' persons in the scoped cohort as the denominator and a derived
 #' \code{pct_treated}. The path is collapsed in R (consecutive-duplicate eras
 #' removed, capped at \code{max_path_length}). \code{unit="person"}: the gate
-#' small-cell-suppresses + bands \code{n_treated} and \code{cohort_size}; the
+#' small-cell-applies small-cell suppression to \code{n_treated} and \code{cohort_size}; the
 #' percentage is the ONE sanctioned ratio exception, reconciled here against the
-#' banded counts via \code{\link{.omopAnalysisReconcileRatio}} (scale 100) so a
+#' released counts via \code{\link{.omopAnalysisReconcileRatio}} (scale 100) so a
 #' surviving percentage never re-derives a sub-threshold count.
 #'
 #' @param handle CDM handle.
@@ -437,11 +301,11 @@
     )
   }))
   rownames(out) <- NULL
-  out <- .omopBandedTopN(
+  out <- .omopCountTopN(
     out, support_cols = "n_treated", top_n = top_n,
     key_cols = "treatment_concept_id", priority_cols = "treatment_layer")
 
-  # The ONE sanctioned ratio exception: recompute the percentage from the banded
+  # The ONE sanctioned ratio exception: recompute the percentage from the released
   # numerator + denominator (NA when either side is suppressed) BEFORE returning.
   .omopAnalysisReconcileRatio(out, numerator_col = "n_treated",
                               denominator_col = "cohort_size",
@@ -456,7 +320,7 @@
 #' treatment-era duration among cohort members. Each person contributes ONE value
 #' per drug (their mean era length), so \code{count_value} is a distinct-PERSON
 #' companion (NOT an era count) and the gate masks the summary statistics below
-#' \code{nfilter_dist} on it. Era duration = end - start, with the end date
+#' \code{nfilter_tab} on it. Era duration = end - start, with the end date
 #' COALESCEd to the start date (a single-day fallback when no end is recorded).
 #' Quantiles are emitted as p10/p25/median/p75/p90 only; \code{min_value} /
 #' \code{max_value} are carried but stripped by the gate. Concepts translated to
@@ -518,7 +382,7 @@
   parts <- split(raw, raw$covariate_id)
   rows <- lapply(parts, function(p) {
     v  <- p$v
-    qs <- stats::quantile(v, c(.10, .25, .5, .75, .90), names = FALSE, type = 7)
+    qs <- .omopDsBaseQuantiles(v, c(.10, .25, .5, .75, .90))
     data.frame(
       covariate_id   = p$covariate_id[1],
       covariate_name = p$covariate_name[1],
@@ -532,7 +396,7 @@
       stringsAsFactors = FALSE)
   })
   out <- do.call(rbind, rows)
-  .omopBandedTopN(
+  .omopCountTopN(
     out, support_cols = "count_value", top_n = top_n,
     key_cols = "covariate_id")
 }
@@ -596,7 +460,7 @@
     description = paste0("Treatment-sequence pathways over the scoped cohort: ",
                          "distinct-person frequency of each ordered treatment ",
                          "prefix (node) and transition (edge), hierarchically ",
-                         "suppressed + banded for a disclosure-safe sunburst/",
+                         "suppressed + released for a disclosure-safe sunburst/",
                          "sankey. Path length capped at 5."),
     domain      = "drug",
     params      = .omopTxPathParams(include_path_length = TRUE,
@@ -630,7 +494,7 @@
     description = paste0("Percentage of the scoped cohort treated with each drug ",
                          "at each treatment layer, with the distinct-person ",
                          "numerator + cohort denominator gated and the percentage ",
-                         "reconciled from the banded counts."),
+                         "reconciled from the released counts."),
     domain      = "drug",
     params      = .omopTxPathParams(include_path_length = TRUE,
                                     include_top_n = TRUE),

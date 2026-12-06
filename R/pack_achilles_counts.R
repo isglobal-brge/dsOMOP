@@ -10,7 +10,7 @@
 #
 # Every metric here is a distinct-person count, so each cell already rests on its
 # own person basis: unit="person", count_cols="count_value". The SINGLE
-# .omopAnalysisGate small-cell-suppresses then bands count_value — no companion
+# .omopAnalysisGate applies whole-table small-cell suppression to count_value — no companion
 # person column and no second gate are needed. *_source_value columns are never
 # selected (the gate is only a backstop).
 #
@@ -97,7 +97,7 @@
 #' cause; or death month). Concept-keyed strata LEFT JOIN \code{concept} and
 #' return \code{concept_name} (translation default ON). It NEVER selects a
 #' \code{*_source_value} column and returns an AGGREGATE-ONLY frame (no person
-#' key) UN-GATED — the single gate suppresses + bands \code{count_value}.
+#' key) UN-GATED — the single gate applies small-cell suppression to \code{count_value}.
 #'
 #' @param spec One entry from \code{\link{.omopAchillesCountSpec}}.
 #' @return A \code{function(handle, ctx, params)} returning an un-gated frame.
@@ -178,7 +178,7 @@
 #' Assembles the \code{omop_analysis_entry} for one ACH-D analysis: the live
 #' compute fn (\code{\link{.omopAchillesCountFn}}), the disclosure spec
 #' (\code{unit="person"}, \code{count_cols="count_value"}) so the gate's person
-#' branch small-cell-suppresses + bands the distinct-person count with no
+#' branch small-cell-applies small-cell suppression to the distinct-person count with no
 #' companion, and the LIVE scope (cohort + single-table, \code{requires_cohort=FALSE}
 #' to preserve whole-DB characterization when un-scoped). \code{meta$adapter} is
 #' \code{"achilles"} with the integer \code{analysis_id} carried as a label only.
@@ -219,7 +219,7 @@
     dependencies = list(tables = unique(c(spec$table, "concept")),
                         packages = character(0)),
     # unit="person": count_value IS a distinct-person count, so the gate's
-    # person branch small-cell-suppresses + bands it with no companion.
+    # person branch small-cell-applies small-cell suppression to it with no companion.
     disclosure = .omopAnalysisDisclosure(
       unit = "person", count_cols = "count_value", min_max = FALSE),
     # LIVE port: scopable by cohort id/handle/table AND omop.table symbol.

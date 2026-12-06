@@ -760,7 +760,7 @@ omopPlanExecuteDS <- function(omop_symbol, plan, out,
 #' @keywords internal
 .omopPlanExecuteDS <- function(omop_symbol, plan, out, output_mode = "memory",
                                scope = NULL, combine = "union", ...,
-                               target_env, commit_policy = "server", seal_factory = NULL,
+                               target_env, commit_policy = "server",
                                concept_protocol = NULL) {
   handle <- .getHandle(omop_symbol)
   plan <- .ds_arg(plan)
@@ -835,7 +835,7 @@ omopPlanExecuteDS <- function(omop_symbol, plan, out,
   # The single frozen validation sequence (design 4.5) runs on the plan as it
   # arrived -- a plan carrying scope.tables_frames is refused by its closed
   # envelope -- before the server injects the resolved workspace frames,
-  # before the execution context and the DP seal exist and before any query.
+  # before the execution context and the publication context exists and before any query.
   validation <- tryCatch(
     list(ir = .irPrepare(plan, handle,
                          scope_tables = .omopAnalysisScopeTableCount(scope) %||% 0L),
@@ -846,7 +846,7 @@ omopPlanExecuteDS <- function(omop_symbol, plan, out,
   if (!is.null(scope)) plan$scope$tables_frames <- scope
   # The context carries the plan its executors and publication read: the
   # validated, normalised IR of a language 2.0 plan; for a v1 plan, which the
-  # v1 executors and the legacy publication and DP contracts read in its own
+  # v1 executors and the legacy publication contracts read in its own
   # fields, the execution plan (its validated IR is ctx$validation$ir).
   # An already-refused plan needs only a status context. Passing no handle
   # avoids the constructor's dialect probes before that refusal is reported.
@@ -856,7 +856,7 @@ omopPlanExecuteDS <- function(omop_symbol, plan, out,
   if (.dsomopReadSnapshotActive(handle)) {
     # Publication remains provisional until the outer request validates and
     # rolls back its read snapshot. A late failure must revoke assigned rows
-    # as well as the publication status, including already sealed DP rows.
+    # as well as the publication status, including already published rows.
     snapshot <- handle$read_snapshot
     snapshot$finalizers[[length(snapshot$finalizers) + 1L]] <- function(success) {
       on.exit(.planContextClose(ctx), add = TRUE)
@@ -881,7 +881,6 @@ omopPlanExecuteDS <- function(omop_symbol, plan, out,
   outputs <- if (!is.null(validation$error)) {
     refuse(validation$error)
   } else {
-    if (!is.null(seal_factory)) ctx$seal <- seal_factory(ctx)
     tryCatch(.planExecute(handle, plan, out, output_mode = output_mode, ctx = ctx),
              dsomop_plan_rejection = refuse)
   }
@@ -1144,7 +1143,7 @@ omopPingDS <- function(omop_symbol = NULL) {
 #'
 #' @description
 #' Returns a snapshot of the server-side OMOP CDM schema, including available
-#' tables, DBMS type, CDM version, a disclosure-banded population size (when
+#' tables, DBMS type, CDM version, a disclosure-released population size (when
 #' releasable), and a hash for cache invalidation. Used by the client to adapt
 #' the UI to the server's data model.
 #'
@@ -1352,7 +1351,7 @@ omopDomainCoverageDS <- function(omop_symbol) {
 #'   or NULL. Takes precedence over \code{cohort_table}.
 #' @param cohort_table Character; legacy cohort temp table for filtering (NULL)
 #' @return Data frame with \code{column_name}, \code{missing_rate} and, from
-#'   dsOMOP 2.10.9, the banded counts behind the rate: \code{n_total} (the
+#'   dsOMOP 2.10.9, the released counts behind the rate: \code{n_total} (the
 #'   scoped persons, or rows for tables without persons) and \code{n_missing}
 #'   (released only when \code{missing_rate} is).
 #' @examples
@@ -1749,7 +1748,7 @@ omopCdmVersionDS <- function(omop_symbol) {
 #' Validates and projects the resolvable parts of an extraction plan without
 #' materializing cohorts or executing filters. Reported columns are source or
 #' feature projections and are final only when \code{columns_complete} is true.
-#' Any reported person count is a disclosure-banded source-table count for an
+#' Any reported person count is a disclosure-released source-table count for an
 #' unrestricted output, not an estimated row count for the executed result.
 #' Cohort-dependent outputs with no executable cohort declaration are rejected.
 #'
@@ -1771,7 +1770,7 @@ omopPlanPreviewDS <- function(omop_symbol, plan) {
   .dsomopWithReadSnapshot(handle, {
     # Preview is the cheapest, most-repeated data-touching op and is the primary
     # differencing signal, so the data controller must be able to see the
-    # sequence of preview calls (banding alone cannot stop iterative probing).
+    # sequence of preview calls (small-cell suppression alone cannot stop iterative probing).
     outputs <- plan$outputs %||% list()
     preview_tables <- unique(unlist(lapply(outputs, function(o) {
       # event_level outputs carry a scalar $table; person_level outputs carry a
@@ -1806,8 +1805,8 @@ omopCohortListDS <- function(omop_symbol) {
 #' Get a cohort definition (Aggregate)
 #'
 #' @description
-#' Retrieves the full definition for a specific cohort, including the cohort
-#' specification DSL, name, description, and subject count.
+#' Always refuses: stored definition text and SQL have no dsBase-equivalent
+#' release contract. Use the supported cohort listing or analyst-authored criteria.
 #'
 #' @param omop_symbol Character; the OMOP handle symbol
 #' @param cohort_definition_id Integer; the cohort definition ID to retrieve
@@ -1819,8 +1818,7 @@ omopCohortListDS <- function(omop_symbol) {
 #' @export
 omopCohortGetDefinitionDS <- function(omop_symbol,
                                       cohort_definition_id) {
-  handle <- .getHandle(omop_symbol)
-  .cohortGetDefinition(handle, cohort_definition_id)
+  .cohortGetDefinition(NULL, cohort_definition_id)
 }
 
 # --- Exploration aggregate methods ---
@@ -1876,8 +1874,8 @@ omopConceptPrevalenceDS <- function(omop_symbol, table = NULL, concept_col = NUL
 #' Cross-tabulates two categorical columns of an OMOP table, counting distinct
 #' persons (default) or records, and returns a contingency table protected by
 #' primary small-cell suppression PLUS iterative complementary suppression to a
-#' fixpoint. Exact margins are NEVER returned (omitted by default, or banded via
-#' \code{band_margins = TRUE}). Both axes must pass the dimension gate and the
+#' fixpoint. Exact margins are NEVER returned (omitted by default, or released via
+#' \code{include_margins = TRUE}). Both axes must pass the dimension gate and the
 #' scoped population must pass the minimum-persons gate.
 #'
 #' Cross-tab is descriptive only. For true multivariable association (>= 3
@@ -1897,7 +1895,7 @@ omopConceptPrevalenceDS <- function(omop_symbol, table = NULL, concept_col = NUL
 #' @param cohort_table Character; cohort temp table to scope the population (NULL)
 #' @param stratify_by Character; optional 3rd categorical column for stratified
 #'   (chained 2-way) tables
-#' @param band_margins Logical; when TRUE, attach banded (never exact) margins
+#' @param include_margins Logical; when TRUE, attach released (never exact) margins
 #' @param cohort Cohort scope: a cohort temp table name, a cohort_definition_id,
 #'   or NULL. Takes precedence over \code{cohort_table}.
 #' @return For a plain call: a named list with the NA-masked \code{counts}
@@ -1912,7 +1910,7 @@ omopCrossTabDS <- function(omop_symbol, table, row_col, col_col,
                            count_mode = "persons",
                            row_concept_ids = NULL, col_concept_ids = NULL,
                            cohort_table = NULL, stratify_by = NULL,
-                           band_margins = FALSE, cohort = NULL) {
+                           include_margins = FALSE, cohort = NULL) {
   handle <- .getHandle(omop_symbol)
   # One read snapshot for every source read of this release (R03).
   .dsomopWithReadSnapshot(handle, {
@@ -1933,14 +1931,14 @@ omopCrossTabDS <- function(omop_symbol, table, row_col, col_col,
     if (!is.null(stratify_by)) {
       stratify_by <- as.character(unlist(stratify_by))[1]
     }
-    band_margins <- isTRUE(.ds_arg(band_margins))
+    include_margins <- isTRUE(.ds_arg(include_margins))
 
     # Audit-log the call sequence (cross-query differencing defence). Never logs
     # cell values — only the call shape, which the data controller reviews.
     .omopAuditLog("omopCrossTabDS",
                   list(table = table, row_col = row_col, col_col = col_col,
                        count_mode = count_mode, stratify_by = stratify_by,
-                       band_margins = band_margins))
+                       include_margins = include_margins))
 
     .profileCrossTab(handle, table, row_col, col_col,
                      count_mode = count_mode,
@@ -1948,16 +1946,16 @@ omopCrossTabDS <- function(omop_symbol, table, row_col, col_col,
                      col_concept_ids = col_concept_ids,
                      cohort_table = cohort_table,
                      stratify_by = stratify_by,
-                     band_margins = band_margins)
+                     include_margins = include_margins)
   })
 }
 
-#' Get numeric range (p05/p95) for two-pass histogram pooling (Aggregate)
+#' Get a dsBase anonymised numeric range (Aggregate)
 #'
 #' @description
-#' Returns the 5th and 95th percentile approximations and total count for a
-#' numeric column. Used as pass 1 of two-pass histogram pooling to compute
-#' shared bin edges across federated sites.
+#' Returns rangeDS's anonymised bounds. For histogram pooling, histogram=TRUE
+#' selects histogramDS1 with the same method, k, noise and datashield.seed used
+#' for the second pass at each centre.
 #'
 #' @param omop_symbol Character; the OMOP handle symbol
 #' @param table Character; table name
@@ -1972,7 +1970,9 @@ omopCrossTabDS <- function(omop_symbol, table, row_col, col_col,
 #'   \code{value_as_concept_id})
 #' @param cohort Cohort scope: a cohort temp table name, a cohort_definition_id,
 #'   or NULL. Takes precedence over \code{cohort_table}.
-#' @return List with p05, p95, n_total
+#' @param histogram Logical; select histogramDS1 for histogram pooling.
+#' @param method,k,noise The dsBase histogram method and options.
+#' @return List with lower, upper and n_total
 #' @examples
 #' \dontrun{
 #' range_info <- omopNumericRangeDS("omop", "measurement", "value_as_number")
@@ -1981,7 +1981,8 @@ omopCrossTabDS <- function(omop_symbol, table, row_col, col_col,
 omopNumericRangeDS <- function(omop_symbol, table, value_col,
                                 cohort_table = NULL, window = NULL,
                                 concept_id = NULL, concept_col = NULL,
-                                cohort = NULL) {
+                                cohort = NULL, histogram = FALSE,
+                                method = "smallCellsRule", k = 3L, noise = 0.25) {
   handle <- .getHandle(omop_symbol)
   # One read snapshot for every source read of this release (R03).
   .dsomopWithReadSnapshot(handle, {
@@ -1990,7 +1991,8 @@ omopNumericRangeDS <- function(omop_symbol, table, value_col,
     if (!is.null(concept_id)) concept_id <- as.integer(unlist(concept_id))
     cohort_table <- .resolveCohortArg(handle, cohort, cohort_table)
     .profileNumericRange(handle, table, value_col, cohort_table, window,
-                         concept_id = concept_id, concept_col = concept_col)
+                         concept_id = concept_id, concept_col = concept_col, histogram = histogram,
+                         method = method, k = k, noise = noise)
   })
 }
 
@@ -2021,32 +2023,40 @@ omopNumericRangeDS <- function(omop_symbol, table, value_col,
 #' \dontrun{
 #' hist_data <- omopNumericHistogramDS("omop", "measurement", "value_as_number")
 #' }
+#' @param method dsBase histogram method: smallCellsRule (default), deterministic,
+#'   or probabilistic.
+#' @param k Neighbour count for deterministic anonymisation (default 3).
+#' @param noise Noise variance multiplier for probabilistic anonymisation (default 0.25).
+#' @param shared_range Common lower/upper bounds released by histogramDS1.
 #' @export
 omopNumericHistogramDS <- function(omop_symbol, table, value_col,
-                                    bins = 20L, cohort_table = NULL,
+                                    bins = 10L, cohort_table = NULL,
                                     window = NULL, breaks = NULL,
                                     concept_id = NULL, concept_col = NULL,
-                                    cohort = NULL) {
+                                    cohort = NULL, method = "smallCellsRule", k = 3L, noise = 0.25, shared_range = NULL) {
   handle <- .getHandle(omop_symbol)
   # One read snapshot for every source read of this release (R03).
   .dsomopWithReadSnapshot(handle, {
     breaks <- .ds_arg(breaks)
+    shared_range <- .ds_arg(shared_range)
+    if (!is.null(shared_range)) shared_range <- as.numeric(unlist(shared_range))
     concept_id <- .ds_arg(concept_id)
     concept_col <- .ds_arg(concept_col)
     if (!is.null(concept_id)) concept_id <- as.integer(unlist(concept_id))
     cohort_table <- .resolveCohortArg(handle, cohort, cohort_table)
     .profileNumericHistogram(handle, table, value_col, bins,
                              cohort_table, window, breaks,
-                             concept_id = concept_id, concept_col = concept_col)
+                             concept_id = concept_id, concept_col = concept_col,
+                             method = method, k = k, noise = noise, shared_range = shared_range)
   })
 }
 
 #' Get numeric quantiles (Aggregate)
 #'
 #' @description
-#' Computes quantiles at specified probabilities using SQL-based approximation.
-#' Results are rounded to the specified number of decimal places to limit
-#' precision and reduce re-identification risk.
+#' Calls dsBase quantileMeanDS at its fixed probabilities, without rounding.
+#' The released person count supports ds.quantileMean's weighted approximation
+#' across centres.
 #'
 #' @param omop_symbol Character; the OMOP handle symbol
 #' @param table Character; table name
@@ -2054,7 +2064,7 @@ omopNumericHistogramDS <- function(omop_symbol, table, value_col,
 #' @param probs Numeric vector; probabilities (e.g., c(0.05, 0.25, 0.5, 0.75, 0.95))
 #' @param cohort_table Character; cohort temp table for filtering (NULL)
 #' @param window List with start/end dates for filtering (NULL)
-#' @param rounding Integer; decimal places for rounding
+#' @param rounding Retained for call compatibility; quantiles are unrounded.
 #' @param concept_id Integer; optional; restrict the summary to rows of this
 #'   concept, using the table's domain concept column
 #' @param concept_col Character; optional; concept column to scope
@@ -2182,8 +2192,7 @@ omopLocateConceptDS <- function(omop_symbol, concept_ids) {
 #' Returns a data-independent public grid configured by the data controller.
 #' The complete grid is released only when every bin contains enough distinct
 #' persons after a one-value-per-person reduction. Values outside the declared
-#' range are winsorized only for that internal support check. Counts are banded;
-#' this mechanism does not claim differential privacy.
+#' range are winsorized only for that internal support check. Counts are released;
 #'
 #' @param omop_symbol Character; the OMOP handle symbol
 #' @param table Character; table name
@@ -2194,7 +2203,7 @@ omopLocateConceptDS <- function(omop_symbol, concept_ids) {
 #'   \code{concept_id} on instead of the domain concept (e.g.
 #'   \code{unit_concept_id}, a \code{*_type_concept_id}, or
 #'   \code{value_as_concept_id})
-#' @return List with public breaks, banded counts, a resource-session contract,
+#' @return List with public breaks, released counts, a resource-session contract,
 #'   and public clipping/grid metadata
 #' @examples
 #' \dontrun{
@@ -2303,46 +2312,10 @@ omopAchillesDistributionDS <- function(omop_symbol, analysis_ids) {
   .dsomopWithReadSnapshot(handle, {
     analysis_ids <- .ds_arg(analysis_ids)
     if (is.list(analysis_ids)) analysis_ids <- as.integer(unlist(analysis_ids))
-    .achillesReleaseDistributions(
-      .achillesGetDistributions(handle, analysis_ids))
+    .achillesGetDistributions(handle, analysis_ids)
   })
 }
 
-#' Release precomputed Achilles distributions under the tools mode
-#'
-#' An imported exact distribution (mean, SD, percentiles) carries no
-#' person-level input from which protected components could be rebuilt, and
-#' arbitrary small noise must not be added to it without a verified
-#' contribution contract. In auto mode its summary fields are therefore
-#' unavailable (\code{protected_basis_unavailable}); the live
-#' \code{dsomop:achilles.<id>} analyses release protected components of the
-#' same estimands. Standard mode keeps the established whole-database
-#' summaries (these readers are never scoped); DP-only mode refuses the reader
-#' before it runs.
-#'
-#' @param df Frame from \code{.achillesGetDistributions}.
-#' @return \code{df}, possibly masked, with a \code{dsomop_protection} label.
-#' @keywords internal
-.achillesReleaseDistributions <- function(df) {
-  mode <- .dsomopToolsMode()
-  fields <- intersect(c("avg_value", "stdev_value", "median_value",
-                        "p10_value", "p25_value", "p75_value", "p90_value"),
-                      names(df))
-  label <- list(protection = "standard", mode = mode,
-                privacy_call_quota = "none",
-                history_based_admission = FALSE)
-  if (identical(mode, "auto") && length(fields)) {
-    if (nrow(df) > 0L) for (f in fields) df[[f]] <- rep(NA_real_, nrow(df))
-    label$masked_fields <- fields
-    label$masked_reason <- "protected_basis_unavailable"
-    label$note <- paste0(
-      "Imported exact distributions have no person-level basis for ",
-      "protected components; the live dsomop:achilles.<id> analyses release ",
-      "protected summaries of the same estimands.")
-  }
-  attr(df, "dsomop_protection") <- label
-  df
-}
 
 #' Get Achilles analysis catalog (Aggregate)
 #'
@@ -2364,28 +2337,23 @@ omopAchillesCatalogDS <- function(omop_symbol) {
   .achillesDiscoverCatalog(handle)
 }
 
-#' Get Achilles Heel data-quality warnings (controller-only helper)
+#' Refuse Achilles Heel data-quality warnings
 #'
 #' @description
 #' Achilles Heel counts records rather than distinct people and does not provide
 #' enough information to enforce a person-level contribution contract. This
-#' helper remains available to a data controller inside the server process, but
-#' it is deliberately not exported or registered as a DataSHIELD aggregate.
+#' helper refuses unconditionally and is not registered as a DataSHIELD
+#' aggregate. No server setting can enable it.
 #'
 #' @param omop_symbol Character; the OMOP handle symbol
-#' @return Data frame with analysis_id, achilles_heel_warning, rule_id,
-#'   record_count
+#' @return No value; always raises a disclosure refusal.
 #' @examples
 #' \dontrun{
 #' heel <- omopAchillesHeelDS("omop")
 #' }
 #' @keywords internal
 omopAchillesHeelDS <- function(omop_symbol) {
-  handle <- .getHandle(omop_symbol)
-  # One read snapshot for every source read of this release (R03).
-  .dsomopWithReadSnapshot(handle, {
-    .achillesGetHeelResults(handle)
-  })
+  .omopDisclosureRefuse("Achilles Heel", "Free-text warnings and record counts have no verified person support.")
 }
 
 # --- OHDSI Results aggregate methods ---
@@ -2395,7 +2363,7 @@ omopAchillesHeelDS <- function(omop_symbol) {
 #' @description
 #' Scans the database for pre-computed result tables from OHDSI tools
 #' (CohortDiagnostics, CohortIncidence, Characterization, and others) and
-#' returns per-tool availability status.
+#' returns availability and reviewed schema metadata for admitted tables.
 #'
 #' @param omop_symbol Character; the OMOP handle symbol
 #' @return Named list with per-tool availability
@@ -2414,10 +2382,11 @@ omopOhdsiStatusDS <- function(omop_symbol) {
 #'
 #' @description
 #' Returns a data frame of all OHDSI result tables found in the database,
-#' including tool identification, qualified names, and row counts.
+#' including tool identification and reviewed schema metadata. Closed tables
+#' are omitted; physical schema names and row counts are not released.
 #'
 #' @param omop_symbol Character; the OMOP handle symbol
-#' @return Data frame with table_name, tool_id, tool_name, qualified_name, n_rows
+#' @return Data frame with public table names, tool identifiers and schema status.
 #' @examples
 #' \dontrun{
 #' tables <- omopOhdsiTablesDS("omop")
@@ -2427,12 +2396,6 @@ omopOhdsiTablesDS <- function(omop_symbol) {
   .dsomopRequireCommunityTool()
   handle <- .getHandle(omop_symbol)
   result <- .ohdsiFilterPublicInventory(.ohdsiFindResultTables(handle))
-  if (nrow(result) > 0L) {
-    result$n_rows <- .ohdsiBandInventoryCounts(result$n_rows)
-    # Physical schema names are server internals and are unnecessary for
-    # discovering the public analysis surface.
-    result$qualified_name <- NULL
-  }
   result
 }
 
@@ -2440,10 +2403,9 @@ omopOhdsiTablesDS <- function(omop_symbol) {
 #'
 #' @description
 #' Reads only columns covered by a reviewed per-table release contract and
-#' applies server-controlled person and small-cell thresholds. Sensitive or
-#' uncontracted columns fail closed in strict mode. If an administrator disables
-#' strict mode, the compatibility result is explicitly marked as a development
-#' output and must not be treated as disclosure-safe.
+#' applies person and small-cell thresholds to the complete table before
+#' projection or limits. Sensitive or uncontracted columns refuse
+#' unconditionally; settings cannot disable these controls.
 #'
 #' @param omop_symbol Character; the OMOP handle symbol
 #' @param table_name Character; which result table to query
@@ -2602,7 +2564,7 @@ omopQueryGetDS <- function(omop_symbol, query_id) {
 omopQueryExecDS <- function(omop_symbol, query_id,
                                inputs = list(),
                                mode = "aggregate") {
-  .dsomopRequireCommunityTool(dp_routes = TRUE)
+  .dsomopRequireCommunityTool()
   handle <- .getHandle(omop_symbol)
   .validateIdentifier(query_id, "query_id")
   inputs <- .ds_arg(inputs)
@@ -2614,7 +2576,7 @@ omopQueryExecDS <- function(omop_symbol, query_id,
   }
   .omopAuditLog("omopQueryExecDS", list(query_id = query_id, inputs = inputs))
   # The legacy query endpoint now delegates to the same single disclosure gate
-  # as the unified analysis catalog. In particular this bands counts and couples
+  # as the unified analysis catalog. In particular this releases exact counts and couples
   # derived ratios, rather than relying on the legacy small-cell-only pass.
   .omopAnalysisRun(handle, paste0("dsomop:", query_id), inputs,
                    scope = NULL, combine = "union", assign = FALSE)
@@ -2660,7 +2622,7 @@ omopAnalysisListDS <- function(omop_symbol, domain = NULL) {
 #'   (default \code{FALSE}, preserving ordinary execution metadata).
 #' @return Named list with entry metadata, optionally its public
 #'   \code{route_guidance} declaration. No SQL, compute functions, support or
-#'   private DP state is returned.
+#'   private state is returned.
 #' @examples
 #' \dontrun{
 #' meta <- omopAnalysisGetDS("omop", "dsomop:achilles.401")
@@ -2853,7 +2815,7 @@ omopAnalysisGetDS <- function(omop_symbol, name, route_guidance = FALSE) {
 #' @export
 omopAnalysisRunDS <- function(omop_symbol, name, params = list(),
                               scope = NULL, combine = "union", ...) {
-  .dsomopRequireCommunityTool(dp_routes = TRUE)
+  .dsomopRequireCommunityTool()
   handle <- .getHandle(omop_symbol)
   name <- .ds_arg(name)
   if (is.list(name)) name <- name[[1]]
@@ -2905,8 +2867,8 @@ omopAnalysisRunAssignDS <- function(omop_symbol, name, params = list(),
                                     scope = NULL, combine = "union",
                                     date_handling = NULL, ..., concept_protocol = NULL) {
   # Assignment prepares private server-side inputs; only final statistics
-  # select a standard or protected release route. Keep the tools-off gate.
-  .dsomopRequireCommunityTool(dp_routes = TRUE)
+  # choose a release policy. Keep the restrict-only tools gate.
+  .dsomopRequireCommunityTool()
   handle <- .getHandle(omop_symbol)
   name <- .ds_arg(name)
   if (is.list(name)) name <- name[[1]]
@@ -3071,10 +3033,6 @@ omopAnalysisRunAssignDS <- function(omop_symbol, name, params = list(),
     attr(df, "omop_concept_cols") <- if (length(tagged)) tagged else NULL
     attr(df, "omop_codebook_schema") <- NULL
   }
-  # A copy is not a sealed DP input: never carry the source's DP lineage.
-  attr(df, "dsomop_dp_provenance") <- NULL
-  attr(df, "dsomop_dp_filter_state") <- NULL
-  attr(df, "dsomop_dp_release_persons") <- NULL
   df
 }
 
@@ -3132,10 +3090,6 @@ omopAnalysisRunAssignDS <- function(omop_symbol, name, params = list(),
     }
   }
   if (length(contracts)) attr(df, "omop_concepts") <- contracts
-  # A copy is not a sealed DP input: never carry the source's DP lineage.
-  attr(df, "dsomop_dp_provenance") <- NULL
-  attr(df, "dsomop_dp_filter_state") <- NULL
-  attr(df, "dsomop_dp_release_persons") <- NULL
   df
 }
 
@@ -3416,10 +3370,7 @@ omopAsFactorColumnsDS <- function(df, spec, table_column = NULL) {
     }
   }
   if (length(applied_levels) == 0L) return(source)
-  # Core outputs never inherit DP state from their inputs.
-  attr(df, "dsomop_dp_provenance") <- NULL
-  attr(df, "dsomop_dp_filter_state") <- NULL
-  attr(df, "dsomop_dp_release_persons") <- NULL
+  # Core outputs retain the ordinary publication contract.
   .publishUpdateOwnedValue(source, df)
   df
 }

@@ -14,7 +14,7 @@
 #
 # Disclosure: each alias inherits the canonical entry's disclosure spec verbatim
 # (unit / count_cols / person_id_col / min_max), so the SINGLE .omopAnalysisGate
-# small-cell-suppresses + bands + couples the delegated frame EXACTLY as it does
+# small-cell-applies small-cell suppression to + couples the delegated frame EXACTLY as it does
 # for the canonical id — there is no second gate. Critically the alias also
 # inherits meta$adapter from the canonical entry (it is "diagnostic", not
 # "ohdsi"): the gate's record-unit branch dispatches on meta$adapter, and the

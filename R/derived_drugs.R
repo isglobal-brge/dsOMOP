@@ -183,14 +183,13 @@
 }
 
 .derivedPathCounts <- function(paths) {
-  # Every element represents ONE distinct person. Labels of rare complete
-  # sequences never reach the released frame, including as attributes/names.
-  if (!length(paths)) return(data.frame(pathway = character(), person_count = numeric()))
+  empty <- data.frame(pathway = character(), person_count = numeric())
+  if (!length(paths)) return(empty)
   count <- table(unname(paths))
-  threshold <- .omopDisclosureSettings()$nfilter_tab
-  small <- count < threshold
-  out <- data.frame(pathway = names(count)[!small], person_count = as.numeric(count[!small]))
-  other <- sum(count[small])
-  if (other >= threshold) out <- rbind(out, data.frame(pathway = "other", person_count = other))
-  out <- out[order(out$pathway), , drop = FALSE]; rownames(out) <- NULL; out
+  if (any(!.omopNonzeroSupport(as.numeric(count), .omopDisclosureSettings()$nfilter_tab)))
+    return(empty)
+  out <- data.frame(pathway = names(count), person_count = as.numeric(count))
+  out <- out[order(out$pathway), , drop = FALSE]
+  rownames(out) <- NULL
+  out
 }

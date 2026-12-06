@@ -30,8 +30,7 @@
 #' @keywords internal
 .cohortList <- function(handle) {
   settings <- .omopDisclosureSettings()
-  threshold <- settings$nfilter_subset
-  band <- settings$nfilter_band %||% 5
+  threshold <- max(settings$nfilter_subset, settings$nfilter_tab)
 
   empty_df <- data.frame(
     cohort_definition_id = integer(0),
@@ -47,12 +46,7 @@
   cohort_tbl <- .cohortReadTable(handle, bp, "cohort")
   if (is.null(def_tbl) || is.null(cohort_tbl)) return(empty_df)
 
-  # DISCLOSURE: a cohort with < nfilter_subset DISTINCT subjects is INVISIBLE —
-  # omitted entirely (a sub-threshold cohort is treated as if it does not exist).
-  # Cohorts with no rows in the cohort table (0 subjects) never reach the count
-  # frame, so they are omitted too. Survivors carry a BANDED LOWER BOUND (a
-  # multiple of nfilter_band, possibly zero when the disclosure threshold is
-  # narrower than one band), NEVER the exact subject count.
+
   counts <- tryCatch(
     .executeQuery(handle, paste0(
       "SELECT cohort_definition_id, COUNT(DISTINCT subject_id) AS n FROM ",
@@ -62,15 +56,14 @@
   counts <- counts[!is.na(counts$n) & counts$n >= threshold, , drop = FALSE]
   if (nrow(counts) == 0) return(empty_df)
 
-  defs <- tryCatch(.executeQuery(handle, paste0("SELECT * FROM ", def_tbl)),
+  defs <- tryCatch(.executeQuery(handle, paste0("SELECT cohort_definition_id, cohort_definition_name FROM ", def_tbl)),
                    error = function(e) NULL)
   if (is.null(defs) || nrow(defs) == 0) return(empty_df)
 
   merged <- merge(defs, counts, by = "cohort_definition_id")
   if (nrow(merged) == 0) return(empty_df)
-  merged$size <- vapply(
-    merged$n, .bandCount, numeric(1), band_width = band
-  )
+  merged$cohort_definition_name <- substr(merged$cohort_definition_name, 1L, settings$nfilter_string)
+  merged$size <- as.numeric(merged$n)
   merged$n <- NULL
   rownames(merged) <- NULL
   merged
@@ -83,33 +76,7 @@
 #' @return Named list with definition details
 #' @keywords internal
 .cohortGetDefinition <- function(handle, cohort_definition_id) {
-  settings <- .omopDisclosureSettings()
-  threshold <- settings$nfilter_subset
-  bp <- .buildBlueprint(handle)
-  cohort_tbl <- .cohortReadTable(handle, bp, "cohort")
-  def_tbl <- .cohortReadTable(handle, bp, "cohort_definition")
-  cid <- as.integer(cohort_definition_id)
-  not_found <- function()
-    stop("Cohort definition ", cid, " not found.", call. = FALSE)
-
-  # DISCLOSURE: a cohort with < nfilter_subset distinct subjects is treated as
-  # NONEXISTENT. An absent id and a sub-threshold id return the IDENTICAL
-  # "not found" — a caller can never confirm a small cohort exists, nor read its
-  # name/description/syntax. Only at/above-threshold cohorts are readable.
-  if (is.null(cohort_tbl) || is.null(def_tbl)) not_found()
-  n <- tryCatch(
-    .executeQuery(handle, paste0(
-      "SELECT COUNT(DISTINCT subject_id) AS n FROM ", cohort_tbl,
-      " WHERE cohort_definition_id = ", cid))$n[1],
-    error = function(e) 0)
-  n <- if (length(n) == 0L || is.na(n)) 0 else n
-  if (n < threshold) not_found()
-
-  result <- tryCatch(.executeQuery(handle, paste0(
-    "SELECT * FROM ", def_tbl, " WHERE cohort_definition_id = ", cid)),
-    error = function(e) NULL)
-  if (is.null(result) || nrow(result) == 0) not_found()
-  as.list(result[1, ])
+  stop("Closed: cohort definition text and SQL have no dsBase-equivalent release contract. Use the supported cohort listing or an analyst-authored definition.", call. = FALSE)
 }
 
 #' Create a cohort from a structured specification

@@ -361,10 +361,10 @@
       suppressWarnings(as.numeric(counts$n_persons))
     } else rep(NA_real_, length(cnt_key))
     n_persons <- basis[match(rec_key, cnt_key, incomparables = NA)]
-    keep[is_rec] <- !is.na(n_persons) & n_persons >= threshold
+    keep[is_rec] <- .omopNonzeroSupport(n_persons, threshold) & (n_persons > 0 | rows$count_value[is_rec] == 0)
   }
 
-  result <- rows[keep, , drop = FALSE]
+  result <- .omopWholeTable(rows, keep)
   rownames(result) <- NULL
   result
 }

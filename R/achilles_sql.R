@@ -171,7 +171,7 @@
   if (rem == 91L) {
     grouped <- paste0("SELECT x.person_id, ", concept, " AS concept, COUNT(*) AS n FROM ", from,
       " WHERE ", where, " GROUP BY x.person_id, ", concept)
-    grid <- .dsomopReleaseGrid("count_per_person")$breaks
+    grid <- .DSOMOP_TOOLS_COUNT_BREAKS
     bin <- paste0("CASE ", paste(vapply(seq_len(length(grid) - 1L), function(i) paste0(
       "WHEN x.n < ", grid[i + 1L], " THEN ", grid[i]), ""), collapse = " "), " ELSE ", tail(grid, 1L), " END")
     return(project(paste0("(", grouped, ") x"), c("x.concept", bin)))
@@ -194,6 +194,7 @@
 }
 
 .omopAchillesSqlCounts <- function(h, ctx, row) {
+  if (row$distribution == 1L) return(.omopAchillesSqlDistribution(h, ctx, row))
   sql <- .omopAchillesSql(h, ctx, row)
   strata <- paste0("stratum_", 1:5)
   persons <- grepl("Number of persons|Number of distinct people", row$analysis_name)
@@ -204,7 +205,7 @@
     ") raw", if (row$distribution == 1L) " WHERE value IS NOT NULL" else "", " GROUP BY ", paste(strata, collapse = ", ")))
   if (!nrow(result)) return(.omopAchillesCompleteEmpty(row$distribution == 1L))
   for (s in strata) result[[s]] <- as.character(result[[s]])
-  if (row$distribution == 1L) for (column in .DSOMOP_RELEASE_DIST_FIELDS) result[[column]] <- rep(NA_real_, nrow(result))
+  if (row$distribution == 1L) for (column in .OMOP_DIST_FIELDS) result[[column]] <- rep(NA_real_, nrow(result))
   result
 }
 
@@ -213,9 +214,9 @@
   out <- .executeQuery(h, paste0("SELECT stratum_1, stratum_2, COUNT(DISTINCT person_id) AS n, SUM(value) AS pairs ",
     "FROM (", raw, ") x GROUP BY stratum_1, stratum_2"))
   floor <- max(.omopDisclosureSettings()$nfilter_subset, .omopDisclosureSettings()$nfilter_tab)
-  out <- out[out$n >= floor, , drop = FALSE]
+  out <- .omopWholeTable(out, .omopNonzeroSupport(out$n, floor))
   if (!nrow(out)) return(.omopAchillesCompleteEmpty())
-  out$n <- vapply(out$n, .bandCount, numeric(1)); out$pairs <- vapply(out$pairs, .bandCount, numeric(1))
+  out$n <- as.numeric(out$n); out$pairs <- as.numeric(out$pairs)
   out <- out[order(out$stratum_1, -out$n, -out$pairs, out$stratum_2, method = "radix"), , drop = FALSE]
   ranks <- ave(seq_len(nrow(out)), out$stratum_1, FUN = seq_along)
   result <- data.frame(analysis_id = row$analysis_id, stratum_1 = as.character(out$stratum_1),
@@ -238,8 +239,8 @@
   if (!nrow(z) || is.na(z$outside_persons) || z$outside_persons < floor || z$persons - z$outside_persons < floor)
     return(.omopAchillesCompleteEmpty())
   persons <- row$analysis_id %% 100L == 31L
-  n <- .bandCount(if (persons) z$outside_persons else z$outside_records)
-  total <- .bandCount(if (persons) z$persons else z$records)
+  n <- as.numeric(if (persons) z$outside_persons else z$outside_records)
+  total <- as.numeric(if (persons) z$persons else z$records)
   data.frame(analysis_id = row$analysis_id, stratum_1 = as.character(if (total > 0) n / total else NA_real_),
     stratum_2 = as.character(n), stratum_3 = as.character(total), stratum_4 = NA_character_, stratum_5 = NA_character_,
     count_value = if (persons) z$outside_persons else z$outside_records, n_persons = z$outside_persons)
@@ -255,10 +256,49 @@
     "COUNT(DISTINCT person_id) AS persons, COUNT(DISTINCT CASE WHEN missing = 1 THEN person_id END) AS yes, ",
     "COUNT(DISTINCT CASE WHEN missing = 0 THEN person_id END) AS no FROM (", raw, ") x GROUP BY measurement_concept_id"))
   floor <- max(.omopDisclosureSettings()$nfilter_subset, .omopDisclosureSettings()$nfilter_tab)
-  z <- z[z$yes >= floor & z$no >= floor, , drop = FALSE]
+  z <- .omopWholeTable(z, .omopNonzeroSupport(z$yes, floor) & .omopNonzeroSupport(z$no, floor))
   if (!nrow(z)) return(.omopAchillesCompleteEmpty())
-  n <- vapply(z$absent, .bandCount, numeric(1)); total <- vapply(z$records, .bandCount, numeric(1))
+  n <- as.numeric(z$absent); total <- as.numeric(z$records)
   data.frame(analysis_id = row$analysis_id, stratum_1 = as.character(z$concept), stratum_2 = as.character(n),
     stratum_3 = as.character(ifelse(total > 0, n / total, NA_real_)), stratum_4 = NA_character_, stratum_5 = NA_character_,
     count_value = z$records, n_persons = z$persons)
+}
+
+.OMOP_DIST_FIELDS <- c("avg_value", "stdev_value", "median_value",
+                       "p10_value", "p25_value", "p75_value", "p90_value")
+
+# Stream into a private, request-local spool. Exact quantiles are computed by
+# SQL ranks; the final catalogue gate checks persons, masks small distributions
+# and removes extrema. No patient rows are returned to the analyst.
+.omopAchillesSqlDistribution <- function(h, ctx, row) {
+  .dsomopPrivateSpool(function(conn) {
+    .dsomopStreamQuery(h, .omopAchillesSql(h, ctx, row), function(x) {
+      x <- x[is.finite(x$value), c("person_id", paste0("stratum_", 1:5), "value"), drop = FALSE]
+      x$person_id <- .omopPersonIdText(x$person_id)
+      for (s in paste0("stratum_", 1:5)) x[[s]] <- as.character(x[[s]])
+      if (!DBI::dbExistsTable(conn, "values_private")) DBI::dbWriteTable(conn, "values_private", x) else
+        DBI::dbAppendTable(conn, "values_private", x)
+    })
+    if (!DBI::dbExistsTable(conn, "values_private")) return(.omopAchillesCompleteEmpty(TRUE))
+    strata <- paste(paste0("stratum_", 1:5), collapse = ", ")
+    quantile <- function(p, name) {
+      rank <- paste0("CAST((n - 1) * ", p, " AS INTEGER) + 1")
+      a <- paste0("MAX(CASE WHEN rn = ", rank, " THEN value END)")
+      b <- paste0("COALESCE(MAX(CASE WHEN rn = ", rank, " + 1 THEN value END), ", a, ")")
+      paste0(a, " + ((MAX(n) - 1) * ", p, " - CAST((MAX(n) - 1) * ", p,
+             " AS INTEGER)) * (", b, " - ", a, ") AS ", name)
+    }
+    sql <- paste0("WITH ranked AS (SELECT *, ROW_NUMBER() OVER (PARTITION BY ", strata,
+      " ORDER BY value) AS rn, COUNT(*) OVER (PARTITION BY ", strata,
+      ") AS n FROM values_private) SELECT ", row$analysis_id, " AS analysis_id, ", strata,
+      ", COUNT(*) AS count_value, COUNT(DISTINCT person_id) AS n_persons, AVG(value) AS avg_value, ",
+      "CASE WHEN COUNT(*) > 1 THEN SQRT(MAX(0, (SUM(value * value) - SUM(value) * AVG(value)) / (COUNT(*) - 1))) END AS stdev_value, ",
+      paste(mapply(quantile, c(.5, .1, .25, .75, .9),
+        c("median_value", "p10_value", "p25_value", "p75_value", "p90_value")), collapse = ", "),
+      " FROM ranked GROUP BY ", strata)
+    result <- DBI::dbGetQuery(conn, sql)
+    if (!nrow(result)) return(.omopAchillesCompleteEmpty(TRUE))
+    for (s in paste0("stratum_", 1:5)) result[[s]] <- as.character(result[[s]])
+    result
+  })
 }

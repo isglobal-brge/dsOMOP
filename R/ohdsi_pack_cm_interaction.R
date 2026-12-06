@@ -1,56 +1,4 @@
-# Module: OHDSI CohortMethod interaction estimate (native live R-in-session)
-#
-# Group PLR-4-cm-interaction. The NEW canonical dsomop:cm.interaction_estimate
-# OVERLAYING the read-precomputed dsomop:ohdsi.cohort_method.cm_interaction_result.
-# OHDSI's interaction result is the treatment effect WITHIN pre-specified
-# subgroups (effect modification). This is a LIVE R-in-session analysis (NOT a
-# read of a precomputed table): for EACH subgroup level the server-side R session
-# restricts BOTH arms of the scoped target+comparator pair to the subjects
-# matching that level, LOADS the per-subject Surv/Poisson frame into R (a scoped
-# fetch over the covariate source), and FITS a Cox / Poisson model to obtain that
-# subgroup's HR/RR + CI. Only disclosure-safe AGGREGATES leave the session: per
-# subgroup level a row of per-arm persons / outcomes / person-days plus the fitted
-# estimate + CI. No patient-level frame, no individual score, no *_source_value
-# ever leaves R.
-#
-# This file lives ALONGSIDE ohdsi_pack_cohortmethod.R (R sources every R/*.R), so
-# its helpers + entry builder + canonical alias are available; the entry is wired
-# into .ohdsiPackCohortMethodEntries (the cohort_method group registrar) and its
-# canonical short id into .omopAnalysisDiagnosticEntries, exactly as the sibling
-# cohort_method ports are. It REUSES the sibling helpers defined next door
-# (.omopCmAttritionSteps' EXISTS idiom, .omopCmSpliceBirthDate, .omopCmMdrr's
-# kernel siblings) plus the shared analysis-catalog helpers (.omopTwoPopCohorts,
-# .omopOutcomeSource, .omopCohortEndDateCol, .omopDateDiffDays, .bandCount,
-# .omopDisclosureSettings).
-#
-# Disclosure (the STRICTEST case — subgroups SHRINK the arms, applied PER ROW):
-# every count is declared (never pre-gated) so the SINGLE .omopAnalysisGate
-# suppresses + bands it. unit="record" with meta$adapter="ohdsi_live", so the
-# gate's GENERIC record branch gates each row on its declared count_cols (both
-# arms' persons/outcomes/person-days) and person_id_col (target_persons): a
-# subgroup row is DROPPED unless EVERY declared per-arm count clears nfilter.tab.
-# Additionally, IN-FN and fail-closed, the estimate + CI (and the log_estimate/se
-# behind them) are NA'd whenever EITHER arm's BANDED persons fall below
-# nfilter.subset (stricter than the gate's row-drop) so a released estimate always
-# rests on two arms that each clear the subset floor.
-#
-# Subgroup FAMILY rule (2.10.3): the levels of one subgroup definition form the
-# COMPLETE public partition of each arm (a concept's present/absent levels; male,
-# female and an explicit other/unknown level; age bands plus an explicit unknown
-# level). Before any level is released, every level AND its complement within
-# each arm must have zero or at least the threshold persons, outcome persons and
-# non-outcome persons (the model cells), and the levels must add up to the arm.
-# The family is released or withheld as ONE decision: releasing a supported
-# level next to the whole arm (or next to the other levels) would otherwise solve
-# a suppressed level by subtraction (overall minus "no" = "yes"). A family with
-# more levels than nfilter.levels.max is refused up front (the level count is
-# public); it is never truncated, because a truncated family is not a partition.
-# An absent concept is an error, never a silent "overall" level; the whole-arm
-# estimate is requested explicitly with subgroup_kind = "overall".
-# Per-subject frames are in-session only; subgroup labels are translated
-# concept names; no *_source_value is ever selected. Population is the scoped pair
-# (target+comparator, max_tables = 2L); requires_cohort stays FALSE (un-scoped is a
-# gate-safe empty frame, matching cm_result).
+
 
 #' Resolve the complete public subgroup family of the interaction estimate
 #'
@@ -281,17 +229,14 @@
 #' @param tar A list with the TAR offsets/anchors (start/end/anchor_start/anchor_end).
 #' @param predicate SQL boolean over \code{coh} restricting to the subgroup (or
 #'   NULL for the unrestricted "overall" level).
-#' @param horizon Public contribution horizon in days of protected releases
-#'   (NULL: the whole observed window, for in-session fits).
 #' @return Data frame (person_days, events) — one row per subject in the subgroup.
 #' @keywords internal
-.omopCmSubgroupSubjectFrame <- function(handle, cohort, out_src, tar, predicate,
-                                        horizon = NULL) {
+.omopCmSubgroupSubjectFrame <- function(handle, cohort, out_src, tar, predicate) {
   # The shared observed window (.omopObservedTarSql), half-open [lo, hi), of
   # the canonical first episode (alias coh; it carries that episode's dates,
   # so the subgroup predicate is evaluated on it). The cohort table is read
   # once: MySQL/MariaDB cannot reopen a temporary table within one query.
-  observed <- .omopObservedTarSql(handle, cohort, tar, horizon = horizon)
+  observed <- .omopObservedTarSql(handle, cohort, tar)
   pdays  <- .omopDateDiffDays(handle, "coh.tar_hi", "coh.tar_lo")
 
   outcome_join <- ""
@@ -324,7 +269,7 @@
   names(res) <- tolower(names(res))
   data.frame(person_days = as.numeric(res$person_days),
              events      = as.numeric(res$events),
-             person_id   = .dsomopReleasePersonIdText(res$subject_id),
+             person_id   = .omopPersonIdText(res$subject_id),
              stringsAsFactors = FALSE)
 }
 
@@ -404,35 +349,7 @@
   fit_res
 }
 
-#' Build the cm_interaction_result live compute fn
-#'
-#' Over the scoped target+comparator pair (\code{ctx$scoped_cohorts}; both arms
-#' self-gated by \code{\link{.omopTwoPopCohorts}}) and a subgroup definition
-#' (\code{\link{.omopCmInteractionSubgroups}}): for EACH subgroup level, restrict
-#' BOTH arms to the subjects in that level, LOAD each arm's per-subject
-#' Surv/Poisson frame into R (\code{\link{.omopCmSubgroupSubjectFrame}}), FIT the
-#' Cox/Poisson model (\code{\link{.omopCmFitSubgroupEffect}}) for that level's
-#' HR/RR, and emit ONE row: \code{subgroup_label}, per-arm
-#' persons/outcomes/person-days, \code{estimate} (exp(log-estimate)), \code{ci_lo},
-#' \code{ci_hi}, \code{log_estimate}, \code{se_log_estimate}.
-#'
-#' DISCLOSURE (the strictest case — subgroups shrink the arms, applied PER ROW):
-#' each row carries BOTH arms' distinct-person counts
-#' (\code{target_persons}/\code{comparator_persons}) declared as count_cols so the
-#' ONE gate small-cell-suppresses + bands them and DROPS any subgroup row where
-#' EITHER arm is below threshold; \code{person_id_col} is \code{target_persons}.
-#' Additionally, IN-FN and fail-closed, the estimate + CI (and the underlying
-#' log_estimate/se) are NA'd whenever EITHER arm's BANDED persons fall below
-#' \code{nfilter.subset} (stricter than the gate's nfilter.tab row-drop) OR EITHER
-#' arm's BANDED outcome count is not releasable (the se_log = sqrt(1/O_t + 1/O_c)
-#' closed form would otherwise re-derive a tiny outcome count from the released
-#' SE/CI, defeating the gate's banding of the outcome columns), so a released
-#' estimate always rests on two arms that each clear the subset floor AND a full
-#' outcome band — exactly the .omopCmEffectFn (PLR-1) non-frame guard.
-#' Per-arm outcomes + person-days are also declared count_cols (banded).
-#' Per-subject frames live in-session only; subgroup labels are concept names (no
-#' \code{*_source_value}); the level count is capped (nfilter.levels.max).
-#'
+#' Release counts under the DataSHIELD small-cell rule
 #' @return A \code{function(handle, ctx, params)} returning an aggregate frame.
 #' @keywords internal
 .omopCmInteractionFn <- function() {
@@ -459,7 +376,7 @@
     z          <- stats::qnorm(1 - alpha / 2)
 
     # Per-arm in-session frame + aggregate counts. The counts are declared (the
-    # ONE gate bands them); the frames feed the fit.
+    # shared gate checks their support); the frames feed the fit.
     counts <- function(cohort, predicate) {
       fr <- .omopCmSubgroupSubjectFrame(handle, cohort, out_src, tar, predicate)
       list(frame       = fr,
@@ -503,31 +420,17 @@
       # Fit the per-subgroup effect IN-SESSION on the per-subject frames.
       fit <- .omopCmFitSubgroupEffect(ta$frame, co$frame, model_type = model_type)
 
-      # Fail-closed estimate release (mirrors .omopCmEffectFn's non-frame guard):
-      # NA the estimate + CI unless BOTH arms clear two floors.
-      #   (1) BANDED person count >= nfilter.subset (stricter than the gate's
-      #       nfilter.tab row-drop): an estimate over an arm that bands below the
-      #       subset floor is never released.
-      #   (2) BANDED outcome count releasable (>= nfilter.tab AFTER banding, so a
-      #       raw count in [nfilter.tab, nfilter.band) that bands to 0 is NOT a
-      #       release). This is essential, not cosmetic: the fitted log-estimate's
-      #       standard error has the closed form se_log = sqrt(1/O_t + 1/O_c)
-      #       (Poisson) / is pinned to the event total (Cox), so a RELEASED se_log
-      #       (and the CI built from it) over a tiny outcome count re-derives that
-      #       count EXACTLY (e.g. se_log = 0.7071 => O_t = O_c = 4) — defeating the
-      #       gate's banding of target_outcomes/comparator_outcomes. Requiring each
-      #       arm's outcome count to clear a full band before any estimate/CI/SE
-      #       leaves R closes that recovery, exactly as PLR-1 does.
-      band_or_na <- function(x) {
+
+      count_or_na <- function(x) {
         x <- as.numeric(x)
-        v <- .bandCount(x, band_width = settings$nfilter_band)
+        v <- as.numeric(x)
         if (is.na(x) || x < settings$nfilter_tab) NA_real_ else v
       }
       releasable_count <- function(x) is.finite(x) && x >= settings$nfilter_tab
-      ta_band  <- .bandCount(ta$persons, band_width = settings$nfilter_band)
-      co_band  <- .bandCount(co$persons, band_width = settings$nfilter_band)
-      ta_out_b <- band_or_na(ta$outcomes)
-      co_out_b <- band_or_na(co$outcomes)
+      ta_band  <- as.numeric(ta$persons)
+      co_band  <- as.numeric(co$persons)
+      ta_out_b <- count_or_na(ta$outcomes)
+      co_out_b <- count_or_na(co$outcomes)
       arms_ok <- !is.na(ta_band) && !is.na(co_band) &&
         ta_band >= settings$nfilter_subset && co_band >= settings$nfilter_subset &&
         ta_supported && co_supported &&

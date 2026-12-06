@@ -21,13 +21,7 @@
   value
 }
 
-.survivalServerVersion <- function(handle) {
-  .databaseServerVersion(handle)
-}
 
-.survivalVersionAtLeast <- function(version, minimum, family) {
-  .databaseVersionAtLeast(version, minimum, family)
-}
 
 .survivalSupportedDbms <- function(handle) {
   dbms <- .normalizeDBMS(handle$dbms %||% handle$target_dialect %||% "")

@@ -11,7 +11,7 @@
 #' names every column that may leave the server, the dimensions that may be used
 #' for filtering/ordering, and the row-level person basis required before any
 #' statistic is released. Tables without a reviewed public contract remain
-#' available only when the server administrator disables strict query mode.
+#' unavailable under every server configuration.
 #'
 #' \code{statistic_basis} is the PRIVATE support contract of a coupled statistic
 #' family (an effect estimate with its CI, p-value, log estimate and SE, or a
@@ -103,8 +103,8 @@
 
 #' Mask coupled statistics that rest on an unsupported private basis
 #'
-#' Applied to RAW (unbanded) rows, after small-cell suppression and before the
-#' person gate bands the counts. For each row, every person basis and person
+#' Applied to RAW (unreleased) rows, after small-cell suppression and before the
+#' person-support gate releases exact counts. For each row, every person basis and person
 #' complement must reach \code{max(nfilter.subset, nfilter.tab)} (a private
 #' basis column bypasses the public small-cell suppression, so it must meet the
 #' tabular floor itself), every event basis and event complement
@@ -151,11 +151,7 @@
     ok <- ok & supported(value_of(pair[[1L]]) - value_of(pair[[2L]]),
                          event_floor)
   }
-  if (any(!ok)) {
-    for (column in statistics) {
-      result[[column]][!ok] <- NA_real_
-    }
-  }
+  if (any(!ok)) return(result[FALSE, , drop = FALSE])
   result
 }
 
@@ -441,6 +437,11 @@
         )
       }
     }
+    # Imported model outputs cannot prove dsBase's design/parameter checks.
+    # The corresponding native live analyses have their own checked designs.
+    for (name in intersect(names(contracts), c("cm_result", "sccs_result",
+        "plp_performances", "c_dechallenge_rechallenge")))
+      contracts[[name]]$release <- "closed"
     registry[[tool_id]]$contracts <-
       contracts[registry[[tool_id]]$table_names]
   }
@@ -498,8 +499,7 @@
 #'
 #' @keywords internal
 .ohdsiFilterPublicInventory <- function(found) {
-  if (!is.data.frame(found) || nrow(found) == 0L ||
-      !isTRUE(.omopDisclosureSettings()$query_strict)) {
+  if (!is.data.frame(found) || nrow(found) == 0L) {
     return(found)
   }
   registry <- .ohdsi_tool_registry()
@@ -524,13 +524,12 @@
 #' known OHDSI tool signatures from the registry.
 #'
 #' @param handle CDM handle
-#' @return data.frame with table_name, tool_id, tool_name, qualified_name, n_rows
+#' @return Data frame with table names, tool identifiers and schema metadata.
 #' @keywords internal
 .ohdsiFindResultTables <- function(handle) {
   empty <- data.frame(
     table_name = character(0), tool_id = character(0),
-    tool_name = character(0), qualified_name = character(0),
-    n_rows = integer(0), schema_status = character(), layout_id = character(),
+    tool_name = character(0), schema_status = character(), layout_id = character(),
     upstream_version = character(), structural_fingerprint = character(), stringsAsFactors = FALSE
   )
 
@@ -543,20 +542,14 @@
     tid <- .ohdsi_table_to_tool(actual_name)
     if (is.null(tid)) next
     tool <- registry[[tid]]
-    qualified <- .qualifyTable(handle, actual_name, schema)
     schema_contract <- .ohdsiInspectResultSchema(handle, actual_name, tid)
-    n <- if (identical(schema_contract$status, "supported")) tryCatch({
-      sql <- paste0("SELECT COUNT(*) AS n FROM ", qualified)
-      as.integer(.executeQuery(handle, sql)$n[1])
-    }, error = function(e) NA_integer_) else NA_integer_
     rows[[length(rows) + 1L]] <- data.frame(
       schema_status = schema_contract$status,
       layout_id = schema_contract$layout_id,
       upstream_version = schema_contract$upstream_version,
       structural_fingerprint = schema_contract$structural_fingerprint,
       table_name = actual_name, tool_id = tid,
-      tool_name = tool$tool_name, qualified_name = qualified,
-      n_rows = n, stringsAsFactors = FALSE
+      tool_name = tool$tool_name, stringsAsFactors = FALSE
     )
   }
 
@@ -564,24 +557,6 @@
   result <- do.call(rbind, rows)
   rownames(result) <- NULL
   result
-}
-
-#' Protect inventory row counts returned by OHDSI discovery endpoints
-#'
-#' Result-table row counts are operational metadata rather than patient counts,
-#' but exact values still provide a differencing oracle. Suppress small values
-#' and floor all other counts to the configured disclosure band.
-#'
-#' @param x Numeric vector of raw row counts.
-#' @return Numeric vector containing only suppressed or banded counts.
-#' @keywords internal
-.ohdsiBandInventoryCounts <- function(x) {
-  settings <- .omopDisclosureSettings()
-  x <- suppressWarnings(as.numeric(x))
-  vapply(x, function(n) {
-    if (is.na(n) || n < settings$nfilter_tab) return(NA_real_)
-    .bandCount(n, settings$nfilter_band)
-  }, numeric(1))
 }
 
 # --- Count Column Detection ---
@@ -616,46 +591,6 @@
   unique(tolower(as.character(info$column_name %||% character(0))))
 }
 
-#' Detect count columns needing disclosure control
-#'
-#' Detection is the UNION of a registry lookup and a heuristic pattern match
-#' on column names. A registry match never short-circuits the heuristic, so a
-#' table with one registered count column is still scanned for other count-like
-#' columns (e.g. subject_tally, denom) that would otherwise leak raw small
-#' counts.
-#'
-#' @param handle CDM handle
-#' @param table_name Character; table name
-#' @param tool_id Character; optional tool_id (auto-detected if NULL)
-#' @return Character vector of column names containing counts
-#' @keywords internal
-.ohdsiDetectCountColumns <- function(handle, table_name, tool_id = NULL) {
-  if (is.null(tool_id)) {
-    tool_id <- .ohdsi_table_to_tool(table_name)
-  }
-
-  registry <- .ohdsi_tool_registry()
-
-  # Get actual columns in the table (shared by both detection paths)
-  bp <- .buildBlueprint(handle)
-  actual_cols <- .ohdsiBlueprintColumns(bp, table_name, handle)
-
-  # Registry lookup
-  registry_matched <- character(0)
-  if (!is.null(tool_id) && tool_id %in% names(registry)) {
-    registered <- registry[[tool_id]]$count_columns
-    registry_matched <- intersect(tolower(registered), tolower(actual_cols))
-  }
-
-  # Heuristic pattern matching (always runs, never short-circuited)
-  pattern <- "^n_|^num_|_count$|^count$|_subjects$|^subjects$|_persons$|_records$|_entries$|_outcomes$|^outcomes$|^persons_at_risk|^sum_value$|^count_value$"
-  heuristic_matched <- grep(pattern, actual_cols, value = TRUE, ignore.case = TRUE)
-
-  union(registry_matched, tolower(heuristic_matched))
-}
-
-# --- Person Gate ---
-
 #' Fail-closed distinct-person gate for a pre-computed OHDSI result
 #'
 #' Pre-computed OHDSI result tables hold no \code{person_id}, so the
@@ -668,30 +603,18 @@
 #' counts are large, exactly the gap \code{.suppressSmallCounts} (a small-CELL
 #' control) leaves open.
 #'
-#' Behaviour, mirroring the "no hints" fail-closed policy:
-#' \itemize{
-#'   \item rows whose person count is below
-#'     \code{max(nfilter.subset, nfilter.tab)} (or NA) are DROPPED — the same
-#'     threshold and row-drop semantics as the raw-CDM gate;
-#'   \item if the result carries count columns but NONE of the tool's person
-#'     columns (a person-less count basis, e.g. record/event/outcome counts with
-#'     no person denominator), it is rejected (emptied) when
-#'     \code{query_strict} is TRUE, and passed through (cell-suppressed only)
-#'     when strict mode is off;
-#'   \item a result with no count/person basis at all — including definition or
-#'     configuration metadata — is rejected in strict mode. Arbitrary names,
-#'     JSON, SQL, and fitted-model configuration are not assumed public merely
-#'     because they contain no patient count.
-#' }
+#' Every nonzero person basis must meet both standard thresholds. If any row
+#' lacks support, the complete table is withheld. A missing person basis also
+#' withholds the table; settings cannot disable these checks.
 #'
-#' @param result Data frame already returned + cell-suppressed by
+#' @param result Data frame already count-gated by
 #'   \code{.ohdsiGetResults}.
 #' @param tool_id Character; resolved tool id (registry key).
 #' @param count_cols Character; the count columns declared for this result.
 #' @param table_name Optional canonical table name used to resolve its reviewed
 #'   person-basis contract.
 #' @param contract Optional already-resolved table contract.
-#' @return \code{result} with disclosive rows removed (or emptied, fail-closed).
+#' @return The complete supported table, or its empty schema.
 #' @keywords internal
 .ohdsiPersonGate <- function(result, tool_id, count_cols, table_name = NULL,
                              contract = NULL) {
@@ -714,40 +637,31 @@
   }
   present_person <- intersect(tolower(person_cols), names(result))
 
-  # No count/person basis is not a public contract. Preserve the legacy frame
-  # only in explicitly non-strict administrator/development mode.
+  # A release requires both an explicit count basis and a person basis.
   if (length(intersect(count_cols, names(result))) == 0) {
-    if (isTRUE(.omopDisclosureSettings()$query_strict)) {
-      return(result[0, , drop = FALSE])
-    }
-    return(result)
+    return(result[0, , drop = FALSE])
   }
 
-  # Count basis present but NO person basis: reject fail-closed in strict mode.
+  # A record count alone cannot establish distinct-person support.
   if (length(present_person) == 0) {
-    if (isTRUE(.omopDisclosureSettings()$query_strict)) {
-      return(result[0, , drop = FALSE])
-    }
-    return(result)
+    return(result[0, , drop = FALSE])
   }
 
-  # Drop every row whose person basis is below max(nfilter.subset,
-  # nfilter.tab) (NA -> dropped), the same threshold + row-drop the raw-CDM
-  # distinct-person gate and the Achilles reader enforce.
+  # Any unsupported nonzero count withholds the complete table.
   settings <- .omopDisclosureSettings()
   threshold <- max(settings$nfilter_subset, settings$nfilter_tab)
   keep <- rep(TRUE, nrow(result))
   for (col in present_person) {
     vals <- suppressWarnings(as.numeric(result[[col]]))
-    keep <- keep & (!is.na(vals) & vals >= threshold)
+    keep <- keep & .omopNonzeroSupport(vals, threshold)
   }
-  gated <- result[keep, , drop = FALSE]
-  band_cols <- intersect(unique(c(count_cols, present_person)), names(gated))
-  band_width <- .omopDisclosureSettings()$nfilter_band
-  for (col in band_cols) {
-    gated[[col]] <- vapply(
-      gated[[col]], .bandCount, numeric(1), band_width = band_width
-    )
+  for (col in present_person) for (measure in intersect(count_cols, names(result)))
+    keep <- keep & !(result[[col]] == 0 & result[[measure]] > 0)
+  gated <- .omopWholeTable(result, keep)
+  released_count_cols <- intersect(unique(c(count_cols, present_person)), names(gated))
+
+  for (col in released_count_cols) {
+    gated[[col]] <- as.numeric(gated[[col]])
   }
   rownames(gated) <- NULL
   gated
@@ -810,17 +724,16 @@
          "' is not a uniquely registered OHDSI result table.", call. = FALSE)
   }
   contract <- registry[[tool_id]]$contracts[[canonical[[1L]]]]
-  strict <- isTRUE(.omopDisclosureSettings()$query_strict)
-  if (strict && (!is.list(contract) ||
+  if ((!is.list(contract) ||
                  !identical(contract$release, "public"))) {
     stop("Table '", table_name,
-         "' has no reviewed public disclosure contract. It is available only ",
-         "to administrators in non-strict development mode.", call. = FALSE)
+         "' is closed: no dsBase-equivalent public disclosure contract. " ,
+         "This refusal cannot be disabled by server settings.", call. = FALSE)
   }
   list(
     requested_table = tolower(table_name), canonical_table = canonical[[1L]],
     tool_id = tool_id, tool = registry[[tool_id]], contract = contract,
-    strict = strict
+    strict = TRUE
   )
 }
 
@@ -900,10 +813,6 @@
 #' @keywords internal
 .ohdsiResultPoolingContract <- function(handle, table_name, tool_id = NULL) {
   resolved <- .ohdsiResolveResultContract(table_name, tool_id)
-  if (!isTRUE(resolved$strict)) {
-    stop("Physical OHDSI pooling is available only for reviewed public ",
-         "contracts in strict mode.", call. = FALSE)
-  }
   physical <- .ohdsiResolvePhysicalResultTable(handle, resolved)
   actual_cols <- .ohdsiBlueprintColumns(
     physical$blueprint, physical$table_name, handle
@@ -929,7 +838,7 @@
            paste(missing_basis, collapse = ", ")) else "",
          ".", call. = FALSE)
   }
-  if (isTRUE(resolved$strict) && !identical(schema_contract$status, "supported")) {
+  if (!identical(schema_contract$status, "supported")) {
     stop("unsupported_results_schema: physical columns do not match a supported result layout; ",
          "use a listed supported export.", call. = FALSE)
   }
@@ -990,9 +899,8 @@
   tool_id <- resolved$tool_id
   registry <- .ohdsi_tool_registry()
   contract <- resolved$contract
-  strict <- resolved$strict
   finish <- function(x) {
-    if (strict && is.null(columns) && is.data.frame(x)) {
+    if (is.null(columns) && is.data.frame(x)) {
       for (column in setdiff(contract$public_columns, names(x))) {
         if (!column %in% contract$optional_columns) {
           stop("results_schema_integrity: required physical-result columns cannot be completed; ",
@@ -1004,11 +912,7 @@
       }
       x <- x[, contract$public_columns, drop = FALSE]
     }
-    if (!strict) {
-      attr(x, "dsomop.disclosure_safe") <- FALSE
-      attr(x, "dsomop.release_mode") <- "admin_development"
-    }
-    attr(x, "dsomop.results_schema") <- schema_contract
+      attr(x, "dsomop.results_schema") <- schema_contract
     x
   }
 
@@ -1048,7 +952,7 @@
     schema_contract <- adapted$schema
   }
 
-  if (strict) {
+  {
     table_count_cols <- contract$count_columns
     table_person_cols <- contract$person_columns
     required_basis <- unique(c(table_count_cols, table_person_cols))
@@ -1066,21 +970,9 @@
            "' contains statistics without a contracted person basis.",
            call. = FALSE)
     }
-  } else {
-    # Explicitly unsafe administrator/development compatibility path. The
-    # heuristic is retained only here for inspecting legacy OHDSI schemas.
-    table_count_cols <- .ohdsiDetectCountColumns(handle, table_name, tool_id)
-    table_person_cols <- intersect(
-      tolower(registry[[tool_id]]$person_columns %||% character(0)),
-      actual_cols
-    )
-    table_count_cols <- union(
-      intersect(tolower(table_count_cols), actual_cols),
-      table_person_cols
-    )
   }
 
-  if (isTRUE(resolved$strict) && !identical(schema_contract$status, "supported")) {
+  if (!identical(schema_contract$status, "supported")) {
     stop("unsupported_results_schema: physical columns do not match a supported result layout; ",
          "use a listed supported export.", call. = FALSE)
   }
@@ -1088,10 +980,8 @@
 
   # Build SELECT columns
   if (is.null(columns)) {
-    select_cols <- if (strict) {
+    select_cols <- {
       intersect(contract$public_columns, actual_cols)
-    } else {
-      setdiff(actual_cols, tolower(sensitive))
     }
   } else {
     if (!is.character(columns) || length(columns) == 0L ||
@@ -1108,7 +998,7 @@
       stop("Unknown OHDSI result column(s): ",
            paste(unavailable, collapse = ", "), ".", call. = FALSE)
     }
-    if (strict) {
+    {
       uncontracted <- setdiff(columns, contract$public_columns)
       if (length(uncontracted) > 0L) {
         stop("OHDSI result column(s) have no public disclosure contract: ",
@@ -1119,7 +1009,7 @@
   }
 
   if (length(select_cols) == 0) {
-    if (strict) {
+    {
       stop("Table '", table_name,
            "' has no contracted columns present in this schema.",
            call. = FALSE)
@@ -1162,7 +1052,7 @@
         key, " AS TEXT) ELSE NULL END AS ", key)
     }
   }
-  sql <- paste0("SELECT TOP ", limit, " ",
+  sql <- paste0("SELECT ",
                 paste(query_expr, collapse = ", "), " FROM ", qualified)
 
   # WHERE clause
@@ -1180,7 +1070,7 @@
         stop("Filter column '", col_name,
              "' is unavailable or sensitive.", call. = FALSE)
       }
-      if (strict && !col_lower %in% contract$filter_columns) {
+      if (!col_lower %in% contract$filter_columns) {
         stop("Filter column '", col_name,
              "' has no public disclosure contract.", call. = FALSE)
       }
@@ -1213,7 +1103,7 @@
     if (!tolower(order_col) %in% actual_cols) {
       stop("Unknown order column.", call. = FALSE)
     }
-    if (strict && !tolower(order_col) %in% contract$order_columns) {
+    if (!tolower(order_col) %in% contract$order_columns) {
       stop("Order column '", order_col,
            "' has no public disclosure contract.", call. = FALSE)
     }
@@ -1262,7 +1152,7 @@
   }
 
   # Coupled statistics (effect estimates, model scalars) need their private
-  # person/event basis on the RAW values, before the person gate bands them.
+  # person/event basis on the RAW values, before the person-support gate releases them.
   result <- .ohdsiStatisticGate(result, statistic_basis)
 
   # Fail-closed distinct-person gate (orthogonal to cell suppression): drop rows
@@ -1270,9 +1160,9 @@
   # mode. Mirrors .achillesPersonGate / .assertMinPersons for pre-computed tables.
   result <- .ohdsiPersonGate(result, tool_id, count_cols,
                              table_name = canonical_table,
-                             contract = if (strict) contract else NULL)
+                             contract = contract)
 
-  finish(result[, intersect(output_cols, names(result)), drop = FALSE])
+  finish(utils::head(result[, intersect(output_cols, names(result)), drop = FALSE], limit))
 }
 
 # --- Status ---
@@ -1299,7 +1189,7 @@
       # Result-table row counts are not person counts (one person can generate
       # many rows) and have no person gate, so they are not released.
       total_rows = NA_real_,
-      schema_contracts = inventory[inventory$tool_id == tid,
+      schema_contracts = found[found$tool_id == tid,
         c("table_name", "schema_status", "layout_id", "upstream_version", "structural_fingerprint"),
         drop = FALSE]
     )
@@ -1331,8 +1221,7 @@
       tool_id = tool_id,
       tool_name = registry[[tool_id]]$tool_name,
       available = FALSE,
-      tables = data.frame(table_name = character(0), n_rows = integer(0),
-                           stringsAsFactors = FALSE)
+      tables = data.frame(table_name = character(0), stringsAsFactors = FALSE)
     ))
   }
 
@@ -1340,9 +1229,6 @@
     tool_id = tool_id,
     tool_name = registry[[tool_id]]$tool_name,
     available = TRUE,
-    tables = within(
-      tool_tables[, c("table_name", "n_rows"), drop = FALSE],
-      n_rows <- rep(NA_real_, length(n_rows))
-    )
+    tables = tool_tables[, "table_name", drop = FALSE]
   )
 }

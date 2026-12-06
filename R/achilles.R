@@ -201,17 +201,6 @@
     stop("Achilles count analysis is unknown or has no reviewed release ",
          "contract.", call. = FALSE)
   }
-  exact_quasi <- vapply(seq_len(nrow(rows)), function(i) {
-    strata <- tolower(trimws(as.character(unlist(
-      rows[i, grep("^stratum_[0-9]+_name$", names(rows)), drop = TRUE]
-    ))))
-    any(strata %in% c("age", "year_of_birth"), na.rm = TRUE)
-  }, logical(1))
-  if (any(exact_quasi)) {
-    stop("Achilles exact age/birth-year strata are not releasable; use ",
-         "protected age bands with an explicit reference date.",
-         call. = FALSE)
-  }
   record_ids <- rows$analysis_id[rows$unit == "record"]
   if (!all(record_ids %in% .achillesRecordGatedIds())) {
     stop("Achilles record analysis lacks a reviewed distinct-person gate.",
@@ -220,37 +209,6 @@
   ids
 }
 
-#' Validate the release contract for Achilles distributions
-#'
-#' Only analyses known to reduce to one value per person (within each published
-#' stratum) are exposed. Record-value distributions such as days supply,
-#' refills and quantity are excluded until contribution bounds are available.
-#'
-#' @keywords internal
-.achillesDistributionContract <- function(analysis_ids) {
-  ids <- .conceptIdList(analysis_ids)
-  if (length(ids) == 0L) {
-    stop("At least one reviewed Achilles distribution is required.",
-         call. = FALSE)
-  }
-  # 506 (age at death by gender) stays refused: upstream computes it over death
-  # rows, and an imported summary cannot establish that each person contributes
-  # one death. A precomputed row cannot prove its own reducer; only a live port
-  # with a verified one-death-per-person reducer may serve that estimand.
-  one_per_person <- c(
-    103L, 104L, 105L, 106L, 107L,
-    203L, 206L, 403L, 406L, 603L, 606L,
-    703L, 706L, 803L, 806L, 1803L, 1806L, 2106L
-  )
-  catalog <- .achilles_catalog_static()
-  known_dist <- catalog$analysis_id[catalog$result_table ==
-                                      "achilles_results_dist"]
-  if (!all(ids %in% intersect(one_per_person, known_dist))) {
-    stop("Achilles distribution is unknown or lacks a reviewed one-person ",
-         "contribution contract.", call. = FALSE)
-  }
-  ids
-}
 
 #' Check Achilles availability
 #'
@@ -306,13 +264,17 @@
   catalog$catalogue_id <- paste0("dsomop:achilles.", catalog$analysis_id)
   catalog$execution_route <- ifelse(catalog$analysis_id %in% extra$analysis_id,
                                     "analysis.run", "analysis.run_or_reviewed_reader")
-  entries <- .omopAnalysisAttachDisclosureClasses(.omopAnalysisAchillesEntries(handle))
+  entries <- .omopAttachReleaseDecisions(.omopAnalysisAttachDisclosureClasses(.omopAnalysisAchillesEntries(handle)))
   catalog$disclosure_class <- vapply(catalog$catalogue_id,
     function(id) entries[[id]]$disclosure$class, character(1))
-  catalog$protection_route <- vapply(catalog$catalogue_id,
-    function(id) entries[[id]]$disclosure$protection, character(1))
+  catalog$release_rule_route <- vapply(catalog$catalogue_id,
+    function(id) entries[[id]]$disclosure$release_rule, character(1))
   catalog$availability <- vapply(catalog$catalogue_id,
     function(id) entries[[id]]$meta$availability %||% "supported", character(1))
+
+  catalog$classification <- vapply(catalog$catalogue_id, function(id) .omopCatalogueDecision(id)$classification, "")
+  catalog$reason <- vapply(catalog$catalogue_id, function(id) .omopCatalogueDecision(id)$reason, "")
+  catalog$dsbase_equivalent <- vapply(catalog$catalogue_id, function(id) .omopCatalogueDecision(id)$dsbase_equivalent, "")
 
   if (!is.null(domain)) {
     domain <- tolower(trimws(domain))
@@ -347,6 +309,7 @@
 #' @return data.frame with analysis_id, stratum_1..5, count_value
 #' @keywords internal
 .achillesGetResults <- function(handle, analysis_ids) {
+  for (id in .conceptIdList(analysis_ids)) .omopAssertCatalogueRelease(paste0("dsomop:achilles.", id))
   bp <- .buildBlueprint(handle)
   empty <- data.frame(analysis_id = integer(0), stratum_1 = character(0),
                       stratum_2 = character(0), stratum_3 = character(0),
@@ -388,8 +351,7 @@
     person_ids <- catalog$analysis_id[catalog$unit == "person"]
     person_row <- result$analysis_id %in% person_ids
     count <- suppressWarnings(as.numeric(result$count_value))
-    result <- result[!person_row | (!is.na(count) & count >= release_floor),
-                     , drop = FALSE]
+    result <- .omopWholeTable(result, !person_row | .omopNonzeroSupport(count, release_floor))
   }
 
   # (2) Person-gating: record-unit analyses (e.g. 401) count RECORDS, so a large
@@ -404,9 +366,8 @@
   }
 
   if (nrow(result) > 0L) {
-    band <- .omopDisclosureSettings()$nfilter_band
-    result$count_value <- vapply(result$count_value, .bandCount, numeric(1),
-                                 band_width = band)
+
+    result$count_value <- as.numeric(result$count_value)
   }
 
   result
@@ -427,7 +388,7 @@
 #'     policy means suppressed rows are absent (not NA), preventing
 #'     subtraction attacks.
 #'   \item \strong{Small-sample summary-stat suppression}: When
-#'     \code{count_value < nfilter_dist}, ALL summary-statistic columns
+#'     \code{count_value < nfilter_tab}, ALL summary-statistic columns
 #'     (\code{avg_value}, \code{stdev_value} and every percentile) are set to
 #'     NA. With very few observations, even p25/p75 — or a mean plus its SD —
 #'     approximate individual values.
@@ -439,81 +400,24 @@
 #'   avg/stdev/median/p10/p25/p75/p90 (no min/max)
 #' @keywords internal
 .achillesGetDistributions <- function(handle, analysis_ids) {
-  bp <- .buildBlueprint(handle)
-  empty <- data.frame(
-    analysis_id = integer(0), stratum_1 = character(0),
-    stratum_2 = character(0), stratum_3 = character(0),
-    stratum_4 = character(0), stratum_5 = character(0),
-    count_value = numeric(0), avg_value = numeric(0),
-    stdev_value = numeric(0), median_value = numeric(0),
-    p10_value = numeric(0), p25_value = numeric(0),
-    p75_value = numeric(0), p90_value = numeric(0),
-    stringsAsFactors = FALSE
-  )
-
-  if (!"achilles_results_dist" %in% bp$tables$table_name[bp$tables$present_in_db]) {
-    return(empty)
-  }
-
-  qualified <- .qualifyTable(handle, "achilles_results_dist",
-                              .resolveResultsSchema(handle))
-  analysis_ids <- .achillesDistributionContract(analysis_ids)
-
-  id_list <- paste(analysis_ids, collapse = ", ")
-
-  # EXTREME VALUE SUPPRESSION: min_value and max_value are deliberately
-  # excluded from the SELECT. Extreme values (e.g., "oldest person is 115",
-  # "highest lab result is 2500") can identify individuals at the tails of
-  # a distribution when combined with external data. This exclusion is
-  # unconditional — even for large populations, extreme values are never
-  # returned to the client.
-  sql <- paste0(
-    "SELECT analysis_id, stratum_1, stratum_2, stratum_3, stratum_4, ",
-    "stratum_5, count_value, avg_value, stdev_value, ",
-    "median_value, p10_value, p25_value, p75_value, p90_value FROM ",
-    qualified,
-    " WHERE analysis_id IN (", id_list, ")",
-    " ORDER BY analysis_id, stratum_1"
-  )
-
-  result <- tryCatch(.executeQuery(handle, sql), error = function(e) empty)
-  if (nrow(result) == 0) return(result)
-
-  # ROW-DROPPING SUPPRESSION: Rows with count_value < nfilter.tab are
-  # dropped entirely (not replaced with NA). The "no hints" policy ensures
-  # that the absence of a row cannot be distinguished from non-existence,
-  # preventing subtraction attacks (total - visible = hidden group size).
-  result <- .suppressSmallCounts(result, "count_value")
-
-  # Exposed distributions have one reviewed contribution per person, so the
-  # row count must clear both the tabular and subset thresholds.
-  settings <- .omopDisclosureSettings()
-  release_floor <- max(settings$nfilter_tab, settings$nfilter_subset)
-  count <- suppressWarnings(as.numeric(result$count_value))
-  result <- result[!is.na(count) & count >= release_floor, , drop = FALSE]
-
-  # SMALL-SAMPLE SUMMARY-STAT SUPPRESSION: When count_value < nfilter_dist,
-  # even median/p25/p75 can approximate individual values (e.g., with n=3,
-  # the median IS one person's value). The SAME applies to avg_value and
-  # stdev_value: a mean over n=2 plus its SD algebraically pins both
-  # individual values, and a mean over n=3 is near-determined. Set ALL
-  # summary-statistic columns (mean, SD, and every percentile) to NA for
-  # these small-sample rows while keeping count_value visible.
-  nfilter_dist <- settings$nfilter_dist %||% 10L
-  mask_cols <- c("avg_value", "stdev_value", "p10_value", "p25_value",
-                 "median_value", "p75_value", "p90_value")
-  mask_cols <- intersect(mask_cols, names(result))
-  if (length(mask_cols) > 0 && "count_value" %in% names(result)) {
-    small_rows <- !is.na(result$count_value) & result$count_value < nfilter_dist
-    result[small_rows, mask_cols] <- NA_real_
-  }
-  if (nrow(result) > 0L) {
-    result$count_value <- vapply(
-      result$count_value, .bandCount, numeric(1),
-      band_width = settings$nfilter_band)
-  }
-
-  result
+  ids <- .conceptIdList(analysis_ids)
+  upstream <- .omopAchillesUpstream()
+  if (!length(ids) || any(!ids %in% upstream$analysis_id[upstream$distribution == 1L]))
+    .omopDisclosureRefuse("Achilles distributions", "Only reviewed distribution analysis IDs are admitted.")
+  for (id in ids) .omopAssertCatalogueRelease(paste0("dsomop:achilles.", id))
+  # Imported percentiles do not establish dsBase's type-7 calculation. Execute
+  # the reviewed native port against private source values instead.
+  parts <- lapply(ids, function(id) {
+    out <- .omopAnalysisRun(handle, paste0("dsomop:achilles.", id))
+    if (!"analysis_id" %in% names(out)) out$analysis_id <- rep(id, nrow(out))
+    out
+  })
+  columns <- unique(unlist(lapply(parts, names)))
+  parts <- lapply(parts, function(x) {
+    for (name in setdiff(columns, names(x))) x[[name]] <- rep(NA, nrow(x))
+    x[, columns, drop = FALSE]
+  })
+  do.call(rbind, parts)
 }
 
 #' Get Achilles Heel warnings
@@ -523,50 +427,7 @@
 #'   record_count
 #' @keywords internal
 .achillesGetHeelResults <- function(handle) {
-  bp <- .buildBlueprint(handle)
-  empty <- data.frame(
-    analysis_id = integer(0),
-    achilles_heel_warning = character(0),
-    rule_id = integer(0),
-    record_count = numeric(0),
-    stringsAsFactors = FALSE
-  )
-
-  if (!"achilles_heel_results" %in% bp$tables$table_name[bp$tables$present_in_db]) {
-    return(empty)
-  }
-
-  qualified <- .qualifyTable(handle, "achilles_heel_results",
-                              .resolveResultsSchema(handle))
-  sql <- paste0("SELECT analysis_id, achilles_heel_warning, rule_id, ",
-                "record_count FROM ", qualified,
-                " ORDER BY rule_id")
-
-  result <- tryCatch(.executeQuery(handle, sql), error = function(e) empty)
-  if (nrow(result) == 0) return(result)
-
-  # DISCLOSURE CONTROL: Heel rows are data-quality rule indicators, not
-  # population cells. Keep the rows (the data controller needs to see WHICH
-  # rules fired) but strip the disclosive specifics:
-  # (1) Omit rows below nfilter.tab, so rule presence is not a small-cell hint.
-  # (2) Achilles Heel messages routinely interpolate raw counts/values into the
-  #     free text (e.g. "5 persons have a birth year after their death year"),
-  #     which bypasses the column-level filter. Scrub numeric runs, replacing
-  #     each with "N".
-  settings <- .omopDisclosureSettings()
-  threshold <- settings$nfilter_tab
-  if ("record_count" %in% names(result)) {
-    rc <- suppressWarnings(as.numeric(result$record_count))
-    result <- result[!is.na(rc) & rc >= threshold, , drop = FALSE]
-    if (nrow(result) > 0L) result$record_count <- vapply(
-      result$record_count, .bandCount, numeric(1),
-      band_width = settings$nfilter_band)
-  }
-  if ("achilles_heel_warning" %in% names(result)) {
-    result$achilles_heel_warning <- gsub(
-      "[0-9][0-9.,]*", "N", as.character(result$achilles_heel_warning))
-  }
-  result
+  .omopDisclosureRefuse("Achilles Heel", "Free-text warnings and record counts have no verified person support.")
 }
 
 # Dynamic Catalog Discovery

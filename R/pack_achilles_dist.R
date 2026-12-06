@@ -13,7 +13,7 @@
 # from the CDM over the scoped cohort (cohort-wide when un-scoped), self-gates
 # the population before pulling anything into R, and returns un-gated dist
 # row(s) that the SINGLE .omopAnalysisGate strips (min/max), masks (stats below
-# nfilter_dist) and bands (count_value). Entry ids/names are unchanged
+# nfilter_tab) and releases (count_value). Entry ids/names are unchanged
 # (dsomop:achilles.<id>) so existing references keep resolving. The single
 # group registrar .omopAchillesDistEntries(handle) returns ALL three groups'
 # entries (ACH-F + ACH-G + ACH-H) for the Achilles adapter to concatenate.
@@ -96,7 +96,7 @@
 #' \code{.omopCovariateContinuous}: \code{count_value} = number of persons,
 #' \code{min_value}/\code{max_value} (stripped by the gate),
 #' \code{avg_value}/\code{stdev_value} and \code{p10..p90_value} (masked by the
-#' gate below nfilter_dist). Returns AGGREGATE-ONLY and UN-GATED.
+#' gate below nfilter_tab). Returns AGGREGATE-ONLY and UN-GATED.
 #'
 #' @param domain Character; one of the six supported domain keys.
 #' @return A \code{function(handle, ctx, params)} producing the raw dist frame.
@@ -132,11 +132,10 @@
     v <- v[!is.na(v)]
     if (length(v) == 0) return(data.frame())
 
-    qs <- stats::quantile(v, c(.10, .25, .5, .75, .90), names = FALSE,
-                          type = 7)
+    qs <- .omopDsBaseQuantiles(v, c(.10, .25, .5, .75, .90))
     # One dist row; quantiles emitted as p10..p90 only (NEVER native 0%/100%,
     # which are min/max). The gate strips min_value/max_value, masks the stats
-    # when count_value < nfilter_dist, and bands count_value.
+    # when count_value < nfilter_tab, and releases count_value.
     data.frame(
       count_value  = length(v),
       min_value    = min(v),   # stripped by the gate
@@ -195,7 +194,7 @@
 # risk for these rows — releasing the oldest/youngest age (min/max, e.g.
 # "maximum age = 115 years") — is handled CENTRALLY: each row declares
 # unit="dist"/min_max=TRUE so the SINGLE .omopAnalysisGate strips min/max,
-# masks the summary stats below nfilter_dist and bands count_value. Entry
+# masks the summary stats below nfilter_tab and releases count_value. Entry
 # ids/names are unchanged (dsomop:achilles.<id>) so existing references keep
 # resolving. Population is restricted to ctx$scoped_cohort (INNER JOIN on
 # subject_id) or computed cohort-wide when un-scoped (whole-DB Achilles
@@ -250,7 +249,7 @@
 #' \code{.omopCovariateContinuous}: \code{concept_id}/\code{concept_name} label
 #' the stratum, \code{count_value} = number of persons, \code{min_value}/
 #' \code{max_value} (stripped by the gate), \code{avg_value}/\code{stdev_value}
-#' and \code{p10..p90_value} (masked by the gate below nfilter_dist). Quantiles
+#' and \code{p10..p90_value} (masked by the gate below nfilter_tab). Quantiles
 #' are p10/p25/median/p75/p90 ONLY (never native 0%/100%, which are min/max).
 #' Returns AGGREGATE-ONLY and UN-GATED (no person key, no pre-suppression).
 #'
@@ -267,8 +266,7 @@
   parts <- split(raw, raw$stratum_id)
   rows <- lapply(parts, function(p) {
     v  <- p$age
-    qs <- stats::quantile(v, c(.10, .25, .5, .75, .90), names = FALSE,
-                          type = 7)
+    qs <- .omopDsBaseQuantiles(v, c(.10, .25, .5, .75, .90))
     data.frame(
       concept_id   = p$stratum_id[1],
       concept_name = p$stratum_name[1],
@@ -393,7 +391,7 @@
 #'
 #' Shared builder for every ACH-G entry: unit="dist", count_cols="count_value",
 #' min_max=TRUE (so the gate strips min/max age and masks stats below
-#' nfilter_dist), cohort-OPTIONAL (accepts_cohort/accepts_tables TRUE,
+#' nfilter_tab), cohort-OPTIONAL (accepts_cohort/accepts_tables TRUE,
 #' max_tables 1L, requires_cohort FALSE so an un-scoped run computes cohort-wide
 #' preserving whole-DB Achilles semantics), kind="r", and
 #' meta=list(adapter="achilles_live", analysis_id=<id>) — the analysis_id is a
@@ -488,10 +486,10 @@
 # distribution, but that is unsafe in this federated/DataSHIELD context: a
 # per-record count_value can be large while the whole (drug_concept_id) stratum
 # rests on a SINGLE person with many prescriptions, and the dist gate keys its
-# nfilter_dist mask + band ONLY on count_value — so a per-record basis would
+# nfilter_tab mask + gate ONLY on count_value — so a per-record basis would
 # release a single-person quantity/days_supply/refills distribution unmasked.
-# Grounding count_value on DISTINCT PERSONS makes the gate's mask + band protect
-# a >= nfilter_dist-PERSON distribution, satisfying the hard person-grounding
+# Grounding count_value on DISTINCT PERSONS makes the gate's person-support rule protects
+# a >= nfilter_tab-PERSON distribution, satisfying the hard person-grounding
 # invariant every other dsOMOP dist analysis already follows.
 # The population is restricted to ctx$scoped_cohort (INNER JOIN on subject_id via
 # .omopScopeJoin) or computed cohort-wide when un-scoped (whole-DB Achilles
@@ -500,7 +498,7 @@
 # selected. The key Achilles disclosure risk here — releasing the largest
 # quantity/days_supply (the min/max outlier) — is handled CENTRALLY: each row
 # declares unit="dist"/min_max=TRUE so the SINGLE .omopAnalysisGate strips
-# min/max, masks the summary stats below nfilter_dist and bands count_value.
+# min/max, masks the summary stats below nfilter_tab and releases count_value.
 
 #' drug_exposure field -> the numeric column whose distribution is summarised.
 #'
@@ -529,7 +527,7 @@
 #' label the concept, \code{count_value} = number of DISTINCT PERSONS,
 #' \code{min_value}/\code{max_value} (stripped by the gate),
 #' \code{avg_value}/\code{stdev_value} and \code{p10..p90_value} (masked by the
-#' gate below nfilter_dist). Quantiles are p10/p25/median/p75/p90 ONLY (never
+#' gate below nfilter_tab). Quantiles are p10/p25/median/p75/p90 ONLY (never
 #' native 0%/100%, which are min/max). Returns AGGREGATE-ONLY and UN-GATED (no
 #' person key, no pre-suppression).
 #'
@@ -546,8 +544,7 @@
   parts <- split(raw, raw$covariate_id)
   rows <- lapply(parts, function(p) {
     v  <- p$v
-    qs <- stats::quantile(v, c(.10, .25, .5, .75, .90), names = FALSE,
-                          type = 7)
+    qs <- .omopDsBaseQuantiles(v, c(.10, .25, .5, .75, .90))
     data.frame(
       covariate_id   = p$covariate_id[1],
       covariate_name = p$covariate_name[1],
@@ -579,7 +576,7 @@
 #' \code{drug_exposure} BEFORE any rows are read; the per-person values are then
 #' summarised into one dist row per concept via
 #' \code{.omopAchillesDrugFieldSummarise} (so \code{count_value} is a
-#' DISTINCT-PERSON count the gate's nfilter_dist mask + band actually protect).
+#' DISTINCT-PERSON count the gate checks against nfilter.tab).
 #' Returns AGGREGATE-ONLY and UN-GATED.
 #'
 #' @param field Character; the drug_exposure numeric column to summarise.
@@ -607,7 +604,7 @@
     # One value per (drug_concept_id, PERSON): the per-person mean of the field
     # across that person's records of the drug, kept only where the field is
     # populated. This makes count_value a DISTINCT-PERSON count so the gate's
-    # nfilter_dist mask + band genuinely protect a >= nfilter_dist-PERSON
+    # nfilter.tab rule checks support for the person-level
     # distribution (a per-RECORD basis could let one person's many prescriptions
     # release a single-person quantity/days_supply/refills distribution).
     sj <- .omopScopeJoin(ctx, "e", "person_id")
@@ -631,7 +628,7 @@
 #' Build one \code{dsomop:achilles.<id>} drug-field distribution entry (ACH-H)
 #'
 #' Shared builder for every ACH-H entry: unit="dist", count_cols="count_value",
-#' min_max=TRUE (so the gate strips min/max and masks stats below nfilter_dist),
+#' min_max=TRUE (so the gate strips min/max and masks stats below nfilter_tab),
 #' cohort-OPTIONAL (accepts_cohort/accepts_tables TRUE, max_tables 1L,
 #' requires_cohort FALSE so an un-scoped run computes cohort-wide preserving
 #' whole-DB Achilles semantics), kind="r", and

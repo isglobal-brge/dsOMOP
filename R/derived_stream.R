@@ -46,7 +46,7 @@
         predicate = .sqlIdInPredicate("concept_id", ids[!is.na(ids)]))
       # Treat each input row independently for arithmetic; SQL later combines
       # all rows of each person/ingredient and unions their exposed intervals.
-      persons <- .dsomopReleasePersonIdText(x$person_id)
+      persons <- .omopPersonIdText(x$person_id)
       x$person_id <- seq_len(nrow(x))
       intervals <- .derivedDrugIntervals(x, params$start_date, params$end_date)
       doses <- .derivedDose(x, s, u, params$start_date, params$end_date, params$ddd_reference, params$quantity_unit %||% "omop")
@@ -87,7 +87,7 @@
       map <- .derivedDrugMap(handle, x, params$grouping, params$atc_level)
       x <- merge(x, unique(map), by.x = "drug_concept_id", by.y = "descendant_concept_id")
       x <- x[!is.na(x$group_id), , drop = FALSE]
-      if (nrow(x)) DBI::dbAppendTable(conn, "intervals", data.frame(person_id = .dsomopReleasePersonIdText(x$person_id),
+      if (nrow(x)) DBI::dbAppendTable(conn, "intervals", data.frame(person_id = .omopPersonIdText(x$person_id),
         group_id = as.character(x$group_id), lo = as.numeric(x$lo), hi = as.numeric(x$hi)))
     })
     DBI::dbExecute(conn, "CREATE INDEX interval_person ON intervals(person_id, group_id, lo, hi)")
@@ -96,7 +96,7 @@
       source <- .dqdReader(handle)("person", "person_id")
       .dsomopStreamQuery(handle, paste0("SELECT DISTINCT person_id FROM ", source, " p",
         if (!is.null(ctx$person_set_sql)) paste0(" WHERE person_id IN ", ctx$person_set_sql)), function(x)
-          DBI::dbAppendTable(conn, "persons", data.frame(person_id = .dsomopReleasePersonIdText(x$person_id))))
+          DBI::dbAppendTable(conn, "persons", data.frame(person_id = .omopPersonIdText(x$person_id))))
       out <- DBI::dbGetQuery(conn, paste0("SELECT p.person_id, COUNT(DISTINCT i.group_id) AS n_treatments FROM persons p ",
         "LEFT JOIN intervals i ON i.person_id = p.person_id GROUP BY p.person_id ORDER BY p.person_id"))
       out$polypharmacy <- cut(out$n_treatments, c(-Inf, 4, 9, Inf), labels = c("0-4", "5-9", "10+"), right = TRUE)
@@ -116,10 +116,10 @@
       "previous AS (SELECT *, LAG(label) OVER (PARTITION BY person_id ORDER BY day) AS previous FROM labelled) ",
       "SELECT person_id, GROUP_CONCAT(label, ' > ') AS pathway FROM (SELECT * FROM previous WHERE previous IS NULL OR previous <> label ORDER BY person_id, day) GROUP BY person_id"))
     DBI::dbExecute(conn, "CREATE TABLE path_counts AS SELECT pathway, COUNT(*) AS n FROM paths GROUP BY pathway")
-    floor <- .omopDisclosureSettings()$nfilter_tab
-    out <- .readCategoryQuery(.categoryConnectionHandle(conn), paste0("SELECT pathway, n AS person_count FROM path_counts WHERE n >= ", floor,
-      " UNION ALL SELECT 'other' AS pathway, SUM(n) AS person_count FROM path_counts WHERE n < ", floor,
-      " HAVING SUM(n) >= ", floor, " ORDER BY pathway"), category_columns = "pathway")
-    data.frame(pathway = as.character(out$pathway), person_count = as.numeric(out$person_count))
+    out <- .readCategoryQuery(.categoryConnectionHandle(conn),
+      "SELECT pathway, n AS person_count FROM path_counts ORDER BY pathway",
+      category_columns = "pathway")
+    out <- data.frame(pathway = as.character(out$pathway), person_count = as.numeric(out$person_count))
+    .suppressSmallCounts(out, "person_count")
   })
 }

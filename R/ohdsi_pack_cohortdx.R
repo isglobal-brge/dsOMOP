@@ -1,93 +1,4 @@
-# Module: OHDSI CohortDiagnostics catalog entries (native live compute)
-#
-# Group OHDSI-B2-cohortdx-new. The CohortDiagnostics-family analyses, ported
-# from the precomputed-results adapter (.ohdsiGetResults + .ohdsiPersonGate
-# reading cd_*/cohort_diagnostics result tables) to native, live-computing
-# catalog entries. Nothing here reads a precomputed OHDSI/CohortDiagnostics
-# result table: every metric is COMPUTED LIVE from the CDM over the SCOPED
-# cohort, restricted by an INNER JOIN on subject_id (ctx$scoped_cohort), with
-# concepts translated to names by default (LEFT JOIN concept) and NO
-# *_source_value / free-text ever selected.
-#
-# The group registrar .ohdsiPackCohortDxEntries(handle) returns ALL of the
-# group's entries keyed by their STABLE ids so existing references keep
-# resolving; only the compute changes (read-results -> live-compute). It is
-# concatenated at the single OHDSI aggregation point (.omopAnalysisOhdsiEntries),
-# exactly as the parallel Achilles pack registrars are concatenated at
-# .omopAnalysisAchillesEntries.
-#
-# Two id families are emitted, both built here so the group is self-contained
-# (no shared-file contention with other ported groups):
-#   * the registry ids the precomputed adapter used:
-#       dsomop:ohdsi.cohort_diagnostics.cohort_count
-#       dsomop:ohdsi.cohort_diagnostics.temporal_covariate_value
-#       dsomop:ohdsi.cohort_diagnostics.temporal_covariate_value_dist
-#       dsomop:ohdsi.cohort_diagnostics.time_series
-#       dsomop:ohdsi.cohort_diagnostics.included_source_concept
-#       dsomop:ohdsi.cohort_diagnostics.orphan_concept
-#       dsomop:ohdsi.characterization.c_cohort_counts  (shares the cohort_count fn)
-#   * the NEW canonical natives the registry ids alias (same fn, canonical name):
-#       dsomop:cohortdx.temporal_prevalence       (PLAN dsomop:fe.temporal_prevalence)
-#       dsomop:cohortdx.time_series
-#       dsomop:cohortdx.included_source_concepts
-#       dsomop:cohortdx.resolved_concepts
-#       dsomop:cohortdx.orphan_concepts
-# Each canonical and its alias share the SAME compute$fn/disclosure/scope; only
-# name/description differ, so the metric and its gate behaviour are identical
-# whichever id is referenced.
-#
-# Disclosure (the SINGLE .omopAnalysisGate does ALL suppression/banding/coupling
-# from the declared spec; nothing here pre-gates a final count):
-#   * cohort_count / c_cohort_counts: a one-row self-count of the scoped cohort.
-#     unit="record" with count_cols=c("cohort_subjects","cohort_entries") and
-#     person_id_col="cohort_subjects" so the gate's GENERIC record branch gates
-#     the record cell (cohort_entries) on the distinct-person companion
-#     (cohort_subjects).
-#   * temporal_prevalence: per-(covariate x time-window) distinct-person
-#     prevalence. unit="person", count_cols="sum_value", with a paired
-#     "average" proportion RECONCILED in-fn from the banded numerator over the
-#     banded cohort denominator (.omopAnalysisReconcileRatio) so a raw ratio can
-#     never re-derive the un-banded numerator; the gate's binary-prevalence
-#     coupling then NAs it wherever sum_value is suppressed/zero.
-#   * temporal_covariate_value_dist: per-(covariate x time-window) continuous
-#     dist rows (count_value + min/max + avg/sd + p10..p90). unit="dist" so the
-#     gate strips min/max and masks summary stats below nfilter_dist. Quantiles
-#     are emitted as p10/p25/median/p75/p90 (never native 0%/100% = min/max).
-#   * time_series: records/subjects/person_days per calendar year over the
-#     scoped cohort. unit="person", count_cols=c("subjects","records",
-#     "person_days") with person_id_col="subjects" companions.
-#   * included_source_concepts: per source-concept distinct-person + record
-#     count of cohort members' events. unit="record",
-#     count_cols=c("concept_count","concept_subjects"),
-#     person_id_col="concept_subjects".
-#   * resolved_concepts: the LIVE concept-set expansion (every standard concept a
-#     concept-set definition resolves to). Concept METADATA only (no count), so
-#     it is disclosure-safe by construction: unit="record" with NO count_cols and
-#     adapter="ohdsi" so the gate routes the count-less frame through
-#     .ohdsiPersonGate's pass-through (a table with no count columns is left
-#     unchanged). The only enumeration risk (an unbounded vocabulary slice) is
-#     fail-closed capped in-fn at nfilter.levels.max.
-#   * orphan_concepts: candidate concept-set GAPS — concepts in the vocabulary
-#     neighbourhood of the seed (descendants + Maps to/Is a) that are NOT in the
-#     resolved set yet DO carry CDM data. The vocabulary walk is non-disclosive;
-#     the per-candidate CDM presence IS a genuine single-site per-patient
-#     aggregate, so unit="record" with count_cols=c("n_records","n_persons") and
-#     person_id_col="n_persons" routes it (adapter "ohdsi_live") through the gate's
-#     GENERIC record branch (n_records gated on the n_persons companion, both
-#     banded, candidates below nfilter.subset dropped). The candidate LIST length
-#     is fail-closed capped at nfilter.levels.max in-fn.
-# meta$adapter is "ohdsi_live" (NOT "ohdsi") on the count-carrying record-unit
-# entries so the gate routes them through its GENERIC record branch (the
-# companion person count travels in the frame) rather than the precomputed-
-# sibling .ohdsiPersonGate; resolved_concepts is the one exception (adapter
-# "ohdsi") because its count-less metadata needs exactly that pass-through.
-#
-# Scope: the count-carrying entries are accepts_cohort=TRUE, accepts_tables=TRUE,
-# max_tables=1L, requires_cohort=FALSE (honest per the group spec; cohort-
-# relative, returning an empty gate-safe frame when un-scoped). resolved_concepts
-# is the exception: it is a VOCABULARY computation with no person key, so it is
-# honestly NOT scopable (accepts_cohort=FALSE, max_tables=0L), like the
-# precomputed entry it overlays.
+
 
 # --- Time-window helper -------------------------------------------------------
 
@@ -186,12 +97,12 @@
 #' >= 1 record of the concept INSIDE the window, \code{average} =
 #' \code{sum_value / cohort_size}. The window predicate is index-relative
 #' (\code{\link{.ohdsiCohortDxWindowPredicate}}). Concepts translated to names.
-#' \code{unit="person"}: \code{average} is RECONCILED in-fn from the banded
-#' numerator over the banded cohort denominator
+#' \code{unit="person"}: \code{average} is RECONCILED in-fn from the released
+#' numerator over the released cohort denominator
 #' (\code{\link{.omopAnalysisReconcileRatio}}) so the released proportion rests on
-#' banded counts (a raw ratio would re-derive the un-banded numerator); the gate
-#' then small-cell-suppresses + bands \code{sum_value} (idempotent on the already-
-#' banded value) and couples \code{average} away wherever \code{sum_value} is
+#' released counts (a raw ratio would re-derive the un-released numerator); the gate
+#' then small-cell-applies small-cell suppression to \code{sum_value} (idempotent on the already-
+#' released value) and couples \code{average} away wherever \code{sum_value} is
 #' suppressed/zero.
 #'
 #' @param handle CDM handle.
@@ -238,18 +149,11 @@
 
   df <- .executeQuery(handle, sql)
   if (!is.data.frame(df) || nrow(df) == 0) return(df)
-  df <- .omopBandedTopN(
+  df <- .omopCountTopN(
     df, support_cols = "sum_value", top_n = top_n,
     key_cols = c("time_window", "covariate_id"))
 
-  # The proportion (average = sum_value / cohort_size) must NEVER be released as a
-  # raw ratio: average * denom re-derives the EXACT un-banded numerator, defeating
-  # the band the gate floors sum_value to. Recompute it from the BANDED numerator
-  # over the BANDED denominator (NA'd when either is suppressed) via the SAME
-  # reconcile helper the record-unit derived ratios use, BEFORE the frame reaches
-  # the single gate. The gate's own band pass over sum_value is idempotent on the
-  # already-banded value, and its binary-prevalence coupling NAs the (already
-  # reconciled) average wherever sum_value is suppressed/zero.
+
   df$average <- NA_real_
   df <- .omopAnalysisReconcileRatio(df, numerator_col = "sum_value",
                                     denominator_col = "cohort_size",
@@ -268,7 +172,7 @@
 #' each covariate into a dist row with the SAME column conventions as the
 #' continuous kernel (\code{\link{.omopCovariateContinuous}}): \code{count_value}
 #' (persons contributing), min/max (stripped by the gate), avg/sd, and
-#' p10/p25/median/p75/p90 (masked by the gate below nfilter_dist). Quantiles are
+#' p10/p25/median/p75/p90 (masked by the gate below nfilter_tab). Quantiles are
 #' emitted as p10..p90 ONLY (never native 0%/100% = min/max). \code{value_kind}
 #' selects the value: \code{"value"} (measurement/observation
 #' \code{value_as_number}) or \code{"count"} (per-person record count).
@@ -307,9 +211,9 @@
          call. = FALSE)
   }
   use_value <- identical(value_kind, "value") && !is.na(src$value_col)
-  conv <- if (use_value) .omopReleaseUnitConversionSql(
-    src, .dsomopReleaseMeasurementScales(),
-    has_unit = .omopReleaseHasUnit(handle, src)) else NULL
+  conv <- if (use_value) .omopUnitConversionSql(
+    src, .omopMeasurementConversions(),
+    has_unit = .omopHasMeasurementUnit(handle, src)) else NULL
   # Values are reduced within concept x unit (after the public unit
   # conversions of the measurement scale registry); never across units.
   matched_value <- if (!is.na(src$value_col)) {
@@ -370,7 +274,7 @@
   parts <- split(raw, paste(raw$covariate_id, raw$unit_concept_id))
   rows <- lapply(parts, function(p) {
     v  <- p$v
-    qs <- stats::quantile(v, c(.10, .25, .5, .75, .90), names = FALSE, type = 7)
+    qs <- .omopDsBaseQuantiles(v, c(.10, .25, .5, .75, .90))
     data.frame(
       time_window    = win_label,
       covariate_id   = p$covariate_id[1],
@@ -390,7 +294,7 @@
   out <- do.call(rbind, rows)
   out$unit_order <- ifelse(is.na(out$unit_concept_id), -1,
                            out$unit_concept_id)
-  out <- .omopBandedTopN(
+  out <- .omopCountTopN(
     out, support_cols = "n_persons", top_n = top_n,
     key_cols = c("time_window", "covariate_id", "unit_order"))
   out$unit_order <- NULL
@@ -485,7 +389,7 @@
     handle$target_dialect)
 
   df <- .executeQuery(handle, sql)
-  .omopBandedTopN(
+  .omopCountTopN(
     df, support_cols = "concept_subjects", top_n = top_n,
     key_cols = "concept_id")
 }
@@ -759,7 +663,7 @@
 
   df <- .executeQuery(handle, sql)
   if (!is.data.frame(df) || nrow(df) == 0) return(data.frame())
-  .omopBandedTopN(
+  .omopCountTopN(
     df, support_cols = "n_persons", top_n = top_n,
     key_cols = "concept_id")
 }

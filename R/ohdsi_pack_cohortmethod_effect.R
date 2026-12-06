@@ -28,14 +28,14 @@
 # the precomputed registry.
 #
 # Disclosure. unit="record"; count_cols = c("persons","outcomes","person_days")
-# are DECLARED (never pre-gated) so the SINGLE .omopAnalysisGate suppresses + bands
+# are DECLARED (never pre-gated) so the SINGLE .omopAnalysisGate applies small-cell suppression to
 # them, and the generic record branch drops each arm row whose own counts fall
 # below threshold. The two arms are self-gated >= nfilter.subset persons by
 # .omopTwoPopCohorts BEFORE any pull (fail-closed per-arm). The fitted estimate +
 # CI are NOT counts, so the gate cannot suppress them on a count basis; the fn
-# therefore applies the explicit non-frame guard the disclosure plan mandates (band
-# each arm's outcome count, NA the estimate unless BOTH arms rest on a released
-# outcome count AND >= nfilter.subset persons) — mirroring .omopCmMdrr's band_or_na
+# therefore checks each arm's outcome-count support and withholds the estimate
+# unless BOTH arms rest on a released
+# outcome count AND >= nfilter.subset persons, mirroring .omopCmMdrr's count_or_na
 # and .omopAnalysisReconcileRatio's NA-on-suppressed contract. No per-subject row
 # ever leaves R (the survival frame is materialised in-session and discarded); no
 # *_source_value is selected; the outcome concept set is descendant-expanded.
@@ -66,17 +66,13 @@
 #' @param arm Integer 0/1 arm code (0 comparator, 1 target).
 #' @param out_src Resolved \code{\link{.omopOutcomeSource}} (or NULL: no outcome).
 #' @param tar Named list of TAR params (start/end offset, start/end anchor).
-#' @param horizon Public contribution horizon in days of protected releases
-#'   (NULL: the whole observed window, for in-session fits).
 #' @return list(data = <per-subject frame: arm, tar_days, event>,
 #'   persons, person_days, outcomes).
 #' @keywords internal
-.omopCmEffectArmData <- function(handle, cohort, arm, out_src, tar,
-                                 horizon = NULL) {
+.omopCmEffectArmData <- function(handle, cohort, arm, out_src, tar) {
   # The shared observed window (.omopObservedTarSql): requested TAR intersected
-  # with the observation period containing the index, half-open [lo, hi);
-  # protected releases also cap it at their public horizon.
-  observed <- .omopObservedTarSql(handle, cohort, tar, horizon = horizon)
+  # with the observation period containing the index, half-open [lo, hi).
+  observed <- .omopObservedTarSql(handle, cohort, tar)
   full_days <- .omopDateDiffDays(handle, "w.tar_hi", "w.tar_lo")
 
   outcome_join <- ""
@@ -125,7 +121,7 @@
     data = data.frame(arm = rep(as.integer(arm), length(tar_days)),
                       tar_days = as.numeric(tar_days),
                       event = event,
-                      person_id = .dsomopReleasePersonIdText(raw$subject_id),
+                      person_id = .omopPersonIdText(raw$subject_id),
                       stringsAsFactors = FALSE),
     persons     = nrow(raw),
     person_days = sum(tar_days, na.rm = TRUE),
@@ -193,37 +189,7 @@
        se_log_estimate = as.numeric(fit$se), model_type = mt)
 }
 
-#' Build the cm.effect_estimate live compute fn (fitted HR / RR, R-in-session)
-#'
-#' Over the scoped target+comparator pair (\code{\link{.omopTwoPopCohorts}};
-#' \code{max_tables = 2L}, BOTH arms self-gated >= nfilter.subset persons before any
-#' pull): build the per-subject \code{(arm, tar_days, event)} frame for each arm
-#' (\code{\link{.omopCmEffectArmData}}), bind the two arms in the R session, FIT the
-#' comparative model (\code{\link{.omopCmEffectFit}}; Cox hazard ratio, or Poisson
-#' rate ratio), and emit the fitted effect + 95\% CI together with the SAME per-arm
-#' persons / person-days / outcomes substrate \code{cm_result} returns.
-#'
-#' The estimate (exp(coef)), ci_lo/ci_hi (exp(coef +/- 1.96 SE)), log_estimate and
-#' se_log_estimate ride on BOTH arm rows, exactly as \code{cm_result} carries the
-#' MDRR: a person-less estimate row would have an NA distinct-person companion and
-#' be dropped by the gate, so the value rides on the two arm rows that survive
-#' gating on their OWN person/outcome/person-day counts — i.e. the fitted estimate
-#' is released iff BOTH arms it summarises are themselves releasable. The arm
-#' counts are declared (not pre-gated); the SINGLE \code{\link{.omopAnalysisGate}}
-#' suppresses + bands them, dropping each arm row that falls below threshold.
-#'
-#' DISCLOSURE — sanctioned non-frame exception. The fitted estimate + CI are NOT
-#' counts, so the gate cannot suppress them on a count basis. This fn therefore
-#' applies the explicit in-fn guard the disclosure plan mandates for non-frame
-#' model outputs BEFORE returning: it bands each arm's outcome count
-#' (\code{\link{.bandCount}} at nfilter_band) and sets estimate / ci_lo / ci_hi /
-#' log_estimate / se_log_estimate to NA whenever EITHER arm's banded outcome count
-#' is NA-or-below nfilter_tab OR EITHER arm has < nfilter.subset persons — mirroring
-#' \code{\link{.omopCmMdrr}}'s band_or_na gating and
-#' \code{\link{.omopAnalysisReconcileRatio}}'s NA-on-suppressed contract. No
-#' per-subject rows ever leave R (the survival frame is materialised in-session and
-#' discarded); no \code{*_source_value} is selected.
-#'
+#' Release counts under the DataSHIELD small-cell rule
 #' @return A \code{function(handle, ctx, params)} returning an aggregate frame.
 #' @keywords internal
 .omopCmEffectFn <- function() {
@@ -262,27 +228,23 @@
       exp(log_est + 1.96 * se_log)
     } else NA_real_
 
-    # --- Sanctioned non-frame guard (band the outcome counts, NA the estimate) -
-    # Mirror .omopCmMdrr's band_or_na: band each arm's outcome count and require
-    # BOTH arms to rest on a released outcome count (>= nfilter_tab after banding)
+    # --- Sanctioned non-frame guard (gate the outcome counts, NA the estimate) -
+    # Mirror .omopCmMdrr's count_or_na: gate each arm's outcome count and require
+    # BOTH arms to rest on a released outcome count (>= nfilter_tab after small-cell suppression)
     # AND >= nfilter.subset persons before any fitted value is released.
     settings <- .omopDisclosureSettings()
-    bw  <- settings$nfilter_band
+
     thr <- settings$nfilter_tab
     sub <- settings$nfilter_subset
-    band_or_na <- function(x) {
+    count_or_na <- function(x) {
       x <- as.numeric(x)
-      v <- .bandCount(x, band_width = bw)
+      v <- as.numeric(x)
       if (is.na(x) || x < thr) NA_real_ else v
     }
-    # band_or_na returns NA for a raw count below nfilter_tab, else the FLOORED
-    # band (which is 0 when the raw count is in [nfilter_tab, nfilter_band) — a
-    # count that survives suppression but is banded away). An estimate may rest on
-    # an arm's outcome count ONLY when that banded count is itself releasable
-    # (>= nfilter_tab), so require >= thr (a banded 0 is NOT a release).
+
     releasable_count <- function(x) is.finite(x) && x >= thr
-    ta_out_b <- band_or_na(ta$outcomes)
-    co_out_b <- band_or_na(co$outcomes)
+    ta_out_b <- count_or_na(ta$outcomes)
+    co_out_b <- count_or_na(co$outcomes)
     arms_releasable <- releasable_count(ta_out_b) && releasable_count(co_out_b) &&
       is.finite(ta$persons) && ta$persons >= sub &&
       is.finite(co$persons) && co$persons >= sub
@@ -292,7 +254,7 @@
     }
 
     # One row per arm carrying the count substrate (declared count_cols; the gate
-    # bands them) PLUS the fitted estimate replicated across both rows, so the
+    # checks their support) PLUS the fitted estimate replicated across both rows, so the
     # estimate survives iff BOTH arm rows survive gating on their own counts.
     arm_row <- function(label, a) data.frame(
       arm              = label,

@@ -17,8 +17,7 @@ queries <- lapply(names(specs), function(id) {
        metric = spec$metric, strata = c(if (spec$by_concept) "concept_id",
          if (identical(spec$group, "zip_outcome")) c("zip_leading_digit", "case_status") else spec$group),
        histogram_edges = if (spec$metric == "records") NULL else if (!is.null(spec$histogram_edges)) spec$histogram_edges else c(0, 1, 2, 5, 10, 20, 50, 100),
-       definition = spec$note,
-       protection = "fixed_coarsening_distinct_person_suppression_and_banding")
+       definition = spec$note)
 })
 payload <- list(schema_version = 1L, source_commit = audit$commit,
                 implementation_sha256 = digest::digest(file = file.path(root, "R", "querylibrary_clinical_sources.R"), algo = "sha256"),

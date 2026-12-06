@@ -1,76 +1,4 @@
-# Module: OHDSI CohortMethod catalog entries (native live compute)
-#
-# Group OHDSI-B2 (cohort_method, new live SQL/R). The two CohortMethod analyses
-# that have an honest descriptive substrate are ported from the precomputed
-# OHDSI-results adapter (.ohdsiGetResults reading cm_attrition / cm_result) to
-# native, live-computing catalog entries:
-#
-#   dsomop:ohdsi.cohort_method.cm_attrition  (canonical dsomop:cm.attrition)
-#     Inclusion-step attrition: persons + exposures remaining after each ordered
-#     inclusion predicate, computed LIVE over the scoped exposure cohort (a single
-#     population; max_tables = 1L). Record cells with a distinct-person companion.
-#
-#   dsomop:ohdsi.cohort_method.cm_result    (canonical dsomop:cm.mdrr)
-#     The DESCRIPTIVE substrate of a comparative cohort result — persons,
-#     person-time and outcomes per arm — PLUS the Minimum Detectable Relative
-#     Risk (MDRR) derived from those (gated, banded) aggregates. The FITTED effect
-#     estimate (RR / HR / confidence interval) is intentionally OUT of scope: it
-#     requires a regression over patient-level survival data and is not a
-#     descriptive aggregate, so this port stops at the substrate + MDRR.
-#
-#   dsomop:ohdsi.cohort_method.cm_diagnostics_summary (canonical
-#     dsomop:cm.diagnostics_summary)
-#     The CohortMethod diagnostics summary is a single row of SCALAR study-quality
-#     metrics. Each is recomputed LIVE as a DERIVED scalar over the gated single-
-#     site aggregates the sibling ports already build (R-in-session: the sibling
-#     kernels are called in one fn and their outputs assembled into ONE row):
-#       * mdrr            -> .omopCmReleasedMdrr(target, comparator) VERBATIM
-#                            (the cm_result kernel: NA unless each arm is
-#                            separately supported; computed from the released,
-#                            banded arm statistics only).
-#       * max_sdm         -> max(abs(SMD)) over .omopTwoArmCovariateSmd(target,
-#                            comparator) (the covariate-balance kernel; each SMD is
-#                            already NA when either arm is suppressed, so the max is
-#                            over disclosure-safe SMDs only).
-#       * attrition_fraction -> persons after the final inclusion step / persons at
-#                            the baseline step, BOTH from .omopCmAttritionSteps over
-#                            each arm, reconciled from BANDED counts via
-#                            .omopAnalysisReconcileRatio.
-#       * ease (shared_balance_pass) -> boolean (max_sdm < 0.1), NA when max_sdm is
-#                            NA (i.e. when balance could not be released).
-#       * equipoise / ps_auc -> NOT emitted as a raw value here: both need
-#                            per-subject propensity scores / a fitted PS model whose
-#                            DISCLOSURE-SAFE summary belongs to the propensity-
-#                            overlap port (PLR-6, not yet built). Emitted as NA and
-#                            documented, NEVER as an individual-score-derived value.
-#
-# Nothing here reads cm_attrition / cm_result / cm_diagnostics_summary (or any
-# other precomputed OHDSI results table). All three entries keep their stable ids
-# ("dsomop:ohdsi.<tool>.<table>") so existing references resolve; only the compute
-# changes (read-results -> live-compute). The canonical short ids are registered
-# alongside in .omopAnalysisDiagnosticEntries.
-#
-# Disclosure: every count is declared (never pre-gated) so the SINGLE
-# .omopAnalysisGate suppresses + bands it. cm_attrition is unit="record" with the
-# distinct-person companion as person_id_col and meta$adapter="ohdsi_live", so the
-# gate's GENERIC record branch (analysis_catalog.R L3278-3291) gates on the
-# companion. cm_result is unit="record" too; its derived MDRR is reconciled from
-# BANDED aggregates inside the fn (NA wherever an input is suppressed), exactly as
-# .omopAnalysisReconcileRatio does for a rate. cm_diagnostics_summary is unit=
-# "record": its single row carries BOTH arms' distinct-person counts
-# (n_persons_target / n_persons_comparator) as count_cols and its person_id_col is
-# the MIN of the two (n_persons_min), so the generic record branch DROPS the whole
-# row unless BOTH arms meet nfilter.subset (the fail-closed-on-min idiom the SCCS
-# assumption_checks port uses); every scalar inherits its kernel's NA-on-suppressed
-# behaviour (mdrr / max_sdm) or is reconciled from banded counts
-# (attrition_fraction via .omopAnalysisReconcileRatio), and no PS-score-derived
-# scalar is released. Concepts are translated to names by default; no
-# *_source_value / free-text is ever selected. Population is the scoped exposure
-# cohort (cm_attrition: a single population, max_tables = 1L) or the scoped pair
-# (cm_result / cm_diagnostics_summary: target+comparator, max_tables = 2L);
-# requires_cohort stays FALSE so an un-scoped cm_attrition run is whole-DB (a
-# single pre-inclusion baseline step), matching the database-characterization
-# semantics of the other ports.
+
 
 # --- Inclusion predicates (ordered, descendant-expanded concept sets) --------
 
@@ -202,7 +130,7 @@
 #' scope into ONE cohort), un-scoped falling back to the whole CDM as a baseline.
 #' The population is self-gated BEFORE materialising. The frame is returned
 #' UN-GATED (declared, not pre-gated): the single \code{.omopAnalysisGate}
-#' suppresses persons (the companion) then suppresses + bands persons and
+#' suppresses persons (the companion) then applies small-cell suppression to persons and
 #' exposures.
 #'
 #' @return A \code{function(handle, ctx, params)} returning an aggregate frame.
@@ -318,34 +246,7 @@
 
 # --- Entry 2: cm_result substrate + MDRR (canonical cm.mdrr) ------------------
 
-#' Minimum Detectable Relative Risk from gated comparative aggregates
-#'
-#' The descriptive substrate of a comparative cohort result is honestly
-#' computable as an aggregate (persons, person-time and outcomes per arm); the
-#' FITTED effect estimate (RR / HR / CI) is not — it needs a regression over
-#' patient-level survival data — so this port returns the substrate plus the
-#' Minimum Detectable Relative Risk (MDRR): the smallest relative risk the study
-#' is powered to detect given its event count and exposure split.
-#'
-#' For a two-arm survival/Poisson comparison the log-RR standard error is
-#' \code{sqrt(1 / (D * p * (1 - p)))} where \code{D} is the total number of
-#' outcomes and \code{p} is the fraction of person-time in the target arm, so
-#' \code{MDRR = exp((z_alpha + z_beta) * se_logRR)} with \code{z_alpha} the
-#' (two-sided by default) type-I-error quantile and \code{z_beta} the power
-#' quantile. CRITICALLY, \code{D}, the target person-time and the comparator
-#' person-time are BANDED FIRST (the same \code{nfilter_band} the gate uses) and
-#' \code{p} + the MDRR are computed from those banded values; the MDRR is NA
-#' whenever any input is suppressed (below \code{nfilter_tab}, NA, or a zero
-#' person-time) — mirroring \code{\link{.omopAnalysisReconcileRatio}} so the
-#' released MDRR never rests on un-banded counts.
-#'
-#' Callers pass the RELEASED arm statistics of
-#' \code{\link{.omopCmReleasableArmStats}} (via
-#' \code{\link{.omopCmReleasedMdrr}}): \code{D} is
-#' \code{band(target outcomes) + band(comparator outcomes)}, never the band of
-#' the raw total, whose carry bit would reveal hidden arm information. Banding
-#' is idempotent, so re-banding released values here changes nothing.
-#'
+#' Release counts under the DataSHIELD small-cell rule
 #' @param outcomes Numeric; total released outcomes across both arms.
 #' @param target_days,comparator_days Numeric; released person-days per arm.
 #' @param alpha Numeric; type-I error (default 0.05).
@@ -356,16 +257,16 @@
 .omopCmMdrr <- function(outcomes, target_days, comparator_days,
                         alpha = 0.05, power = 0.80, two_sided = TRUE) {
   settings <- .omopDisclosureSettings()
-  bw  <- settings$nfilter_band
+
   thr <- settings$nfilter_tab
-  band_or_na <- function(x) {
+  count_or_na <- function(x) {
     x <- as.numeric(x)
-    v <- .bandCount(x, band_width = bw)
+    v <- as.numeric(x)
     if (is.na(x) || x < thr) NA_real_ else v
   }
-  D  <- band_or_na(outcomes)
-  td <- band_or_na(target_days)
-  cd <- band_or_na(comparator_days)
+  D  <- count_or_na(outcomes)
+  td <- count_or_na(target_days)
+  cd <- count_or_na(comparator_days)
   if (is.na(D) || is.na(td) || is.na(cd) || D <= 0) return(NA_real_)
   total <- td + cd
   if (total <= 0) return(NA_real_)
@@ -384,7 +285,7 @@
 #' count outcome occurrences (descendant-expanded outcome concept set). Self-gate
 #' BOTH arms before materialising. Return UN-GATED arm rows (persons / person_days
 #' / outcomes declared as count_cols) PLUS one mdrr row whose value is derived
-#' from the BANDED aggregates (NA when any input is suppressed). The fitted
+#' from the RELEASED aggregates (NA when any input is suppressed). The fitted
 #' RR/HR/CI is never computed.
 #'
 #' @return A \code{function(handle, ctx, params)} returning an aggregate frame.
@@ -428,16 +329,7 @@
     ta <- arm_row("target", cohorts$a)
     co <- arm_row("comparator", cohorts$b)
 
-    # MDRR is a SINGLE study-level value derived only from the RELEASED arm
-    # statistics (.omopCmReleasableArmStats): band(target outcomes) +
-    # band(comparator outcomes) and the banded person-days. It is carried as a
-    # COLUMN on BOTH arm rows (NOT a separate row) and is NA on both whenever
-    # EITHER arm is unsupported (its persons, outcome persons, outcomes or
-    # person-time below threshold): the old total-based MDRR rode on the
-    # surviving arm and constrained the suppressed arm's 1-2 outcome persons.
-    # The arm counts are declared (not pre-gated); the single gate bands them.
-    # Outcomes are recurrent events: their support is the number of distinct
-    # persons with an outcome, not the arm size.
+
     mdrr <- .omopCmReleasedMdrr(ta, co, alpha = alpha, power = power,
                                 two_sided = two_sided)
     ta$mdrr <- as.numeric(mdrr)
@@ -479,19 +371,7 @@
   !is.na(x) & x >= .omopDisclosureSettings()$nfilter_tab
 }
 
-#' The released statistics of one CohortMethod arm (standard route)
-#'
-#' One arm's persons, person-time and outcome count as the final gate releases
-#' them, or unavailable. The arm is releasable only when EACH of its own bases
-#' passes separately: its person population (\code{nfilter.subset} and
-#' \code{nfilter.tab}), its distinct outcome-contributing persons
-#' (\code{nfilter.tab}), its outcome count and its person-time (the gate's
-#' \code{nfilter.tab} count floor). A supported total over both arms is not
-#' enough: one arm with 13 outcome persons cannot carry another with 2. Every
-#' released value is banded with the gate's \code{nfilter.band}; derived study
-#' statistics (the MDRR) are computed from these values only. A later protected
-#' route substitutes its released protected arm components here.
-#'
+#' Release counts under the DataSHIELD small-cell rule
 #' @param arm List (or one-row frame) with \code{persons}, \code{person_days},
 #'   \code{outcomes} and \code{outcome_persons} (raw counts).
 #' @return List: \code{releasable} (logical) and the released \code{persons},
@@ -502,7 +382,7 @@
                       person_days = NA_real_, outcomes = NA_real_)
   if (!is.list(arm)) return(unavailable)
   settings <- .omopDisclosureSettings()
-  band_width <- settings$nfilter_band
+
   count_floor <- settings$nfilter_tab
   person_floor <- max(settings$nfilter_tab, settings$nfilter_subset)
   scalar <- function(x) {
@@ -522,29 +402,12 @@
   }
   list(
     releasable = TRUE,
-    persons = .bandCount(persons, band_width = band_width),
-    person_days = .bandCount(person_days, band_width = band_width),
-    outcomes = .bandCount(outcomes, band_width = band_width)
+    persons = as.numeric(persons),
+    person_days = as.numeric(person_days),
+    outcomes = as.numeric(outcomes)
   )
 }
 
-#' Total released outcomes of a two-arm comparison
-#'
-#' \code{band(target outcomes) + band(comparator outcomes)} when BOTH arms are
-#' separately releasable (\code{\link{.omopCmReleasableArmStats}}), else
-#' \code{NA}. It is never the band of the raw total.
-#'
-#' @param ta,co Raw arm counts (target, comparator).
-#' @return Numeric scalar or \code{NA_real_}.
-#' @keywords internal
-.omopCmSupportedOutcomes <- function(ta, co) {
-  target <- .omopCmReleasableArmStats(ta)
-  comparator <- .omopCmReleasableArmStats(co)
-  if (!isTRUE(target$releasable) || !isTRUE(comparator$releasable)) {
-    return(NA_real_)
-  }
-  target$outcomes + comparator$outcomes
-}
 
 #' MDRR of a two-arm comparison from its released arm statistics
 #'
@@ -647,7 +510,7 @@
 #' cumulative-WHERE / birth-date-splice idiom as \code{\link{.omopCmAttritionFn}},
 #' but materialise only the first and last counts (the intermediate steps are not
 #' needed for the ratio). Both counts are RAW distinct-person counts; the caller
-#' bands them (the ratio is reconciled via
+#' checks their support (the ratio is reconciled via
 #' \code{\link{.omopAnalysisReconcileRatio}}). The arm population is self-gated
 #' before any count is materialised.
 #'
@@ -656,7 +519,7 @@
 #' @param params Sanitized param literals (the same inclusion params cm_attrition
 #'   accepts).
 #' @return list(initial = <baseline persons>, final = <persons after last step>),
-#'   raw (un-banded) numerics.
+#'   raw (un-released) numerics.
 #' @keywords internal
 .omopCmAttritionEndpoints <- function(handle, cohort, params) {
   .assertMinPersons(handle = handle, sql = .sql_translate(paste0(
@@ -697,14 +560,14 @@
 #'     exactly as \code{\link{.omopCmResultFn}} does (descendant-expanded outcome
 #'     set, TAR window), then passed to \code{\link{.omopCmReleasedMdrr}}
 #'     VERBATIM — NA unless EACH arm is separately supported, and otherwise
-#'     computed from the released (banded) arm statistics only.
+#'     computed from the released (released) arm statistics only.
 #'   \item \strong{max_sdm}: \code{max(abs(SMD))} over
 #'     \code{\link{.omopTwoArmCovariateSmd}} (each SMD is already NA when either
 #'     arm is suppressed, so the max is over disclosure-safe SMDs only; NA when no
 #'     SMD survives).
 #'   \item \strong{attrition_fraction}: final-step persons / baseline persons
 #'     (per-arm endpoints from \code{\link{.omopCmAttritionEndpoints}}, summed
-#'     across arms), reconciled from BANDED counts via
+#'     across arms), reconciled from RELEASED counts via
 #'     \code{\link{.omopAnalysisReconcileRatio}} (NA when either endpoint is
 #'     suppressed).
 #'   \item \strong{shared_balance_pass} (the "ease" / shared-balance flag): the
@@ -716,8 +579,8 @@
 #' }
 #' The row carries BOTH arms' distinct-person counts (n_persons_target /
 #' n_persons_comparator) and their MIN (n_persons_min, the person_id_col), all
-#' declared as count_cols so the ONE gate bands them and DROPS the row unless BOTH
-#' arms meet nfilter.subset. No scalar rests on an un-banded count.
+#' declared as count_cols so the shared gate withholds the row unless BOTH
+#' arms meet nfilter.subset. No scalar rests on an un-released count.
 #'
 #' @return A \code{function(handle, ctx, params)} returning a one-row aggregate.
 #' @keywords internal
@@ -763,7 +626,7 @@
     mdrr <- .omopCmReleasedMdrr(ta, co, alpha = alpha, power = power,
                                 two_sided = two_sided)
 
-    # (b) max_sdm -- largest covariate imbalance over the banded-SMD kernel. Each
+    # (b) max_sdm -- largest covariate imbalance over the released-SMD kernel. Each
     # SMD is already NA where either arm is suppressed, so max(abs(.)) is over
     # disclosure-safe SMDs only; NA when none survives.
     bal <- .omopTwoArmCovariateSmd(handle, cohorts$a, cohorts$b,
@@ -777,7 +640,7 @@
     }
 
     # (c) attrition_fraction -- final/baseline persons summed across arms,
-    # reconciled from BANDED counts (NA when either endpoint is suppressed).
+    # reconciled from RELEASED counts (NA when either endpoint is suppressed).
     ea <- .omopCmAttritionEndpoints(handle, cohorts$a, params)
     eb <- .omopCmAttritionEndpoints(handle, cohorts$b, params)
     attr_initial <- sum(c(ea$initial, eb$initial), na.rm = TRUE)
@@ -801,7 +664,7 @@
     ps_auc    <- NA_real_
 
     # ONE row of scalars + the count basis each rests on. Both arms' distinct-
-    # person counts AND their MIN are declared count_cols: the gate bands them and
+    # person counts AND their MIN are declared count_cols: the gate suppresses them and
     # (gating on n_persons_min) DROPS the row unless BOTH arms meet nfilter.subset.
     n_min <- min(c(ta$persons, co$persons), na.rm = FALSE)
     data.frame(
@@ -992,42 +855,7 @@
   e
 }
 
-# --- Entry 4: cm.propensity_distribution (live in-session glm; PS substrate) --
-#
-# PLR-6-cm-propensity. The NEW canonical dsomop:cm.propensity_distribution: the
-# diagnostic substrate behind cm_diagnostics_summary's equipoise / ps_auc and the
-# PS-overlap plot. It ADDS a live analysis rather than overlaying a precomputed
-# OHDSI results id of its own (cm_diagnostics_summary is the live id that leaves
-# equipoise / ps_auc as NA and points here for the disclosure-safe summary). It is
-# the glm-summary-only path the task names explicitly for propensity scores: a
-# propensity model is FITTED in the server-side R session over a per-subject
-# covariate design matrix, and ONLY disclosure-safe aggregates leave R.
-#
-# THE R-IN-SESSION COMPUTE (.omopCmPropensityFn): over the scoped target +
-# comparator pair (ctx$scoped_cohorts) it (1) picks the top-K most prevalent
-# covariates over the POOLED pair (the same .omopCovariateSource family as the
-# PLR-5 / cm.covariate_balance kernels), (2) LOADS a per-subject binary design
-# matrix (one row per subject; a 0/1 column per covariate) plus a binary arm
-# label INTO R, (3) FITS stats::glm(arm ~ covariates, family = binomial) and
-# reads each subject's fitted propensity score, all IN-SESSION. Then it emits
-# ONLY: (a) the per-arm preference-score histogram on a FIXED [0,1] grid (count
-# per (arm, ps_bin)); (b) the equipoise fraction (share with PS in [0.3,0.7])
-# reconciled from BANDED counts; (c) the PS c-statistic / AUC scalar (Mann-Whitney
-# rank statistic = a model-separation summary). The score vector and the glm
-# coefficients are materialised in-session and DISCARDED — they never leave R.
-#
-# DISCLOSURE (PROPENSITY rule, verbatim): individual scores NEVER leave R — only
-# the gated decile/preference bands and the summary scalars. The frame is
-# unit="record", one row per (arm, ps_bin); person_count is the per-bin distinct-
-# person count (each subject lands in exactly one bin, so it IS a person count)
-# and is declared as BOTH the count column and the person_id_col, so the ONE
-# .omopAnalysisGate's GENERIC record branch suppresses any bin with < nfilter
-# persons and bands every surviving bin. The equipoise fraction is reconciled from
-# BANDED numerator/denominator via .omopAnalysisReconcileRatio (NA wherever either
-# is suppressed). The AUC scalar is NA'd in-fn when EITHER arm has < nfilter.subset
-# persons (an explicit non-frame guard, since a scalar cannot ride the per-row
-# gate) and rides only the surviving bin rows. Concepts drive covariate selection
-# by id; no *_source_value / free text is ever read.
+
 
 #' Resolve the top-K prevalent covariate concept ids over the pooled arm pair
 #'
@@ -1064,7 +892,7 @@
     handle$target_dialect)
   df <- .executeQuery(handle, sql)
   if (!is.data.frame(df) || nrow(df) == 0) return(integer(0))
-  df <- .omopBandedTopN(
+  df <- .omopCountTopN(
     df, support_cols = "n", top_n = top_k,
     key_cols = "covariate_id")
   ids <- suppressWarnings(as.integer(df$covariate_id))
@@ -1150,7 +978,7 @@
 # admission, the model is the intercept-only propensity model: every score is
 # the target-arm prevalence, the preference score is 0.5 for everyone, and the
 # released aggregates (per-arm bin counts, equipoise, AUC 0.5) carry nothing
-# beyond the banded arm sizes. It is never inferred from a failed admission (an
+# beyond the released arm sizes. It is never inferred from a failed admission (an
 # inadmissible arm vector) or from a failed fit: those release no model.
 .DSOMOP_PS_INTERCEPT_ONLY_CONTRACT <- "admitted_when_no_covariate_passes"
 
@@ -1248,8 +1076,8 @@
 #' LOAD the per-subject binary design matrix + arm label into R, FIT the propensity
 #' glm IN-SESSION, transform each score to a preference score, and bin onto a FIXED
 #' [0,1] grid. Emit per (arm, ps_bin) the distinct-person count (UN-gated: declared
-#' as the record-unit person basis so the ONE gate suppresses + bands it), plus the
-#' study-level equipoise fraction (reconciled from BANDED bin counts) and the AUC
+#' as the record-unit person basis so the ONE gate applies small-cell suppression to it), plus the
+#' study-level equipoise fraction (reconciled from RELEASED bin counts) and the AUC
 #' scalar (NA when either arm < nfilter.subset). Both arms are self-gated by
 #' \code{\link{.omopTwoPopCohorts}} before any rows are pulled. The score vector and
 #' glm coefficients are discarded — never released.
@@ -1311,7 +1139,7 @@
 
     # Per (arm, bin) distinct-person count. Each subject is in exactly one bin and
     # one arm, so person_count IS a distinct-person count (declared as the record-
-    # unit person basis; the ONE gate suppresses + bands it).
+    # unit person basis; the ONE gate applies small-cell suppression to it).
     key   <- paste(arm, bin, sep = "|")
     agg   <- tapply(seq_along(key), key, length)
     parts <- strsplit(names(agg), "|", fixed = TRUE)
@@ -1324,35 +1152,27 @@
     rows$bin_high     <- edges[rows$ps_bin + 1L]
     rows$person_count <- as.numeric(agg)
 
-    # NO-HINTS DROP: a bin whose distinct-person count is below the band width
-    # would survive the gate's small-cell suppression (>= nfilter.tab) only to be
-    # FLOORED to 0 by the band pass, surfacing a person_count == 0 row that leaks
-    # the EXISTENCE of a near-individual PS cell (raw count in
-    # [nfilter.tab, nfilter.band)) and its location on the [0,1] grid. Drop such
-    # bins here so no banded-to-0 row is ever emitted — the same fail-closed
-    # in-fn suppression the KM port applies to thin-tail bins, and the "no hints"
-    # policy .suppressSmallCounts documents. Bins with >= nfilter.band persons
-    # band to a non-zero multiple and flow through the gate unchanged.
-    drop_thr <- max(.omopDisclosureSettings()$nfilter_band,
+
+    drop_thr <- max(1L,
                     .omopDisclosureSettings()$nfilter_tab)
     rows <- rows[!is.na(rows$person_count) & rows$person_count >= drop_thr, ,
                  drop = FALSE]
     if (nrow(rows) == 0) return(data.frame())
 
     # 5) Equipoise fraction: share of ALL subjects with a preference score in
-    #    [0.3, 0.7], reconciled from BANDED counts so it never rests on un-banded
-    #    inputs. Numerator = banded equipoise persons, denominator = banded total;
+    #    [0.3, 0.7], reconciled from RELEASED counts so it never rests on un-released
+    #    inputs. Numerator = released equipoise persons, denominator = released total;
     #    .omopAnalysisReconcileRatio NAs it whenever either is suppressed.
     settings <- .omopDisclosureSettings()
-    bw  <- settings$nfilter_band
+
     thr <- settings$nfilter_tab
-    band_or_na <- function(x) {
+    count_or_na <- function(x) {
       x <- as.numeric(x)
-      v <- .bandCount(x, band_width = bw)
+      v <- as.numeric(x)
       if (is.na(x) || x < thr) NA_real_ else v
     }
-    n_equi  <- band_or_na(sum(pref >= 0.3 & pref <= 0.7))
-    n_total <- band_or_na(length(pref))
+    n_equi  <- count_or_na(sum(pref >= 0.3 & pref <= 0.7))
+    n_total <- count_or_na(length(pref))
     equipoise <- if (is.na(n_equi) || is.na(n_total) || n_total <= 0) {
       NA_real_
     } else {
@@ -1400,9 +1220,9 @@
     description = paste0("CohortMethod propensity-score distribution (live ",
                          "in-session): a propensity glm is FITTED in R over a ",
                          "per-subject covariate design matrix for a scoped ",
-                         "target+comparator pair, and ONLY a banded per-arm ",
+                         "target+comparator pair, and ONLY a released per-arm ",
                          "preference-score histogram, the equipoise fraction ",
-                         "(reconciled from banded counts) and the c-statistic / ",
+                         "(reconciled from released counts) and the c-statistic / ",
                          "AUC are released. Individual scores never leave R. ",
                          "unit=record; person_count is the gated distinct-person ",
                          "basis; AUC is NA when either arm is below threshold."),
@@ -1426,8 +1246,8 @@
     # unit="record": person_count is a per-(arm,bin) distinct-person count that can
     # rest on too few persons, so the gate's GENERIC record branch
     # (meta$adapter="diagnostic") gates it on its declared sibling person column
-    # (person_count itself) and bands it. The equipoise + auc scalars are derived
-    # from banded inputs / NA'd in-fn and ride the surviving bin rows.
+    # (person_count itself) and releases it. The equipoise + auc scalars are derived
+    # from released inputs / NA'd in-fn and ride the surviving bin rows.
     disclosure = .omopAnalysisDisclosure(
       unit          = "record",
       count_cols    = "person_count",
@@ -1549,40 +1369,7 @@
   c(0, width * seq_len(n_bins))
 }
 
-#' Build the cm_kaplan_meier_dist live compute fn (R-in-session KM curve)
-#'
-#' Over the scoped target+comparator pair (\code{ctx$scoped_cohorts}; both arms
-#' self-gated by \code{\link{.omopTwoPopCohorts}}), this COMPUTES a disclosure-safe
-#' Kaplan-Meier curve per arm entirely in the server-side R session:
-#' \enumerate{
-#'   \item build the per-subject \code{(arm, time, event)} frame for each arm
-#'     (\code{\link{.omopCmKmSubjectFrame}}) and LOAD it into R;
-#'   \item fit \code{survival::survfit(Surv(time, event) ~ arm)} on the pooled
-#'     frame (the in-session model the task mandates; its
-#'     \code{time/surv/n.risk/n.event/strata} validate the per-arm risk-set
-#'     bookkeeping);
-#'   \item BIN onto a fixed coarse grid (\code{\link{.omopCmKmBinEdges}}; monthly
-#'     by default), emitting ONE row per \code{(arm, time_bin)} with the at-risk
-#'     count at the bin start and the events summed within the bin — both counted
-#'     directly from the in-R per-subject frame (exact, censoring-aware), never the
-#'     raw survfit step vectors.
-#' }
-#' The released \code{survival_probability} is recomputed as the cumulative product
-#' of \code{1 - banded_events / banded_at_risk} over bins, NOT read from
-#' \code{survfit$surv}: it must rest only on the banded bin counts so it can never
-#' be differenced back to a raw KM step / individual event time. The frame is
-#' returned with the raw per-bin counts DECLARED (not pre-gated) for the single
-#' \code{\link{.omopAnalysisGate}}, after an explicit in-fn KM-curve disclosure
-#' pass (the non-frame survival_probability cannot be gated generically):
-#' \itemize{
-#'   \item bands \code{at_risk} and \code{events} per bin (the gate's own band pass
-#'     is idempotent over them);
-#'   \item NAs \code{survival_probability} for any bin whose banded \code{at_risk}
-#'     or banded \code{events} is NA-or-sub-threshold;
-#'   \item DROPS trailing thin-tail bins once banded \code{at_risk} falls below
-#'     \code{nfilter.subset} (no single-subject tail bins), per arm.
-#' }
-#'
+#' Release counts under the DataSHIELD small-cell rule
 #' @return A \code{function(handle, ctx, params)} returning an aggregate frame.
 #' @keywords internal
 .omopCmKaplanMeierFn <- function() {
@@ -1609,72 +1396,31 @@
     subj <- rbind(sa, sb)
     if (!is.data.frame(subj) || nrow(subj) == 0) return(data.frame())
 
-    # Fit the in-session KM model the task mandates. survfit is REQUIRED here (it
-    # is the template's in-R survival kernel); a missing package fails closed
-    # (empty frame) rather than emitting a half-computed curve. survfit$strata /
-    # $time / $n.risk / $n.event encode the per-arm risk sets we bin below.
-    if (!requireNamespace("survival", quietly = TRUE)) return(data.frame())
-    fit <- tryCatch(
-      survival::survfit(survival::Surv(time, event) ~ arm, data = subj),
-      error = function(e) NULL)
-    if (is.null(fit)) return(data.frame())
-
     edges <- .omopCmKmBinEdges(max(subj$time, na.rm = TRUE), time_unit)
     settings <- .omopDisclosureSettings()
-    bw  <- settings$nfilter_band
-    thr <- settings$nfilter_tab
-    sub_thr <- settings$nfilter_subset
-    band_or_na <- function(x) {
-      x <- as.numeric(x)
-      v <- .bandCount(x, band_width = bw)
-      if (is.na(x) || x < thr) NA_real_ else v
-    }
-
+    threshold <- max(settings$nfilter_tab, settings$nfilter_subset)
     rows <- list()
     for (arm in c("target", "comparator")) {
       af <- subj[subj$arm == arm, , drop = FALSE]
-      if (nrow(af) == 0) next
-      surv_prob <- 1
-      for (i in seq_len(length(edges) - 1L)) {
+      if (!nrow(af)) next
+      bins <- lapply(seq_len(length(edges) - 1L), function(i) {
         lo <- edges[i]; hi <- edges[i + 1L]
-        # at_risk at the bin START = subjects whose follow-up reaches lo; events
-        # = those with an event inside [lo, hi). Counted from the in-R per-subject
-        # frame (exact, censoring-aware), NOT survfit's raw step vectors.
-        at_risk_raw <- sum(af$time >= lo)
-        events_raw  <- sum(af$event == 1L & af$time >= lo & af$time < hi)
-        at_risk_b <- band_or_na(at_risk_raw)
-        events_b  <- band_or_na(events_raw)
-
-        # Trailing thin tail: once the banded at-risk set falls below
-        # nfilter.subset, this bin AND every later bin rests on a sub-threshold
-        # risk set -> DROP this bin (do not emit it) and stop emitting bins for
-        # this arm. Checked BEFORE appending so the boundary bin (the first below
-        # nfilter.subset) is never released: a risk set below the subset floor is
-        # not disclosure-safe even as a single tail bin, and emitting it would
-        # leak a small risk-set count whenever nfilter.subset > nfilter.tab (the
-        # gate's per-row companion suppression only enforces nfilter.tab).
-        if (is.na(at_risk_b) || at_risk_b < sub_thr) break
-
-        # KM step recomputed from the BANDED counts only (never survfit$surv): a
-        # released survival_probability rests solely on banded bin counts, so no
-        # per-time differencing can recover an individual's event time.
-        if (!is.na(events_b) && at_risk_b > 0) {
-          surv_prob <- surv_prob * (1 - events_b / at_risk_b)
-          sp_out <- surv_prob
-        } else {
-          sp_out <- NA_real_
-        }
-
-        rows[[length(rows) + 1L]] <- data.frame(
-          arm                  = arm,
-          time_bin             = i,
-          bin_start_days       = lo,
-          bin_end_days         = hi,
-          at_risk              = at_risk_raw,
-          events               = events_raw,
-          survival_probability = sp_out,
-          stringsAsFactors = FALSE)
-      }
+        in_bin <- af$time >= lo & af$time < hi
+        data.frame(arm = arm, time_bin = i, bin_start_days = lo,
+          bin_end_days = hi, at_risk = sum(af$time >= lo),
+          events = sum(af$event == 1L & in_bin),
+          censored = sum(af$event == 0L & in_bin),
+          remaining = sum(af$time >= hi), stringsAsFactors = FALSE)
+      })
+      bins <- do.call(rbind, bins)
+      bins <- bins[bins$at_risk > 0, , drop = FALSE]
+      # Successive risk sets also reveal censoring and remaining-person cells.
+      # Check that complete partition before releasing any bin of this arm.
+      cells <- unlist(bins[c("at_risk", "events", "censored", "remaining")],
+                      use.names = FALSE)
+      if (any(!is.finite(cells) | cells < 0 | (cells > 0 & cells < threshold))) next
+      bins$survival_probability <- cumprod(1 - bins$events / bins$at_risk)
+      rows[[length(rows) + 1L]] <- bins[, setdiff(names(bins), c("censored", "remaining")), drop = FALSE]
     }
     if (length(rows) == 0) return(data.frame())
     out <- do.call(rbind, rows)
@@ -1700,17 +1446,12 @@
 
   .omopAnalysisEntry(
     name        = name,
-    description = paste0("CohortMethod Kaplan-Meier curve (live, R-in-session): ",
-                         "per-arm survival over a scoped target+comparator pair, ",
-                         "computed by survival::survfit on the in-session ",
-                         "per-subject (time,event) frame and reported on a coarse ",
-                         "fixed time grid (monthly by default). Each (arm,bin) row ",
-                         "carries banded at-risk + event counts; ",
-                         "survival_probability is recomputed from the BANDED ",
-                         "counts (never the raw KM step), small-count bins are ",
-                         "NA'd and thin-tail bins dropped, so no individual event ",
-                         "time can be differenced. unit=record; at_risk is the ",
-                         "gated distinct-person companion."),
+    description = paste0("CohortMethod coarse Kaplan-Meier approximation: ",
+      "per-arm survival over a scoped target/comparator pair on a fixed time grid ",
+      "(monthly by default). At-risk and event counts are exact; probabilities ",
+      "are calculated from released counts. Every non-zero risk, event, censoring ",
+      "and remaining-person cell must meet the standard threshold, otherwise ",
+      "the complete arm is withheld. No exact event times are released."),
     domain      = "general",
     params      = list(
       list(name = "outcome_concept_id", type = "concept_id", required = FALSE,
@@ -1734,8 +1475,7 @@
       plot = list(type = "line", code = plot_code)
     ),
     dependencies = list(
-      tables = c("condition_occurrence", "concept"),
-      packages = "survival"),
+      tables = c("condition_occurrence", "concept")),
     disclosure = .omopAnalysisDisclosure(
       unit          = "record",
       count_cols    = c("at_risk", "events"),

@@ -1,36 +1,4 @@
-# Module: Unified Analysis Catalog
-#
-# A single backbone that unifies the three previously-divergent analysis
-# surfaces — the curated QueryLibrary SQL templates, the pre-computed Achilles
-# analytics, and the generic OHDSI result tables — behind ONE registry, ONE
-# fail-closed run path, and ONE disclosure gate.
-#
-# Why this exists: each surface had its own listing function, its own run
-# function, and (critically) its own divergent post-run disclosure pass:
-#   * QueryLibrary  : .query_exec()       -> .suppressSmallCounts on declared
-#                                            sensitive_fields + a person-count
-#                                            heuristic + strict-mode reject.
-#   * Achilles      : .achillesGetResults -> .suppressSmallCounts(count_value)
-#                                            + .achillesPersonGate (record gate).
-#   * OHDSI         : .ohdsiGetResults    -> .suppressSmallCounts(count_cols)
-#                                            + .ohdsiPersonGate.
-# The three gates implement the SAME per-patient invariant (a returned row must
-# rest on >= nfilter persons; distributions must rest on >= nfilter_dist values;
-# every count is small-cell suppressed then banded) by three different code
-# paths. This module funnels all three through .omopAnalysisGate(), so the
-# invariant lives in exactly one place.
-#
-# Live-compute ports: the Achilles catalog family no longer READS precomputed
-# achilles_results rows — every "dsomop:achilles.<id>" entry now computes its
-# metric live from the CDM (assembled from the pack_achilles_*.R registrars), and
-# the OHDSI families compute live wherever a single-site CDM metric is definable
-# (ohdsi_pack_*.R). The only catalog entries that still read a precomputed table
-# are OHDSI results with no single-site live definition (fitted-model PLP, cross-
-# site evidence-synthesis, and pure definition/settings reference tables).
-#
-# The catalog entry contract (see .omopAnalysisEntry) is deliberately uniform so
-# a future plotting layer (6b) and additional compute kinds can be added without
-# touching the run path or the gate.
+
 
 # --- Entry contract ----------------------------------------------------------
 
@@ -118,7 +86,7 @@
 #' @param count_cols Character vector of count-valued result columns.
 #' @param person_id_col Character; person identifier column, or NULL.
 #' @param dist_count_col Character vector; for distribution outputs, every
-#'   count-basis column that must clear \code{nfilter.dist}.
+#'   count-basis column that must clear \code{nfilter.tab}.
 #' @param min_max Logical; whether minimum/maximum outputs require protection.
 #' @param gate Character; disclosure-gate strategy.
 #' @keywords internal
@@ -208,15 +176,15 @@ omopAnalysisDisclosure <- function(unit = "person", count_cols = character(0),
                           gate = gate)
 }
 
-#' Reconcile a derived ratio over banded counts (for pack analysis entries)
+#' Reconcile a derived ratio over released counts (for pack analysis entries)
 #'
 #' Public re-export of \code{\link{.omopAnalysisReconcileRatio}} for record-unit
 #' pack \code{compute$fn}s that return a rate/percentage: recomputes it from the
-#' BANDED numerator+denominator (or NAs it when either is suppressed) so a raw
-#' ratio over banded counts is never released.
+#' RELEASED numerator+denominator (or NAs it when either is suppressed) so a raw
+#' ratio over released counts is never released.
 #'
 #' @inheritParams .omopAnalysisReconcileRatio
-#' @return \code{df} with banded counts and a reconciled (or NA) ratio column.
+#' @return \code{df} with released counts and a reconciled (or NA) ratio column.
 #' @export
 omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
                                        ratio_col, scale = 1) {
@@ -314,7 +282,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
 #' so the disclosure basis includes both the number of contributing values or
 #' records and the distinct-person count whenever both are declared. A large
 #' number of repeated records from a few people must never satisfy
-#' \code{nfilter_dist} by itself.
+#' \code{nfilter_tab} by itself.
 #'
 #' @param query Parsed QueryLibrary entry.
 #' @param count_cols Declared sensitive count columns.
@@ -445,10 +413,8 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
 .omopAnalysisQueryEntries <- function(handle) {
   queries <- .ql_load_queries()
   allowlist <- .ql_load_allowlist()
-  strict <- isTRUE(.omopDisclosureSettings()$query_strict)
   dialect <- tolower(handle$target_dialect %||% "")
   reviewed <- .dsomopToolsReviewedQueries()
-  tools_mode <- .dsomopToolsMode()
 
   entries <- list()
   for (qid in names(queries)) {
@@ -456,12 +422,12 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     safe_top_n <- .qlStripRawTopN(q$sql)
     query_sql <- safe_top_n$sql
     al <- allowlist[[qid]]
-    if (strict && is.null(al)) next
+    if (is.null(al)) next
     # Distribution templates are answered by reviewed, server-owned
     # replacements (see tools_auto.R) instead of their raw SQL.
     if (!is.null(reviewed[[qid]])) {
       entries[[paste0("dsomop:", qid)]] <- .dsomopToolsAutoEntry(
-        qid, q, reviewed[[qid]], tools_mode
+        qid, q, reviewed[[qid]]
       )
       next
     }
@@ -531,7 +497,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
                                  max_tables = if (scopable) 2L else 0L),
       mode  = if (identical(mode, "assign")) "assign" else "aggregate",
       meta  = list(adapter = "query", query_id = qid,
-                   inputs_df = q$inputs, strict = strict,
+                   inputs_df = q$inputs, strict = TRUE,
                    output_fields = as.character(q$outputs$field),
                    scope_column = scope_col,
                    post_gate_top_n = safe_top_n$post_gate_top_n,
@@ -615,14 +581,13 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
 #' @keywords internal
 .omopAnalysisOhdsiEntries <- function(handle) {
   registry <- .ohdsi_tool_registry()
-  strict <- isTRUE(.omopDisclosureSettings()$query_strict)
 
   entries <- list()
   for (tid in names(registry)) {
     tool <- registry[[tid]]
     for (tbl in tool$table_names) {
       contract <- tool$contracts[[tbl]]
-      if (strict && !identical(contract$release, "public")) next
+      if (!identical(contract$release, "public")) next
       name <- paste0("dsomop:ohdsi.", tid, ".", tbl)
       entries[[name]] <- .omopAnalysisEntry(
         name        = name,
@@ -743,7 +708,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
 #' \code{\link{.assertMinPersons}} on the scoped+filtered population BEFORE
 #' materialising, and returns an aggregate-only frame (no person key). Gender is
 #' translated to its concept name (translation default ON). \code{unit="person"}
-#' so the gate small-cell-suppresses and bands the returned counts.
+#' so the gate small-cell-suppresses and releases the returned counts.
 #'
 #' @param handle CDM handle (signature parity; not queried at build time).
 #' @return List with the single reference \code{omop_analysis_entry}.
@@ -807,7 +772,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
 # We do NOT depend on those packages: each entry computes its aggregate over OUR
 # connection with gated SQL, restricted to the SCOPED cohort (the cohort IS the
 # analysis population), and returns an aggregate-only frame that the ONE gate
-# (.omopAnalysisGate) small-cell-suppresses + bands. The cohort temp table the
+# (.omopAnalysisGate) small-cell-applies small-cell suppression to. The cohort temp table the
 # run path hands the fn via ctx$scoped_cohort always carries subject_id +
 # cohort_start_date (see .cohortMaterialize / .cohortFromTokenFrame), so
 # index-date-relative computations (incidence, time-to-event, follow-up,
@@ -1034,18 +999,15 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
 #' @param out_src Outcome source returned by `.omopOutcomeSource`, or NULL.
 #' @param tar_start,tar_end Integer TAR offsets.
 #' @param anchor_start,anchor_end Either `"start"` or `"end"`.
-#' @param horizon Public contribution horizon in days of protected releases
-#'   (NULL: the whole observed window).
 #' @return SQL for a derived person-level outcome substrate.
 #' @keywords internal
 .omopPersonOutcomeSubstrateSql <- function(handle, cohort, out_src,
                                            tar_start, tar_end,
                                            anchor_start = "start",
-                                           anchor_end = "end",
-                                           horizon = NULL) {
+                                           anchor_end = "end") {
   observed <- .omopObservedTarSql(handle, cohort, list(
     start = tar_start, end = tar_end, anchor_start = anchor_start,
-    anchor_end = anchor_end), horizon = horizon)
+    anchor_end = anchor_end))
   pdays <- .omopDateDiffDays(handle, "w.tar_hi", "w.tar_lo")
 
   outcomes <- "0"
@@ -1112,23 +1074,16 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
 #' canonical first cohort index; a person whose index lies in no observation
 #' period has no risk contribution, and a window that is empty after the
 #' intersection is omitted. Event eligibility and time must both use the
-#' returned \code{tar_lo}/\code{tar_hi}. Released person-time is additionally
-#' bounded by the public horizon (\code{.DSOMOP_RELEASE_TIME_CAP} days) in
-#' protected releases; internal fits may use the whole observed window.
+#' returned \code{tar_lo}/\code{tar_hi}.
 #'
 #' @param handle CDM handle.
 #' @param cohort Validated cohort table.
 #' @param tar List with \code{start}, \code{end} (integer day offsets) and
 #'   \code{anchor_start}, \code{anchor_end} ("start" or "end").
-#' @param horizon Protected releases pass their public contribution horizon
-#'   in days (\code{.DSOMOP_RELEASE_TIME_CAP}): the window becomes
-#'   \code{[tar_lo, min(tar_hi, tar_lo + horizon))}, so event eligibility and
-#'   person-time share the same bounded interval. \code{NULL} (internal
-#'   in-session fits) keeps the whole observed window.
 #' @return SQL for a derived table (subject_id, cohort_start_date,
 #'   cohort_end_date, tar_lo, tar_hi).
 #' @keywords internal
-.omopObservedTarSql <- function(handle, cohort, tar, horizon = NULL) {
+.omopObservedTarSql <- function(handle, cohort, tar) {
   first <- .omopFirstCohortEpisodeSql(handle, cohort)
   anchor <- function(value) {
     if (identical(value, "end")) "cohort_end_date" else "cohort_start_date"
@@ -1144,16 +1099,6 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
                          anchor(tar$anchor_end %||% "end"), ")")
   islands <- .omopObservationIslandsSql(handle)
   hi_expr <- "c.tar_hi"
-  if (!is.null(horizon)) {
-    horizon <- as.integer(horizon)
-    if (length(horizon) != 1L || is.na(horizon) || horizon < 1L) {
-      stop("The protected horizon must be a positive number of days.",
-           call. = FALSE)
-    }
-    capped <- paste0("DATEADD(day, ", horizon, ", c.tar_lo)")
-    hi_expr <- paste0("CASE WHEN ", capped, " < c.tar_hi THEN ", capped,
-                      " ELSE c.tar_hi END")
-  }
   paste0(
     "(SELECT c.subject_id, c.cohort_start_date, c.cohort_end_date, ",
     "c.tar_lo, ", hi_expr, " AS tar_hi FROM (",
@@ -1169,22 +1114,15 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
   )
 }
 
-#' Select top-N groups without exposing within-band rank
-#'
-#' Ordering directly by an exact support count lets callers vary `top_n` to
-#' learn rank differences that count banding was meant to hide. Rank on the
-#' same server-owned count bands used for release, then use only public group
-#' keys as deterministic tie-breakers. Returned counts remain untouched for the
-#' normal disclosure gate.
-#'
+#' Release counts under the DataSHIELD small-cell rule
 #' @param df Aggregate data frame.
 #' @param support_cols Count columns defining support.
 #' @param top_n Maximum number of rows.
 #' @param key_cols Public grouping columns used as stable tie-breakers.
-#' @param priority_cols Optional public columns ordered before banded support.
+#' @param priority_cols Optional public columns ordered before released support.
 #' @return A deterministically ordered subset of `df`.
 #' @keywords internal
-.omopBandedTopN <- function(df, support_cols, top_n, key_cols,
+.omopCountTopN <- function(df, support_cols, top_n, key_cols,
                             priority_cols = character(0)) {
   if (!is.data.frame(df) || nrow(df) == 0L) return(df)
   required <- unique(c(support_cols, key_cols, priority_cols))
@@ -1192,14 +1130,15 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     stop("Internal top-N contract is missing support or key columns.",
          call. = FALSE)
   }
+  df <- .suppressSmallCounts(df, support_cols)
+  if (!nrow(df)) return(df)
   top_n <- max(as.integer(top_n)[1], 1L)
-  band_width <- .omopDisclosureSettings()$nfilter_band
-  banded <- vapply(support_cols, function(col) {
-    vapply(as.numeric(df[[col]]), .bandCount, numeric(1),
-           band_width = band_width)
+
+  released <- vapply(support_cols, function(col) {
+    as.numeric(as.numeric(df[[col]]))
   }, numeric(nrow(df)))
-  if (is.null(dim(banded))) banded <- matrix(banded, ncol = 1L)
-  score <- apply(banded, 1L, function(x) {
+  released <- matrix(released, nrow = nrow(df), ncol = length(support_cols))
+  score <- apply(released, 1L, function(x) {
     if (all(is.na(x))) -Inf else max(x, na.rm = TRUE)
   })
   priorities <- lapply(priority_cols, function(col) df[[col]])
@@ -1247,7 +1186,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     stop("QueryLibrary top-N has no reviewed public support/key contract.",
          call. = FALSE)
   }
-  .omopBandedTopN(
+  .omopCountTopN(
     df, support_cols = support, top_n = top_n, key_cols = key_cols
   )
 }
@@ -1287,8 +1226,8 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
 
 #' Record the order contract of a raw analysis frame
 #'
-#' Rows ordered by a count before banding would reveal the order of counts
-#' that banding makes equal. QueryLibrary templates declare their order in SQL;
+#' Rows ordered by a count before small-cell suppression would reveal the order of counts
+#' that small-cell suppression makes equal. QueryLibrary templates declare their order in SQL;
 #' live Achilles frames are ordered by \code{count_value} when it does not
 #' increase. The released order is rebuilt from released values afterwards.
 #'
@@ -1455,19 +1394,13 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     df <- .executeQuery(handle, sql)
     if (!is.data.frame(df) || nrow(df) == 0) return(df)
 
-    # Both derived ratios — proportion = person_outcomes / persons_at_risk
-    # (cumulative incidence) and rate = person_outcomes / person_days — must be
-    # recomputed from BANDED inputs (or NA'd when a side is suppressed) so a raw
-    # high-precision ratio over banded counts can never re-derive an un-banded
-    # numerator. The shared numerator (person_outcomes) is banded ONCE here and
-    # used for BOTH ratios; the gate's own band pass over the count columns is
-    # idempotent on these already-banded values.
+
     settings <- .omopDisclosureSettings()
-    bw  <- settings$nfilter_band
+
     thr <- settings$nfilter_tab
     suppress <- function(raw) {
-      v <- vapply(as.numeric(raw), .bandCount, numeric(1), band_width = bw)
-      v[is.na(raw) | as.numeric(raw) < thr] <- NA_real_
+      v <- as.numeric(as.numeric(raw))
+      v[! .omopNonzeroSupport(as.numeric(raw), thr)] <- NA_real_
       v
     }
     b_outc <- suppress(df$person_outcomes)
@@ -1489,9 +1422,8 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     name        = name,
     description = paste0("Descriptive first-target-episode incidence: persons with an event ",
                          "over full-window person-days (no clean-period subtraction). ",
-                         "Recurrent event counts are separate; protected contribution caps ",
-                         "are not scientific risk-window limits. Ordinary time/rate ",
-                         "masking and protected contracts remain route-specific."),
+                         "Recurrent event counts are separate. Counts and derived rates ",
+                         "require complete supported strata under the nfilter rules."),
     domain      = "general",
     params      = list(
       list(name = "outcome_concept_id", type = "concept_id", required = FALSE,
@@ -1584,7 +1516,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
       handle$target_dialect)
 
     df <- .executeQuery(handle, sql)
-    .omopBandedTopN(df, support_cols = "subject_count", top_n = top_n,
+    .omopCountTopN(df, support_cols = "subject_count", top_n = top_n,
                     key_cols = "concept_id")
   }
 
@@ -1722,7 +1654,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
                         n_persons = integer(0),
                         stringsAsFactors = FALSE))
     }
-    qs <- stats::quantile(v, c(.10, .25, .5, .75, .90), names = FALSE, type = 7)
+    qs <- .omopDsBaseQuantiles(v, c(.10, .25, .5, .75, .90))
     data.frame(
       metric       = metric,
       count_value  = support$count_value,
@@ -1814,7 +1746,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
                         stringsAsFactors = FALSE))
     }
     # p10..p90 ONLY — NEVER native 0%/100% (those ARE min/max).
-    qs <- stats::quantile(v, c(.10, .25, .5, .75, .90), names = FALSE, type = 7)
+    qs <- .omopDsBaseQuantiles(v, c(.10, .25, .5, .75, .90))
     data.frame(
       metric       = "time_at_risk",
       count_value  = support$count_value,
@@ -2010,7 +1942,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
       handle$target_dialect)
 
     df <- .executeQuery(handle, sql)
-    .omopBandedTopN(df, support_cols = "subjects", top_n = top_n,
+    .omopCountTopN(df, support_cols = "subjects", top_n = top_n,
                     key_cols = c("concept_id", "position"))
   }
 
@@ -2044,7 +1976,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
 # kernels so the per-covariate prevalence (binary) and per-covariate continuous
 # statistics are produced identically wherever they appear (Table 1 reuses both).
 # Both kernels self-gate the scoped population BEFORE materialising and return an
-# aggregate-only frame the ONE gate (.omopAnalysisGate) then suppresses + bands.
+# aggregate-only frame the ONE gate (.omopAnalysisGate) then applies small-cell suppression to.
 
 #' Map a covariate domain code to its OMOP event table + concept/date columns
 #'
@@ -2087,7 +2019,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
 #' person count, so the gate's binary-prevalence coupling NAs \code{average}
 #' wherever \code{sum_value} is suppressed). Concepts are translated to their
 #' names (translation default ON). \code{unit="person"}: the returned count IS a
-#' distinct-person count, so small-cell suppression + banding fully gate it.
+#' distinct-person count, so small-cell suppression + small-cell suppression fully gate it.
 #'
 #' @param handle CDM handle.
 #' @param ctx Run-path ctx (carries \code{scoped_cohort}).
@@ -2122,14 +2054,14 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
 
   df <- .executeQuery(handle, sql)
   if (!is.data.frame(df) || nrow(df) == 0) return(df)
-  df <- .omopBandedTopN(df, support_cols = "sum_value", top_n = top_n,
+  df <- .omopCountTopN(df, support_cols = "sum_value", top_n = top_n,
                         key_cols = "covariate_id")
-  df$average <- NA_real_
+  df$average <- rep(NA_real_, nrow(df))
   df <- .omopAnalysisReconcileRatio(
     df, numerator_col = "sum_value", denominator_col = "cohort_size",
     ratio_col = "average", scale = 1
   )
-  df$domain <- as.character(domain_code %||% "0")
+  df$domain <- rep(as.character(domain_code %||% "0"), nrow(df))
   df
 }
 
@@ -2138,7 +2070,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
 #' Pulls one numeric value per (covariate, unit, person) into R and summarises
 #' each covariate x unit into a dist row: \code{count_value} (persons
 #' contributing), min/max (stripped by the gate), avg/sd, and
-#' p10/p25/median/p75/p90 (masked by the gate below nfilter_dist). snake_case
+#' p10/p25/median/p75/p90 (masked by the gate below nfilter_tab). snake_case
 #' column names so the gate's dist branch handles them. \code{value_kind}
 #' selects the value: \code{"value"} (measurement \code{value_as_number},
 #' requires a measurement/observation domain; values of one concept in
@@ -2170,9 +2102,9 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     # One numeric value per (covariate, unit, person): the per-person mean of
     # the concept's measurements in that unit, so each person contributes one
     # value to each covariate x unit distribution.
-    conv <- .omopReleaseUnitConversionSql(
-      src, .dsomopReleaseMeasurementScales(),
-      has_unit = .omopReleaseHasUnit(handle, src))
+    conv <- .omopUnitConversionSql(
+      src, .omopMeasurementConversions(),
+      has_unit = .omopHasMeasurementUnit(handle, src))
     per_person <- paste0(
       "SELECT e.", src$concept_col, " AS covariate_id, ", conv$unit,
       " AS unit_concept_id, e.", src$person_col,
@@ -2221,7 +2153,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
   parts <- split(raw, paste(raw$covariate_id, raw$unit_concept_id))
   rows <- lapply(parts, function(p) {
     v  <- p$v
-    qs <- stats::quantile(v, c(.10, .25, .5, .75, .90), names = FALSE, type = 7)
+    qs <- .omopDsBaseQuantiles(v, c(.10, .25, .5, .75, .90))
     data.frame(
       covariate_id   = p$covariate_id[1],
       covariate_name = p$covariate_name[1],
@@ -2240,7 +2172,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
   out <- do.call(rbind, rows)
   out$unit_order <- ifelse(is.na(out$unit_concept_id), -1,
                            out$unit_concept_id)
-  out <- .omopBandedTopN(out, support_cols = "n_persons", top_n = top_n,
+  out <- .omopCountTopN(out, support_cols = "n_persons", top_n = top_n,
                          key_cols = c("covariate_id", "unit_order"))
   out$unit_order <- NULL
   out
@@ -2250,7 +2182,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
 #'
 #' The binary demographic block shared by Table 1 / prevalence: one row per
 #' demographic level, \code{sum_value} = distinct persons in the scoped cohort at
-#' that level, \code{average} = proportion of the cohort. Age-group is banded into
+#' that level, \code{average} = proportion of the cohort. Age-group is released into
 #' decades from \code{year_of_birth} relative to the cohort index date. Gender /
 #' race / ethnicity are translated to concept names. \code{unit="person"}.
 #'
@@ -2319,7 +2251,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
 
   out <- do.call(rbind, parts)
   if (!is.data.frame(out) || nrow(out) == 0) return(data.frame())
-  out$average <- NA_real_
+  out$average <- rep(NA_real_, nrow(out))
   out <- .omopAnalysisReconcileRatio(
     out, numerator_col = "sum_value", denominator_col = "cohort_size",
     ratio_col = "average", scale = 1
@@ -2375,7 +2307,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     bin_parts <- Filter(Negate(is.null), bin_parts)
     binary <- if (length(bin_parts) > 0) do.call(rbind, bin_parts) else NULL
 
-    # Block 4 — comorbidity (Charlson) + age distributions (dist rows, clamped).
+    # Block 4 — comorbidity (Charlson) + age distributions (dsBase distribution summaries).
     como <- .omopComorbidityDistribution(handle, ctx, index_type = "charlson")
     aged <- .omopAgeDistribution(handle, ctx)
     dist_parts <- Filter(function(d) is.data.frame(d) && nrow(d) > 0,
@@ -2389,8 +2321,8 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     # sum_value the UNIFIED person-basis column across both populations (binary =
     # prevalence numerator; dist = distinct contributing persons) and pre-apply
     # the dist disclosure controls here so the dist rows are already gate-
-    # consistent under the person branch: strip min/max, mask sub-nfilter_dist
-    # stats, and band count_value in-fn (the gate then suppresses+bands sum_value
+    # consistent under the person branch: strip min/max, mask sub-nfilter_tab
+    # stats, and release count_value in-fn (the gate then suppresses sum_value
     # uniformly). No row is left with an NA in the single gated column.
     if (!is.null(dist)) {
       if (!all(c("count_value", "n_persons") %in% names(dist))) {
@@ -2398,8 +2330,8 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
              call. = FALSE)
       }
       settings <- .omopDisclosureSettings()
-      nfd <- settings$nfilter_dist %||% 10L
-      bw  <- settings$nfilter_band
+      nfd <- settings$nfilter_tab %||% 3L
+
       thr <- settings$nfilter_tab
       value_count <- suppressWarnings(as.numeric(dist$count_value))
       person_count <- suppressWarnings(as.numeric(dist$n_persons))
@@ -2411,15 +2343,13 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
       small <- is.na(value_count) | is.na(person_count) |
         value_count < nfd | person_count < nfd
       if (any(small)) dist[small, stat_cols] <- NA_real_
-      # Unified distinct-person basis plus a separately banded value/episode
+      # Unified distinct-person basis plus a separately released value/episode
       # count. n_persons is internal and is dropped by all_cols below.
-      dist$sum_value <- vapply(person_count, .bandCount,
-                               numeric(1), band_width = bw)
-      dist$count_value <- vapply(value_count, .bandCount,
-                                 numeric(1), band_width = bw)
+      dist$sum_value <- as.numeric(person_count)
+      dist$count_value <- as.numeric(value_count)
       dist$sum_value[is.na(person_count) | person_count < thr] <- NA_real_
       dist$count_value[is.na(value_count) | value_count < thr] <- NA_real_
-      dist$average <- NA_real_
+      dist$average <- rep(NA_real_, nrow(dist))
       dist$characteristic <- dist$metric
       dist$level <- dist$metric
       dist$unit <- "dist"
@@ -2446,7 +2376,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
                          "gender / age-group / race / ethnicity prevalence, ",
                          "top condition- and drug-group prevalence (unit=person), ",
                          "and Charlson-comorbidity / age distributions ",
-                         "(unit=dist, clamped). Mixed-unit rows."),
+                         "(unit=dist, dsBase summaries). Mixed-unit rows."),
     domain      = "person",
     params      = list(
       list(name = "top_n_condition", type = "int", required = FALSE,
@@ -2572,7 +2502,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     description = paste0("Per-covariate count and avg/sd/median/p10-p90 over the ",
                          "scoped cohort: measurement value distributions, age, ",
                          "or time-in-cohort. Min/max stripped; stats below ",
-                         "nfilter_dist masked."),
+                         "nfilter_tab masked."),
     domain      = "general",
     params      = list(
       list(name = "metric", type = "enum", required = FALSE,
@@ -2666,7 +2596,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
                       n_persons = integer(0),
                       stringsAsFactors = FALSE))
   }
-  qs <- stats::quantile(v, c(.10, .25, .5, .75, .90), names = FALSE, type = 7)
+  qs <- .omopDsBaseQuantiles(v, c(.10, .25, .5, .75, .90))
   data.frame(
     metric       = paste0(index_type, "_index"),
     count_value  = length(v),
@@ -2707,7 +2637,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
                       n_persons = integer(0),
                       stringsAsFactors = FALSE))
   }
-  qs <- stats::quantile(v, c(.10, .25, .5, .75, .90), names = FALSE, type = 7)
+  qs <- .omopDsBaseQuantiles(v, c(.10, .25, .5, .75, .90))
   data.frame(
     metric = "age", count_value = support$count_value,
     n_persons = support$n_persons,
@@ -2741,7 +2671,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
                       n_persons = integer(0),
                       stringsAsFactors = FALSE))
   }
-  qs <- stats::quantile(v, c(.10, .25, .5, .75, .90), names = FALSE, type = 7)
+  qs <- .omopDsBaseQuantiles(v, c(.10, .25, .5, .75, .90))
   data.frame(
     metric = "time_in_cohort", count_value = support$count_value,
     n_persons = support$n_persons,
@@ -2776,8 +2706,8 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     description = paste0("Distribution of a dsOMOP component-burden ",
                          "approximation labelled by Charlson / DCSI / CHADS2 / ",
                          "CHA2DS2-VASc / HFRS. It is not equivalent to OHDSI ",
-                         "FeatureExtraction. Min/max clamped; stats below ",
-                         "nfilter_dist masked."),
+                         "FeatureExtraction. Exact extrema are unavailable; support below ",
+                         "nfilter_tab masked."),
     domain      = "condition",
     params      = list(
       list(name = "index_type", type = "enum", required = FALSE,
@@ -2873,24 +2803,23 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
           stringsAsFactors = FALSE)
       # Pre-strip the continuous block so the person-unit gate (which does NOT
       # run the dist mask) still releases gate-consistent stats: mask sub-
-      # nfilter_dist rows' stats (min/max already absent here) and band the
-      # count in-fn (the gate bands sum_value; keep count_value consistent).
+      # nfilter_tab rows' stats and keep both support-count fields consistent.
       settings <- .omopDisclosureSettings()
-      nfd <- settings$nfilter_dist %||% 10L
-      bw  <- settings$nfilter_band
+      nfd <- settings$nfilter_tab %||% 3L
+
       thr <- settings$nfilter_tab
       sc <- c("avg_value", "stdev_value", "p10_value", "p25_value",
               "median_value", "p75_value", "p90_value")
       raw_count <- suppressWarnings(as.numeric(cont_out$count_value))
       small <- !is.na(raw_count) & raw_count < nfd
       if (any(small)) cont_out[small, sc] <- NA_real_
-      banded <- vapply(raw_count, .bandCount, numeric(1), band_width = bw)
-      banded[is.na(raw_count) | raw_count < thr] <- NA_real_
-      cont_out$count_value <- banded
-      cont_out$sum_value <- banded
-      # min_count is user-controlled, so apply it only to the already-banded
+      released <- as.numeric(raw_count)
+      released[is.na(raw_count) | raw_count < thr] <- NA_real_
+      cont_out$count_value <- released
+      cont_out$sum_value <- released
+      # min_count is user-controlled, so apply it only to the already-released
       # support count; otherwise repeated calls can binary-search an exact N.
-      keep <- !is.na(banded) & banded >= (min_count %||% 0)
+      keep <- !is.na(released) & released >= (min_count %||% 0)
       cont_out <- cont_out[keep, , drop = FALSE]
       if (nrow(cont_out) == 0L) cont_out <- NULL
     }
@@ -2966,8 +2895,8 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
 
     # Per-person outcome status (1 if >= 1 outcome record at/after index, else 0),
     # then per-(covariate, outcome-status) distinct-person prevalence. Both group
-    # sizes are distinct-person counts (unit="person"), so the gate suppresses +
-    # bands them and couples the proportion to the suppressed numerator.
+    # sizes are distinct-person counts (unit="person"). The gate checks both
+    # cells and derives the proportion only from released counts.
     cohort_person <- paste0(
       "(SELECT subject_id, MIN(cohort_start_date) AS cohort_start_date FROM ",
       cohort, " GROUP BY subject_id)"
@@ -3003,13 +2932,13 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     # kept covariate are retained so the scatter pairs are complete.
     if (length(unique(df$covariate_id)) > top_n) {
       ord <- stats::aggregate(sum_value ~ covariate_id, data = df, FUN = max)
-      ord <- .omopBandedTopN(
+      ord <- .omopCountTopN(
         ord, support_cols = "sum_value", top_n = top_n,
         key_cols = "covariate_id")
       keep_ids <- ord$covariate_id
       df <- df[df$covariate_id %in% keep_ids, , drop = FALSE]
     }
-    df$average <- NA_real_
+    df$average <- rep(NA_real_, nrow(df))
     df <- .omopAnalysisReconcileRatio(
       df, numerator_col = "sum_value", denominator_col = "group_size",
       ratio_col = "average", scale = 1
@@ -3058,7 +2987,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
 # independently re-gated cohort temp tables; see .omopAnalysisResolveScopePair)
 # rather than folding into one cohort. Each fn reads that pair, self-gates BOTH
 # arms BEFORE materialising, and returns an aggregate-only frame the ONE gate
-# (.omopAnalysisGate) then suppresses + bands. No entry registers its own gate.
+# (.omopAnalysisGate) then applies small-cell suppression to. No entry registers its own gate.
 
 #' Resolve, OHDSI-normalise, and self-gate a two-population analysis
 #'
@@ -3158,11 +3087,11 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
 #' \code{(p1 - p2) / sqrt((p1 (1 - p1) + p2 (1 - p2)) / 2)} (the classic
 #' Cohen-style SMD on the pooled binomial SD). Computed elementwise; returns
 #' \code{NA} where either prevalence is \code{NA} (a suppressed arm) or the
-#' pooled SD is zero. Both prevalences MUST already be derived from BANDED
-#' counts so the SMD never rests on un-banded inputs.
+#' pooled SD is zero. Both prevalences MUST already be derived from RELEASED
+#' counts so the SMD never rests on un-released inputs.
 #'
-#' @param p1 Numeric vector; prevalence in arm 1 (from banded counts).
-#' @param p2 Numeric vector; prevalence in arm 2 (from banded counts).
+#' @param p1 Numeric vector; prevalence in arm 1 (from released counts).
+#' @param p2 Numeric vector; prevalence in arm 2 (from released counts).
 #' @return Numeric vector of SMDs (NA where either side is suppressed).
 #' @keywords internal
 .omopBinarySmd <- function(p1, p2) {
@@ -3173,19 +3102,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
   smd
 }
 
-#' Per-covariate two-arm prevalence + SMD over banded counts (shared kernel)
-#'
-#' The compute kernel shared by \code{char.risk_factor_smd} and
-#' \code{cm.covariate_balance}: for each concept in the chosen domain it counts
-#' distinct persons in arm A and arm B of the scoped cohort pair, BANDS each arm
-#' count + each arm size, recomputes each arm's prevalence from the banded
-#' numerator / banded arm size, and computes the SMD from those banded
-#' prevalences. Both arm counts are returned (and declared as the entry's
-#' \code{count_cols}) so the ONE gate drops any covariate where EITHER arm is
-#' below threshold (require both group N >= nfilter) and its idempotent band pass
-#' is consistent with the in-fn banding; the SMD is already NA wherever an arm is
-#' suppressed. Concepts are translated to names (translation default ON).
-#'
+#' Release counts under the DataSHIELD small-cell rule
 #' @param handle CDM handle.
 #' @param cohort_a,cohort_b Validated arm cohort temp tables.
 #' @param domain_code Character/int domain selector.
@@ -3224,11 +3141,11 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
   }
 
   settings <- .omopDisclosureSettings()
-  bw  <- settings$nfilter_band
+
   thr <- settings$nfilter_tab
-  band <- function(x) {
-    v <- vapply(as.numeric(x), .bandCount, numeric(1), band_width = bw)
-    v[is.na(as.numeric(x)) | as.numeric(x) < thr] <- NA_real_
+  release_count <- function(x) {
+    v <- as.numeric(as.numeric(x))
+    v[! .omopNonzeroSupport(as.numeric(x), thr)] <- NA_real_
     v
   }
 
@@ -3239,13 +3156,13 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     c(da$covariate_id, db$covariate_id))
   a_cnt <- stats::setNames(da$sum_value, da$covariate_id)
   b_cnt <- stats::setNames(db$sum_value, db$covariate_id)
-  a_n <- band(if (nrow(da) > 0) da$arm_n[1] else 0L)
-  b_n <- band(if (nrow(db) > 0) db$arm_n[1] else 0L)
+  a_n <- release_count(if (nrow(da) > 0) da$arm_n[1] else 0L)
+  b_n <- release_count(if (nrow(db) > 0) db$arm_n[1] else 0L)
 
   a_raw <- as.numeric(a_cnt[as.character(ids)]); a_raw[is.na(a_raw)] <- 0
   b_raw <- as.numeric(b_cnt[as.character(ids)]); b_raw[is.na(b_raw)] <- 0
-  a_b <- band(a_raw)
-  b_b <- band(b_raw)
+  a_b <- release_count(a_raw)
+  b_b <- release_count(b_raw)
   pa <- a_b / a_n; pa[is.na(a_b) | is.na(a_n) | a_n == 0] <- NA_real_
   pb <- b_b / b_n; pb[is.na(b_b) | is.na(b_n) | b_n == 0] <- NA_real_
 
@@ -3258,7 +3175,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     b_average      = pb,
     smd            = .omopBinarySmd(pa, pb),
     stringsAsFactors = FALSE)
-  out <- .omopBandedTopN(
+  out <- .omopCountTopN(
     out, support_cols = c("a_sum_value", "b_sum_value"), top_n = top_n,
     key_cols = "covariate_id")
   names(out)[names(out) == "a_sum_value"] <- paste0(a_label, "_sum_value")
@@ -3293,7 +3210,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
 
     # Distinct-person counts of the three MUTUALLY EXCLUSIVE overlap regions,
     # each a COUNT(DISTINCT subject_id) over a set predicate, returned LONG (one
-    # count per row) so the ONE gate suppresses + bands each region. Banding
+    # count per row) so the ONE gate applies small-cell suppression to each region. Small-cell suppression
     # alone does not stop arithmetic: a redundant union row ('either') next to
     # its parts used to pin a suppressed region (54 A-only, 54 B-only and 2 in
     # both released 50 / 50 / either 110, so both = 110 - 54 - 54 = 2). The
@@ -3326,7 +3243,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     name        = name,
     description = paste0("Distinct-person overlap of two scoped populations: ",
                          "the three disjoint regions both / A-only / B-only. ",
-                         "unit=person; every region is suppressed + banded. ",
+                         "unit=person; every region is suppressed + released. ",
                          "The redundant union is not released (it would pin ",
                          "a suppressed region); sum the released regions ",
                          "for it."),
@@ -3369,8 +3286,8 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     domain <- params$domain_code %||% "0"
     top_n  <- as.integer(params$top_n %||% "50")
     # Arm A = cases (the target/outcome population); arm B = non-cases (the
-    # comparison population). Both arm counts are banded, both prevalences are
-    # recomputed from banded inputs, and the SMD is NA wherever either arm is
+    # comparison population). Both arm counts are released, both prevalences are
+    # recomputed from released inputs, and the SMD is NA wherever either arm is
     # suppressed (computed inside the shared kernel).
     out <- .omopTwoArmCovariateSmd(handle, cohorts$a, cohorts$b,
                                    domain_code = domain, top_n = top_n,
@@ -3439,7 +3356,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     top_n  <- as.integer(params$top_n %||% "50")
     # Arm A = target, arm B = comparator. BEFORE-matching balance only (the
     # federation runs no PS model / matching, so there is no honest "after"
-    # column). Std-mean-diff is recomputed from banded inputs in the shared
+    # column). Std-mean-diff is recomputed from released inputs in the shared
     # kernel; both arm counts are gated.
     .omopTwoArmCovariateSmd(handle, cohorts$a, cohorts$b,
                             domain_code = domain, top_n = top_n,
@@ -3452,7 +3369,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     description = paste0("Per-covariate distinct-person prevalence per group and ",
                          "standardized mean difference (BEFORE matching) over a ",
                          "target + comparator scoped pair. unit=person; both ",
-                         "groups gated; SMD recomputed from banded inputs."),
+                         "groups gated; SMD recomputed from released inputs."),
     domain      = "general",
     params      = list(
       list(name = "domain_code", type = "enum", required = FALSE, default = "0",
@@ -3554,8 +3471,8 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     .omopCmDiagnosticsSummaryCanonicalEntry(),
     # Live R-in-session Kaplan-Meier curve (cm_kaplan_meier_dist twin): a coarse
     # fixed-grid per-arm survival curve fit by survival::survfit over the scoped
-    # pair, with banded at-risk/event counts and a survival_probability rebuilt
-    # from those banded counts. Like cm.mdrr it returns a gate-safe empty frame
+    # pair, with released at-risk/event counts and a survival_probability rebuilt
+    # from those released counts. Like cm.mdrr it returns a gate-safe empty frame
     # un-scoped, so it is appended here (after the forcing pass) to keep its
     # builder's requires_cohort = FALSE.
     .omopCmKaplanMeierCanonicalEntry(),
@@ -4277,9 +4194,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
 #' @return Named list of \code{omop_analysis_entry} objects keyed by name.
 #' @keywords internal
 .omopAnalysisRegistry <- function(handle, force = FALSE) {
-  tools_mode <- .dsomopToolsMode()
-  if (!is.null(handle$analysis_catalog) && !force &&
-      identical(handle$analysis_catalog_mode, tools_mode)) {
+  if (!is.null(handle$analysis_catalog) && !force) {
     return(handle$analysis_catalog)
   }
 
@@ -4304,8 +4219,8 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
 
   .omopAnalysisWarnDeps(handle, entries)
 
+  entries <- .omopAttachReleaseDecisions(entries)
   handle$analysis_catalog <- entries
-  handle$analysis_catalog_mode <- tools_mode
   entries
 }
 
@@ -4383,7 +4298,8 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     name = character(0), domain = character(0), adapter = character(0),
     mode = character(0), unit = character(0), description = character(0),
     params = character(0), cdm_version = character(0),
-    disclosure_class = character(0), protection_route = character(0),
+    classification = character(0), dsbase_equivalent = character(0), reason = character(0),
+    disclosure_class = character(0), release_rule = character(0),
     disclosive = logical(0),
     availability = character(0),
     accepts_cohort = logical(0),
@@ -4394,6 +4310,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
 
   rows <- list()
   for (e in registry) {
+    if (identical(e$name, "dsomop:dqd.checks") && !.dqdEnabled()) next
     if (!is.null(domain) && !identical(tolower(e$domain), tolower(domain))) next
     rows[[length(rows) + 1L]] <- data.frame(
       name           = e$name,
@@ -4404,8 +4321,11 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
       description    = substr(e$description, 1, 200),
       params         = .omopAnalysisParamSummary(e$params),
       cdm_version    = e$meta$cdm_version %||% NA_character_,
+      classification = e$disclosure$classification,
+      dsbase_equivalent = e$disclosure$dsbase_equivalent,
+      reason = e$disclosure$rationale,
       disclosure_class = e$disclosure$class,
-      protection_route = e$disclosure$protection,
+      release_rule = e$disclosure$release_rule,
       disclosive = e$disclosure$disclosive,
       availability = e$meta$availability %||% "supported",
       accepts_cohort = isTRUE(e$scope$accepts_cohort),
@@ -4451,19 +4371,14 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     pack_contract_version = e$meta$pack_contract_version,
     output_contract = e$meta$output_contract,
     pooling_contract = e$meta$pooling_contract,
-    # Protected releases (tools_release.R): how 2.10.3 clients pool their
-    # signed components. NULL for every other entry and in standard mode.
-    release_pooling = e$meta$release_pooling,
     # Inert client-side plot recipe (type + a deparsed function(df, params) string).
     # The server NEVER evaluates this; the client renders it locally on the
     # already-gated aggregate. NULL for analyses without a plot.
     plot        = e$compute$plot
   )
-  # Reviewed community-tool questions (tools_auto.R) answer with the shape of
-  # the server's protection mode; only they carry it, so the metadata of every
-  # other entry is unchanged.
+  # Reviewed community questions expose their fixed output shape and estimand.
   if (identical(e$meta$adapter, "tools_auto")) {
-    out$tools <- list(mode = e$meta$tools_mode, shape = e$meta$tools_shape,
+    out$tools <- list(shape = e$meta$tools_shape,
                       estimand = e$meta$tools_spec$value_label)
   }
   out
@@ -4888,37 +4803,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
 
 # --- The single fail-closed disclosure gate ----------------------------------
 
-#' THE unified per-patient disclosure gate for every analysis result
-#'
-#' This is the single funnel that replaces the three divergent post-run passes
-#' (\code{.query_exec}'s person heuristic, \code{.achillesPersonGate},
-#' \code{.ohdsiPersonGate}). It generalises them by the entry's declared
-#' disclosure \code{unit}:
-#' \describe{
-#'   \item{\code{"person"}}{The count columns ARE person counts. Small-cell
-#'     suppress them (\code{\link{.suppressSmallCounts}}): rows with any person
-#'     count below \code{nfilter.tab} are dropped.}
-#'   \item{\code{"record"}}{The count columns count records/events, so a large
-#'     count can still rest on too few persons. Require a COMPANION
-#'     \code{COUNT(DISTINCT person_id)} over the SAME strata and drop rows whose
-#'     person basis is below \code{nfilter.subset}. The companion is provided by
-#'     the originating gate: Achilles -> \code{\link{.achillesPersonGate}};
-#'     OHDSI -> \code{\link{.ohdsiPersonGate}}; SQL -> the declared
-#'     \code{person_id_col} (a sibling person-count column). With NO provable
-#'     person basis, REJECT in strict mode (reusing the \code{query_strict}
-#'     policy) and pass through (cell-suppressed only) otherwise.}
-#'   \item{\code{"dist"}}{Distribution rows: mask summary statistics below
-#'     \code{nfilter_dist} and never release min/max (clamp). For Achilles this
-#'     is already done by \code{\link{.achillesGetDistributions}}; the gate
-#'     re-asserts the \code{nfilter_dist} mask and strips any min/max columns
-#'     that slipped through.}
-#' }
-#' Finally — for EVERY unit — every count column is small-cell suppressed and
-#' then \code{\link{.bandCount}}-banded (the universal differencing defence), so
-#' a count that survives is never released at 1-person resolution. Columns named
-#' like \code{*_source_value} / \code{*_source_concept_id} are dropped up front:
-#' they are treated as nonexistent regardless of how an adapter produced them.
-#'
+#' Release counts under the DataSHIELD small-cell rule
 #' @param handle CDM handle (needed for the record-unit companion gates).
 #' @param df Data frame produced by the entry's compute step.
 #' @param entry The catalog entry (supplies disclosure spec + adapter meta).
@@ -4935,7 +4820,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     if (!is.data.frame(df) || !identical(names(df), expected) || !is.numeric(df$n_persons))
       stop("Achilles output violates its reviewed release schema.", call. = FALSE)
     s <- .omopDisclosureSettings()
-    df <- df[is.finite(df$n_persons) & df$n_persons >= max(s$nfilter_subset, s$nfilter_tab), , drop = FALSE]
+    df <- .omopWholeTable(df, .omopNonzeroSupport(df$n_persons, max(s$nfilter_subset, s$nfilter_tab)))
     # Database drivers infer count/identifier types differently for absent and
     # suppressed groups. Empty answer types must not reveal that distinction.
     if (!nrow(df)) return(.omopAchillesCompleteEmpty(dist))
@@ -4952,7 +4837,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     s <- .omopDisclosureSettings()
     for (basis in bases) {
       if (!is.numeric(df[[basis]])) stop("QueryLibrary person support must be numeric.", call. = FALSE)
-      df <- df[is.finite(df[[basis]]) & df[[basis]] >= max(s$nfilter_subset, s$nfilter_tab), , drop = FALSE]
+      df <- .omopWholeTable(df, .omopNonzeroSupport(df[[basis]], max(s$nfilter_subset, s$nfilter_tab)))
     }
   }
   if (identical(entry$meta$adapter, "querylibrary_catalogue") &&
@@ -4962,11 +4847,17 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
         !all(vapply(df[entry$disclosure$count_cols], is.numeric, logical(1))))
       stop("QueryLibrary output violates its reviewed release schema.", call. = FALSE)
     s <- .omopDisclosureSettings()
-    df <- df[is.finite(df$n_persons) & df$n_persons >= max(s$nfilter_subset, s$nfilter_tab), , drop = FALSE]
+    df <- .omopWholeTable(df, .omopNonzeroSupport(df$n_persons, max(s$nfilter_subset, s$nfilter_tab)))
   }
   disc <- entry$disclosure
+  # A non-zero record/statistic cell cannot borrow a zero person basis.
+  bases <- intersect(unique(c(disc$person_id_col, disc$dist_count_col)), names(df))
+  measures <- intersect(disc$count_cols, names(df))
+  for (basis in bases) for (measure in measures) {
+    if (any(is.na(df[[basis]]) | (df[[basis]] == 0 & df[[measure]] > 0), na.rm = TRUE))
+      return(df[FALSE, , drop = FALSE])
+  }
   settings <- .omopDisclosureSettings()
-  strict <- isTRUE(settings$query_strict)
 
   # source_value / source_concept_id columns are treated as nonexistent.
   drop_cols <- names(df)[grepl("_source_value$", names(df), ignore.case = TRUE) |
@@ -4984,7 +4875,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     if (length(count_cols) > 0) {
       df <- .categorySupportGate(df, count_cols)
       df <- .suppressSmallCounts(df, count_cols)
-    } else if (strict) {
+    } else {
       stop("Disclosive: analysis '", entry$name, "' returns no identifiable ",
            "person-count column to gate on (strict mode).", call. = FALSE)
     }
@@ -5029,19 +4920,17 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
         df <- .categorySupportGate(df, person_col)
         df <- .suppressSmallCounts(df, person_col)
         df <- .suppressSmallCounts(df, count_cols)
-      } else if (strict) {
+      } else {
         # No provable person basis -> reject (reuse query_strict policy).
         stop("Disclosive: analysis '", entry$name, "' has no provable ",
              "distinct-person basis for its record counts (strict mode).",
              call. = FALSE)
-      } else {
-        df <- .suppressSmallCounts(df, count_cols)
       }
     }
 
   } else if (identical(unit, "dist")) {
     # Distribution rows: drop small-count rows, mask summary stats below
-    # nfilter_dist, and never release min/max. In addition to the explicit
+    # nfilter_tab, and never release min/max. In addition to the explicit
     # adapter contract, recognize conventional snake_case and camelCase names
     # so external packs fail closed rather than leaking an undeclared statistic.
     if (length(count_cols) > 0) {
@@ -5080,7 +4969,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
 
       # Match every explicitly declared distribution basis. QueryLibrary
       # statistics generally declare a record/value count AND n_persons: both
-      # must clear nfilter_dist because repeated longitudinal rows from a few
+      # must clear nfilter_tab because repeated longitudinal rows from a few
       # people are not independent disclosure units. Third-party entries that
       # do not declare a basis retain the conventional single-column fallback.
       declared_basis <- disc$dist_count_col %||% character(0)
@@ -5099,15 +4988,15 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
 
       if (length(mask_cols) > 0L) {
         if (!basis_complete || length(basis_cols) == 0L) {
-          df[, mask_cols] <- NA_real_
+          return(df[FALSE, , drop = FALSE])
         } else {
-          threshold <- settings$nfilter_dist %||% 10L
+          threshold <- settings$nfilter_tab %||% 3L
           small <- rep(FALSE, nrow(df))
           for (basis_col in basis_cols) {
             basis <- suppressWarnings(as.numeric(df[[basis_col]]))
             small <- small | is.na(basis) | basis < threshold
           }
-          if (any(small)) df[small, mask_cols] <- NA_real_
+          if (any(small)) return(df[FALSE, , drop = FALSE])
         }
       }
     }
@@ -5115,43 +5004,30 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
 
   if (nrow(df) == 0) return(df)
 
-  # UNIVERSAL final pass for every unit: small-cell suppress then band every
-  # count column (differencing defence). Banding is idempotent, so an
-  # already-suppressed/banded column is unharmed.
-  band_cols <- count_cols
+  # The final count gate suppresses the complete result before returning exact counts.
+  released_count_cols <- count_cols
   if (identical(unit, "dist") && "count_value" %in% names(df)) {
-    band_cols <- union(band_cols, "count_value")
+    released_count_cols <- union(released_count_cols, "count_value")
   }
   if (identical(unit, "dist") && "countValue" %in% names(df)) {
-    band_cols <- union(band_cols, "countValue")
+    released_count_cols <- union(released_count_cols, "countValue")
   }
-  band_cols <- intersect(band_cols, names(df))
-  if (length(band_cols) > 0) {
-    df <- .suppressSmallCounts(df, band_cols)
-    for (col in band_cols) {
-      df[[col]] <- vapply(df[[col]], .bandCount, numeric(1),
-                          band_width = settings$nfilter_band)
+  released_count_cols <- intersect(released_count_cols, names(df))
+  if (length(released_count_cols) > 0) {
+    df <- .suppressSmallCounts(df, released_count_cols)
+    for (col in released_count_cols) {
+      df[[col]] <- as.numeric(df[[col]])
     }
   }
 
-  # BINARY-PREVALENCE COUPLING (person unit): a covariate-prevalence row pairs a
-  # person numerator (sumValue/sum_value) with its derived proportion
-  # (averageValue/average/proportion). If the numerator was suppressed (dropped,
-  # or banded) the surviving proportion would still betray the sub-threshold
-  # count (numerator = proportion * denominator). Run AFTER the band pass and NA
-  # every paired proportion wherever the person count is NA, so a surviving
-  # prevalence can never reveal a suppressed numerator. NB .bandCount FLOORS a
-  # sub-band count (a raw numerator in [nfilter_tab, nfilter_band)) to 0, not to
-  # NA, so a numerator of exactly 0 with a non-zero proportion is the
-  # banded-away small count — its proportion must be coupled away too (a true
-  # zero numerator has proportion 0, so NA-ing it loses nothing).
+
   if (identical(unit, "person") && nrow(df) > 0) {
     num_col   <- intersect(c("sumValue", "sum_value"), names(df))
     prop_cols <- intersect(c("averageValue", "average", "proportion"),
                            names(df))
     if (length(num_col) > 0 && length(prop_cols) > 0) {
       num <- df[[num_col[1]]]
-      coupled <- is.na(num) | num == 0
+      coupled <- is.na(num)
       if (any(coupled)) df[coupled, prop_cols] <- NA_real_
     }
   }
@@ -5159,34 +5035,14 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
   df
 }
 
-#' Reconcile a derived rate/percentage against its BANDED numerator+denominator
-#'
-#' A record-unit aggregate that returns a derived ratio (a rate, percentage, or
-#' proportion = numerator / denominator) must NEVER release the raw ratio: a
-#' high-precision ratio over banded counts re-derives the un-banded numerator
-#' (raw_num = ratio * denominator), defeating the banding defence. This helper
-#' is the single place a record-unit \code{compute$fn} routes such a column
-#' through BEFORE returning its frame to \code{\link{.omopAnalysisGate}}:
-#' \itemize{
-#'   \item it bands BOTH the numerator and denominator with
-#'     \code{\link{.bandCount}} (the same \code{nfilter_band} the gate uses);
-#'   \item it RECOMPUTES the ratio from those banded counts (optionally scaled,
-#'     e.g. \code{scale = 100} for a percentage);
-#'   \item it NAs the ratio (and leaves the banded counts) whenever EITHER count
-#'     is suppressed (below \code{nfilter_tab}, or NA, or a zero denominator),
-#'     so a surviving ratio always rests on two released, banded counts.
-#' }
-#' The numerator/denominator columns are overwritten with their banded values so
-#' the frame the gate then sees is already internally consistent (the gate's
-#' own band pass is idempotent over them).
-#'
+#' Release counts under the DataSHIELD small-cell rule
 #' @param df Data frame from a record-unit \code{compute$fn}.
 #' @param numerator_col Character; the numerator count column name.
 #' @param denominator_col Character; the denominator count column name.
 #' @param ratio_col Character; the derived rate/percentage column to recompute.
 #' @param scale Numeric; multiplier for the recomputed ratio (1 for a
 #'   proportion, 100 for a percentage). Default 1.
-#' @return \code{df} with banded counts and a reconciled (or NA) ratio column.
+#' @return \code{df} with released counts and a reconciled (or NA) ratio column.
 #' @keywords internal
 .omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
                                         ratio_col, scale = 1) {
@@ -5194,26 +5050,14 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
   needed <- c(numerator_col, denominator_col, ratio_col)
   if (!all(needed %in% names(df))) return(df)
 
-  settings <- .omopDisclosureSettings()
-  band <- settings$nfilter_band
-  thr  <- settings$nfilter_tab
+  df <- .suppressSmallCounts(df, c(numerator_col, denominator_col))
+  if (!nrow(df)) return(df)
+  num <- as.numeric(df[[numerator_col]])
+  den <- as.numeric(df[[denominator_col]])
+  ratio <- num / den * scale
+  ratio[den == 0] <- NA_real_
+  df[[ratio_col]] <- ratio
 
-  raw_num <- as.numeric(df[[numerator_col]])
-  raw_den <- as.numeric(df[[denominator_col]])
-  num <- vapply(raw_num, .bandCount, numeric(1), band_width = band)
-  den <- vapply(raw_den, .bandCount, numeric(1), band_width = band)
-
-  # Either count below threshold (or NA / zero denominator) => suppress both the
-  # count and the ratio it would otherwise reveal.
-  num[is.na(raw_num) | raw_num < thr] <- NA_real_
-  den[is.na(raw_den) | raw_den < thr] <- NA_real_
-
-  ratio <- (num / den) * scale
-  ratio[is.na(num) | is.na(den) | den == 0] <- NA_real_
-
-  df[[numerator_col]]   <- num
-  df[[denominator_col]] <- den
-  df[[ratio_col]]       <- ratio
   df
 }
 
@@ -5302,7 +5146,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
 #' @param entry Catalog entry.
 #' @param assign_date_handling Date-handling policy.
 #' @param scope_present Logical; whether any cohort or workspace scope affected
-#'   the loader. QueryLibrary output is DP-sealed only when this is false.
+#'   the loader. This flag records whether a scope was supplied.
 #' @param effective_params Named list of the validated, rendered parameter
 #'   values actually used by the loader.
 #' @return Sanitized server-side assignment result.
@@ -5385,42 +5229,9 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
   for (name in codes) attr(columns[[name]], "concept_code") <- NULL
   attr(assigned, "omop_concept_codes") <- if (length(codes)) codes else NULL
   attr(assigned, "omop_column_contract") <- columns
-  bare_schemas <- identical(handle$target_dialect, "sqlite")
-  effective_schema <- function(value) {
-    if (bare_schemas || is.null(value) || !nzchar(value)) "" else value
-  }
-  # Presentation may change column attributes as well as values. Seal the
-  # final published frame inside this same loader snapshot, never its input.
   assigned <- .publishStandalone(assigned, handle = handle,
                                  caller = "omopAnalysisRunAssignDS",
                                  already_tokenized = TRUE)
-  assigned <- .dsomopDpBestEffort(
-    assigned,
-    .dsomopDpSealToolOutput(handle, .dsomopDpSealAnalysisAssign(
-      assigned, entry, scope_present = scope_present,
-      effective_params = effective_params,
-      dataset_identity = .dsomopDpDatasetIdentity(handle),
-      person_key = .personKey(handle),
-      # Read only for a fixed-capable pinned loader, in this snapshot.
-      generation = function() {
-        .dsomopDpDataGeneration(handle, .dsomopDpPolicy())$id
-      },
-      read_snapshot = .dsomopReadSnapshotLabel(handle),
-      public_config = list(
-        target_dialect = handle$target_dialect,
-        schemas = list(
-          cdm = effective_schema(handle$cdm_schema),
-          vocabulary = effective_schema(
-            handle$vocab_schema %||% handle$cdm_schema
-          ),
-          results = effective_schema(.effectiveResultsSchema(handle))
-        ),
-        date_handling = dh,
-        output_contract = entry$meta$output_contract
-      )
-    )),
-    "analysis output"
-  )
   assigned
 }
 
@@ -5454,11 +5265,12 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
                              assign_date_handling = NULL) {
   params <- .auditEffectiveSettings(name, params)
   # Reject unsupported public settings before opening a snapshot or preparing a
-  # protected request. Canonical resolution also covers unique catalogue suffixes.
+  # request. Canonical resolution also covers unique catalogue suffixes.
   entry <- .omopAnalysisResolve(handle, name)
+  if (!assign) .omopAssertCatalogueRelease(entry$name)
   sanitized <- .omopAnalysisSanitizeParams(entry, params)
   # One read snapshot for the whole run (dsOMOP 2.10.3, review R03): support,
-  # owners, overlays and the fixed-synopsis generation read one data state.
+  # all support and statistic queries read one data state.
   if (!.dsomopReadSnapshotActive(handle)) {
     out <- tryCatch(.dsomopWithReadSnapshot(handle, .omopAnalysisRun(
       handle, name, params = params, scope = scope, combine = combine,
@@ -5480,48 +5292,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
          call. = FALSE)
   }
 
-  # Public quantization of free numeric parameters (tools_release.R): every
-  # aggregate request evaluates, and reports, the effective estimand on the
-  # public grids. Assign loaders keep their exact operational parameters.
-  snap <- list(effective = sanitized, changes = list())
-  release_contract <- NULL
-  if (!assign) {
-    snap <- .omopToolsSnapReleaseParams(entry, sanitized)
-    sanitized <- snap$effective
-    release_contract <- .omopToolsReleaseContract(entry)
-  }
-
-  # Protection route of the community tools. Entries with a reviewed release
-  # contract (tools_release_contracts.R) choose the fixed-synopsis or
-  # realised-contribution protected route, or the standard route with the
-  # demonstrated-disclosive fields unavailable; reviewed QueryLibrary
-  # summaries keep their standard route; every other aggregate output is a
-  # standard statistic, refused only in DP-only mode.
-  tools_route <- NULL
-  release_route <- NULL
-  if (identical(entry$meta$adapter, "tools_auto")) {
-    tools_route <- .dsomopToolsRoute(handle, entry)
-    if (!is.null(release_contract)) {
-      release_route <- .omopToolsReleaseRoute(handle, release_contract,
-                                              scoped = FALSE)
-      tools_route$protection <- release_route$protection
-    }
-  } else if (!is.null(release_contract)) {
-    release_route <- .omopToolsReleaseRoute(handle, release_contract,
-                                            scoped = !is.null(scope))
-  } else if (!assign && !(identical(entry$meta$adapter, "querylibrary_reference") &&
-                          !identical(entry$meta$querylibrary_id, "CS01"))) {
-    .dsomopRequireStandardStatistics()
-  }
-  # An always-protected view (a threshold view of one protected histogram)
-  # without its mechanism returns a stable unavailable status after only the
-  # parent admission: its raw tail support is never re-tested (B09).
-  release_protected <- !is.null(release_route) &&
-    release_route$protection %in% .DSOMOP_RELEASE_PROTECTED &&
-    !isTRUE(release_contract$mixed)
-  release_overlay <- !is.null(release_route) &&
-    release_route$protection %in% .DSOMOP_RELEASE_PROTECTED &&
-    isTRUE(release_contract$mixed)
+  reviewed_tool <- identical(entry$meta$adapter, "tools_auto")
 
   kind <- entry$compute$kind %||% "sql"
 
@@ -5596,30 +5367,6 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
   }
 
   .omopAnalysisCheckDependencies(handle, entry)
-  if (!is.null(release_route) && identical(release_route$protection, "unavailable")) {
-    return(.omopToolsReleaseUnavailable(handle, sanitized, release_contract,
-                                        release_route, snap))
-  }
-
-  # Protected route: the contract computes person-level bounded contributions
-  # and releases protected components; the exact summary is never built.
-  if (release_protected) {
-    ctx <- list(
-      analysis_id = entry$meta$analysis_id,
-      table_name = entry$meta$table_name,
-      tool_id = entry$meta$tool_id,
-      scoped_cohort = scoped,
-      person_set_sql = if (!is.null(scoped)) {
-        paste0("(SELECT subject_id FROM ", scoped, ")")
-      } else NULL,
-      scoped_cohorts = scoped_pair,
-      entry = entry,
-      release_route = release_route
-    )
-    return(.omopToolsReleaseRun(handle, ctx, sanitized, release_contract,
-                                release_route, snap, entry))
-  }
-
   if (identical(kind, "sql") || identical(kind, "sql+r")) {
     if (assign) {
       # Assign loader: render + execute server-side, no gate (data stays put).
@@ -5679,8 +5426,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
         paste0("(SELECT subject_id FROM ", scoped, ")")
       } else NULL,
       scoped_cohorts = scoped_pair,
-      entry = if (!is.null(tools_route)) entry else NULL,
-      tools_route = tools_route
+      entry = if (reviewed_tool) entry else NULL
     )
     df <- entry$compute$fn(handle, ctx, sanitized)
   }
@@ -5691,11 +5437,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
       scope_present = !is.null(scope), effective_params = sanitized
     ))
   }
-  if (!is.null(tools_route)) {
-    out <- .dsomopToolsFinalize(handle, df, entry, sanitized)
-    return(.omopToolsReleaseStandardLabel(out, release_contract,
-                                          release_route, FALSE, snap))
-  }
+  if (reviewed_tool) return(.dsomopToolsFinalize(handle, df, entry, sanitized))
   release_meta <- .omopAnalysisRunMetadata(df, entry)
   raw_order <- .omopAnalysisRawOrder(df, entry)
   df <- .omopAnalysisExternalOutputFirewall(
@@ -5708,40 +5450,8 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     df, entry, assign = FALSE, phase = "final"
   )
   df <- .omopAnalysisNormalizePoolingOutput(df, entry)
-  if (release_overlay) {
-    out <- .omopToolsReleaseOverlay(handle, ctx, sanitized, df,
-                                    release_contract, release_route, snap)
-    for (name in names(release_meta)) attr(out, name) <- release_meta[[name]]
-    return(out)
-  }
-  out <- .dsomopToolsLabel(df, entry,
-                           release_route$protection %||% "standard")
-  for (name in names(release_meta)) attr(out, name) <- release_meta[[name]]
-  out <- .omopToolsReleaseStandardLabel(out, release_contract, release_route,
-                                        !is.null(scope), snap)
-  # Standard mode with the DP service: the masked person-time block of the
-  # C6/C9 entries comes from their protected components (a labelled mixed
-  # frame; tools_release_survival.R).
-  if (isTRUE(release_contract$compat) &&
-      identical(release_route$protection, "standard") &&
-      identical(release_route$mode, "standard")) {
-    ready <- .dsomopToolsDpReady(handle)
-    if (isTRUE(ready$ready)) {
-      compat_ctx <- list(
-        analysis_id = entry$meta$analysis_id,
-        table_name = entry$meta$table_name,
-        tool_id = entry$meta$tool_id,
-        scoped_cohort = scoped,
-        person_set_sql = if (!is.null(scoped)) {
-          paste0("(SELECT subject_id FROM ", scoped, ")")
-        } else NULL,
-        scoped_cohorts = scoped_pair,
-        entry = entry)
-      out <- .omopToolsReleaseCompat(handle, compat_ctx, sanitized, out,
-                                     release_contract, ready$policy, snap)
-    }
-  }
-  out
+  for (name in names(release_meta)) attr(df, name) <- release_meta[[name]]
+  df
 }
 
 # Public run metadata a built-in entry attaches to its raw frame: the effective

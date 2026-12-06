@@ -10,14 +10,14 @@
 # the shared levels, so every site gets the same labels. The client keeps an
 # identical copy of .safeLabels().
 .SAFE_LABEL_FROM <- paste0(
-  "ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑ",
-  "ÒÓÔÕÖÙÚÛÜÝàáâãäå",
-  "çèéêëìíîïñòóôõöù",
-  "úûüýÿ")
+  "\u00c0\u00c1\u00c2\u00c3\u00c4\u00c5\u00c7\u00c8\u00c9\u00ca\u00cb\u00cc\u00cd\u00ce\u00cf\u00d1",
+  "\u00d2\u00d3\u00d4\u00d5\u00d6\u00d9\u00da\u00db\u00dc\u00dd\u00e0\u00e1\u00e2\u00e3\u00e4\u00e5",
+  "\u00e7\u00e8\u00e9\u00ea\u00eb\u00ec\u00ed\u00ee\u00ef\u00f1\u00f2\u00f3\u00f4\u00f5\u00f6\u00f9",
+  "\u00fa\u00fb\u00fc\u00fd\u00ff")
 .SAFE_LABEL_TO <- "AAAAAACEEEEIIIINOOOOOUUUUYaaaaaaceeeeiiiinooooouuuuyy"
-.SAFE_LABEL_PAIRS <- c("ß" = "ss", "Æ" = "AE", "æ" = "ae", "Œ" = "OE", "œ" = "oe",
-                       "Ø" = "O", "ø" = "o", "Đ" = "D", "đ" = "d", "Ł" = "L",
-                       "ł" = "l", "Þ" = "TH", "þ" = "th", "Ð" = "D", "ð" = "d")
+.SAFE_LABEL_PAIRS <- c("\u00df" = "ss", "\u00c6" = "AE", "\u00e6" = "ae", "\u0152" = "OE", "\u0153" = "oe",
+                       "\u00d8" = "O", "\u00f8" = "o", "\u0110" = "D", "\u0111" = "d", "\u0141" = "L",
+                       "\u0142" = "l", "\u00de" = "TH", "\u00fe" = "th", "\u00d0" = "D", "\u00f0" = "d")
 
 .safeLabels <- function(x, fallback = NULL) {
   x <- enc2utf8(as.character(x))

@@ -1,79 +1,4 @@
-# Module: Self-Controlled Case Series (SCCS) catalog entries (native live compute)
-#
-# Group OHDSI-B2-sccs-new. The four SCCS result tables, ported from the
-# precomputed-results adapter (.ohdsiGetResults reading sccs_attrition /
-# sccs_result / sccs_covariate_result / sccs_diagnostics_summary) to native,
-# live-computing catalog entries that COMPUTE each DESCRIPTIVE substrate directly
-# from the CDM over the SCOPED case population (cohort-wide when un-scoped,
-# preserving the database-characterization semantics of the legacy adapter).
-#
-# Each legacy OHDSI id (dsomop:ohdsi.sccs.<table>) is KEPT as a thin alias that
-# delegates to a NEW canonical native entry (dsomop:sccs.<metric>), exactly the
-# B1 alias pattern (ohdsi_pack_aliases.R): the alias inherits the canonical
-# entry's compute fn, disclosure spec, params and scope, so the SINGLE
-# .omopAnalysisGate processes the delegated frame identically to the canonical
-# id. No precomputed results table is read anywhere in this group.
-#
-# What is computable LIVE vs out of scope:
-#   * sccs_attrition  -> dsomop:sccs.attrition: case-cohort attrition (outcome
-#     subjects / events / observation periods / observed days remaining per
-#     inclusion step). FULLY recomputable from counts.
-#   * sccs_result     -> dsomop:sccs.outcome_rate_per_month: observed outcome
-#     events + person-time per calendar month + the descriptive monthly rate.
-#     This is the DESCRIPTIVE substrate, NOT the fitted Poisson incidence-rate
-#     ratio (the conditional Poisson IRR + CI need the fitted model and are OUT).
-#   * sccs_covariate_result -> dsomop:sccs.count_histograms: per-covariate
-#     (here: exposure-window bin) exposed/unexposed event + person counts, the
-#     COUNT substrate, NOT the spline relative-risk curve (the fitted spline RR
-#     is OUT).
-#
-# THE R-IN-SESSION PRINCIPLE reclaims the fitted IRR. The header above declared
-# "the conditional Poisson IRR + CI" OUT as fitted-model-only, but a dsOMOP
-# analysis runs in the server-side R session: it is NOT limited to one descriptive
-# SQL query. It can LOAD the per-case exposed/unexposed (events, person-time)
-# substrate into R and FIT the SCCS conditional Poisson there, returning ONLY a
-# disclosure-safe aggregate. So group PLR-9 ADDS one canonical native that is now
-# IN:
-#   * dsomop:sccs.incidence_rate_ratio: the FITTED SCCS exposed-vs-unexposed
-#     incidence-rate ratio (conditional Poisson, stratified per case) with 95% CI
-#     and the log-IRR + SE meta-analysis sufficient statistics es_sccs synthesis
-#     consumes, alongside the gated exposed/unexposed event + case-person counts it
-#     rests on. It reuses the SAME per-case exposed/unexposed substrate
-#     dsomop:sccs.count_histograms summarises (.omopSccsCountHistograms), pulled at
-#     per-case granularity into the session and fit there; no per-case row, event
-#     date or per-subject coefficient ever leaves R.
-#   The fitted SPLINE relative-risk curve stays OUT: it genuinely needs the
-#   per-subject smooth that no banded aggregate reconstructs.
-#   * sccs_diagnostics_summary -> dsomop:sccs.assumption_checks: rare-outcome,
-#     time-stability and event-dependence TEST SCALARS recomputed over the
-#     underlying counts (pre-exposure rate-ratio + calendar time-trend are
-#     recomputable); any check needing the FITTED model is OUT.
-#
-# Disclosure: every entry is unit="record" with meta$adapter="ohdsi_live" (NOT
-# "ohdsi") so the gate routes through its GENERIC record branch
-# (analysis_catalog.R L3278-3291), gating on the distinct-person companion
-# n_persons that travels IN the frame over the SAME strata (NOT the precomputed
-# .ohdsiPersonGate, which expects a sibling results table). Every derived
-# rate/ratio is reconciled in-fn via .omopAnalysisReconcileRatio BEFORE return,
-# so a raw ratio over banded counts is never released. Concept ids are translated
-# to names by default; no *_source_value / free-text is ever selected.
-#
-# The fitted IRR (dsomop:sccs.incidence_rate_ratio) is NOT a count, so the gate
-# cannot suppress it on a count basis: it follows the PLR-1 (cm.effect_estimate)
-# non-frame contract — the fn applies an EXPLICIT in-fn guard BEFORE return,
-# banding the exposed/unexposed event + case-person counts and setting
-# irr/ci_lo/ci_hi/log_irr/se_log_irr to NA unless BOTH windows rest on a released
-# (>= nfilter.tab after banding) event count AND >= nfilter.subset cases
-# contribute to BOTH windows. The declared count_cols (n_cases / exposed_events /
-# unexposed_events) are gated by the SINGLE .omopAnalysisGate; the per-case frame
-# is materialised in-session and discarded.
-#
-# The registrar .ohdsiPackSccsEntries(handle) returns BOTH the four canonical
-# dsomop:sccs.* entries AND the four dsomop:ohdsi.sccs.* aliases keyed by id, so
-# a single registrar addition wires the whole group; it takes handle for
-# signature parity ONLY and performs NO DB I/O at build time (catalog build is
-# cached on handle$analysis_catalog; all queries run later inside each entry's
-# compute$fn).
+
 
 # --- Shared SCCS substrate resolvers -----------------------------------------
 
@@ -262,19 +187,9 @@
     out <- out[, c("step", "outcome_subjects", "outcome_events",
                    "outcome_observation_periods", "observed_days"),
                drop = FALSE]
-    # Couple observed_days (a person-time SUM) to its person basis. The gate
-    # small-cell-suppresses on the RAW outcome_subjects (>= nfilter_tab) and only
-    # THEN bands it, so a case group in [nfilter_tab, nfilter_band) survives
-    # suppression yet FLOORS to 0 — at which point observed_days (which banding to a
-    # multiple of nfilter_band barely perturbs for a multi-thousand-day sum) would
-    # be the sole surviving signal of that sub-band group's existence + aggregate
-    # person-time. Mirror the gate's binary-prevalence coupling here (in-fn, the
-    # sanctioned place for a derived/coupled value, exactly as the rate entries
-    # reconcile their ratio): NA observed_days wherever the BANDED person basis is
-    # NA-or-0, so observed_days can never outlive a suppressed/banded-away count.
+
     settings <- .omopDisclosureSettings()
-    band_subj <- vapply(as.numeric(out$outcome_subjects), .bandCount, numeric(1),
-                        band_width = settings$nfilter_band)
+    band_subj <- as.numeric(as.numeric(out$outcome_subjects))
     band_subj[is.na(out$outcome_subjects) |
                 as.numeric(out$outcome_subjects) < settings$nfilter_tab] <- NA_real_
     out$observed_days[is.na(band_subj) | band_subj == 0] <- NA_real_
@@ -327,7 +242,7 @@
 #' (events per person-day). This is NOT the fitted conditional-Poisson incidence
 #' rate ratio (the IRR + CI need the fitted model and are out of scope). The
 #' month key matches \code{\link{.achillesCompanionPersonCounts}}
-#' (achilles_gating.R:134) storage. The rate is reconciled from the BANDED
+#' (achilles_gating.R:134) storage. The rate is reconciled from the RELEASED
 #' events + person-days via \code{\link{.omopAnalysisReconcileRatio}} before
 #' return.
 #' @keywords internal
@@ -399,7 +314,7 @@
     out$outcome_rate <- NA_real_  # reconciled below
     out <- out[, c("calendar_month", "outcome_events", "observed_persons",
                    "n_persons", "outcome_rate"), drop = FALSE]
-    # Derived rate: events / observed-persons, reconciled from BANDED counts (NA
+    # Derived rate: events / observed-persons, reconciled from RELEASED counts (NA
     # where either side is suppressed). The single sanctioned exception for ratios.
     out <- .omopAnalysisReconcileRatio(out, numerator_col = "outcome_events",
                                        denominator_col = "observed_persons",
@@ -562,14 +477,14 @@
 #' \describe{
 #'   \item{\code{rare_outcome}}{Outcome proportion = cases / persons-observed;
 #'     the rare-disease assumption holds when this is small. Reconciled as a
-#'     proportion of banded counts.}
+#'     proportion of released counts.}
 #'   \item{\code{event_dependent_observation}}{Pre-exposure rate-ratio = events
 #'     in the \code{pre_window} days BEFORE first exposure vs an equal-length
 #'     baseline window further back; ~1 supports the no-event-dependent-
-#'     observation assumption. Reconciled as a ratio of banded event counts.}
+#'     observation assumption. Reconciled as a ratio of released event counts.}
 #'   \item{\code{time_trend}}{Calendar time-trend = outcome events in the LATER
 #'     half of the observed span vs the EARLIER half; ~1 supports time
-#'     stability. Reconciled as a ratio of banded event counts.}
+#'     stability. Reconciled as a ratio of released event counts.}
 #' }
 #' @keywords internal
 .omopSccsAssumptionChecks <- function() {
@@ -726,7 +641,7 @@
       n_persons   = c(nz(a_num), nz(b_persons), nz(c_persons)),
       statistic   = NA_real_,
       stringsAsFactors = FALSE)
-    # Each statistic is numerator/denominator reconciled from BANDED counts (NA
+    # Each statistic is numerator/denominator reconciled from RELEASED counts (NA
     # where either side is suppressed) — the sanctioned ratio exception.
     out <- .omopAnalysisReconcileRatio(out, numerator_col = "numerator",
                                        denominator_col = "denominator",
@@ -970,31 +885,7 @@
        model_type = mt)
 }
 
-#' Build the sccs.incidence_rate_ratio live compute fn (fitted IRR, R-in-session)
-#'
-#' Over the scoped case population (cohort-wide when un-scoped; self-gated
-#' >= nfilter.subset persons by \code{\link{.omopDiagAssertPersons}} before any
-#' pull): build the per-case two-period \code{(case_id, exposed, events,
-#' person_time)} frame (\code{\link{.omopSccsIrrCaseData}}), FIT the SCCS
-#' conditional Poisson in the session (\code{\link{.omopSccsIrrFit}}), and emit ONE
-#' aggregate row — the fitted IRR (\code{exp(coef)}), its 95\% CI
-#' (\code{exp(coef +/- 1.96 SE)}), the \code{log_irr} + \code{se_log_irr}
-#' meta-analysis sufficient statistics, and the gated counts the estimate rests on
-#' (\code{n_cases}, \code{exposed_events}, \code{unexposed_events}).
-#'
-#' DISCLOSURE — sanctioned non-frame guard (mirrors PLR-1 cm.effect_estimate). The
-#' fitted IRR + CI are NOT counts, so the gate cannot suppress them on a count
-#' basis. This fn applies the explicit in-fn guard BEFORE return: it bands each
-#' window's event count and the case count (\code{\link{.bandCount}} at
-#' nfilter_band) and sets irr / ci_lo / ci_hi / log_irr / se_log_irr to NA unless
-#' BOTH windows' banded event counts are releasable (>= nfilter_tab) AND
-#' >= nfilter.subset cases contribute to BOTH periods — exactly the effect-estimate
-#' rule the disclosure plan mandates. The declared count_cols (n_cases /
-#' exposed_events / unexposed_events) are additionally suppressed + banded by the
-#' SINGLE \code{\link{.omopAnalysisGate}} (which drops the whole row if any falls
-#' below threshold). No per-case row leaves R; no \code{*_source_value} is selected;
-#' the exposure/outcome concept sets are descendant-expanded and name-translated.
-#'
+#' Release counts under the DataSHIELD small-cell rule
 #' @return A \code{function(handle, ctx, params)} returning a one-row aggregate.
 #' @keywords internal
 .omopSccsIrrFn <- function() {
@@ -1027,23 +918,22 @@
       exp(log_irr + 1.96 * se_log)
     } else NA_real_
 
-    # --- Sanctioned non-frame guard (band the counts, NA the estimate) ---------
-    # Effect-estimate rule: require BOTH windows to rest on a released (banded
+    # --- Sanctioned non-frame guard (gate the counts, NA the estimate) ---------
+    # Effect-estimate rule: require BOTH windows to rest on a released (released
     # >= nfilter_tab) event count AND >= nfilter.subset cases in BOTH periods.
     settings <- .omopDisclosureSettings()
-    bw  <- settings$nfilter_band
+
     thr <- settings$nfilter_tab
     sub <- settings$nfilter_subset
-    band_or_na <- function(x) {
+    count_or_na <- function(x) {
       x <- as.numeric(x)
-      v <- .bandCount(x, band_width = bw)
+      v <- as.numeric(x)
       if (is.na(x) || x < thr) NA_real_ else v
     }
-    # A banded count is a RELEASE only when it is itself >= nfilter_tab (a raw
-    # count in [nfilter_tab, nfilter_band) FLOORS to 0, which is NOT a release).
+
     releasable_count <- function(x) is.finite(x) && x >= thr
-    exp_b   <- band_or_na(cd$exposed_events)
-    unexp_b <- band_or_na(cd$unexposed_events)
+    exp_b   <- count_or_na(cd$exposed_events)
+    unexp_b <- count_or_na(cd$unexposed_events)
     # Events recur: each window's events need nfilter.tab distinct cases with an
     # event in that window, not just enough cases overall. An unsupported window
     # suppresses its event count (the gate then drops the row) and the estimate.
@@ -1062,7 +952,7 @@
     }
 
     # ONE aggregate row: the fitted IRR + CI + sufficient statistics, alongside
-    # the gated counts the gate suppresses + bands (dropping the row if any falls
+    # the gated counts the gate applies small-cell suppression to (dropping the row if any falls
     # below threshold). n_cases is the distinct-case person companion.
     out <- data.frame(
       model_type       = fit$model_type,

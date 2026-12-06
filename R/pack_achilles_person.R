@@ -8,7 +8,7 @@
 # tables), restricted to ctx$scoped_cohort when scoped and cohort-wide otherwise
 # (whole-DB Achilles semantics). Every entry returns a RAW aggregate-only frame
 # whose person-count column (count_value) is declared so the SINGLE
-# .omopAnalysisGate small-cell-suppresses + bands it; concept ids are translated
+# .omopAnalysisGate small-cell-applies small-cell suppression to it; concept ids are translated
 # to names by default via a LEFT JOIN onto concept; no *_source_value is ever
 # selected.
 #
@@ -30,7 +30,7 @@
 #' without a concept join. Self-gates the scoped population with
 #' \code{.omopDiagAssertPersons} BEFORE materialising. Returns an aggregate-only
 #' frame with a \code{count_value} person-count column (un-gated; the single gate
-#' suppresses + bands it).
+#' applies small-cell suppression to it).
 #'
 #' @param handle CDM handle.
 #' @param ctx Run-path ctx (carries ctx$scoped_cohort).

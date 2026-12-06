@@ -134,6 +134,12 @@
   # empty steps. Reinsert those identities, never data-derived groups.
   skeleton <- df[c("step", "inclusion")]
   entry$name <- "internal:attrition-counts"
+  changes <- -diff(df$person_count)
+  if (any(!.omopNonzeroSupport(changes, .omopDisclosureSettings()$nfilter_tab))) {
+    skeleton$person_count <- rep(NA_real_, nrow(skeleton))
+    skeleton$status <- rep("suppressed", nrow(skeleton))
+    return(skeleton)
+  }
   safe <- .omopAnalysisGate(handle, df, entry)
   skeleton$person_count <- safe$person_count[match(skeleton$step, safe$step)]
   skeleton$status <- ifelse(is.na(skeleton$person_count), "suppressed", "released")
@@ -160,7 +166,7 @@
       tables = c("drug_exposure", "drug_strength", "concept")),
     make("polypharmacy", "Distinct ingredients or ATC classes exposed in a window, including zero and 5/10 thresholds.",
       .derivedPolypharmacyRead, grouping, tables = c("drug_exposure", "concept", "concept_ancestor")),
-    make("pathways", "Protected complete era pathway counts with combinations, gaps and rare paths pooled into other.",
+    make("pathways", "Aggregate complete era pathway counts with combinations and gaps; any rare path suppresses the complete table.",
       .derivedPathwaysRead, c(grouping, list(p("gap_days", "int", 0L, min = 0L, max = .Machine$integer.max))), "aggregate",
       tables = c("drug_exposure", "concept", "concept_ancestor")),
     make("pregnancy", "Outcome-anchored HIP pregnancy episodes, kept on the server.",
@@ -168,7 +174,7 @@
         p("max_age", "int", 55L, min = 0L, max = 120L),
         p("outcome", "enum", "all", choices = c("all", "LB", "SB", "SA", "AB", "ECT", "DELIV", "PREG")))),
       tables = c("person", "condition_occurrence", "procedure_occurrence", "observation", "measurement")),
-    make("attrition", "Protected persons remaining after each public cohort or recipe inclusion step.",
+    make("attrition", "Counts of persons remaining after each public cohort or recipe inclusion step.",
       .derivedAttritionRead, list(list(name = "attrition_spec", type = "attrition_spec", required = TRUE)),
       "aggregate", tables = "person", scope = FALSE))
   stats::setNames(entries, vapply(entries, `[[`, "", "name"))

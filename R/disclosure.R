@@ -17,8 +17,7 @@
 #' @section Standard DataSHIELD Thresholds:
 #' \describe{
 #'   \item{\code{nfilter_tab} (default 3)}{Minimum cell count for tabular
-#'     outputs. Rows with any count column below this are dropped entirely
-#'     (not replaced with NA) to prevent suppression-pattern inference.}
+#'     outputs. Any nonzero small cell suppresses the complete table or stratum.}
 #'   \item{\code{nfilter_subset} (default 3)}{Minimum number of distinct
 #'     persons required before any operation proceeds. Prevents cohort
 #'     fingerprinting by blocking queries on very small populations.}
@@ -32,17 +31,8 @@
 #'     user-supplied parameters. Limits SQL injection surface.}
 #'   \item{\code{nfilter_stringShort} (default 20)}{Short string limit for
 #'     identifiers and labels.}
-#'   \item{\code{nfilter_noise} (default 0.25)}{DataSHIELD minimum Gaussian
-#'     plot-noise variance fraction used by selected plotting methods. dsOMOP
-#'     reports this server-owned value, but does not reinterpret it as
-#'     epsilon/delta, a generic DP budget, replay-stable noise, or permission to
-#'     add noise to arbitrary query results.}
-#'   \item{\code{formal_dp_enabled}, \code{sticky_noise_enabled},
-#'     \code{privacy_ledger_enabled}}{Explicit capability flags. They are
-#'     always \code{FALSE}: these settings describe the core, whose
-#'     suppression/banding and \code{nfilter.noise} plot-noise variance floor
-#'     are not a formal DP accountant. The community tools report their own
-#'     DP status.}
+#'   \item{\code{nfilter_noise} (default 0.25)}{Minimum dsBase probabilistic histogram noise.}
+#'   \item{\code{nfilter_kNN} (default 3)}{Minimum dsBase deterministic histogram neighbour count.}
 #' }
 #'
 #' @section dsOMOP-Specific Settings:
@@ -55,21 +45,7 @@
 #'     declared, and the column is refused unless its levels are declared or
 #'     grouped. 0 turns this off.}
 #'   \item{\code{query_strict} (default TRUE)}{When TRUE, only pre-approved
-#'     queries on the allowlist can execute. When FALSE, queries are
-#'     classified on-the-fly (less safe, for development only). Server
-#'     option only - cannot be overridden by client.}
-#'   \item{\code{nfilter_dist} (default 10)}{Minimum sample size for safe
-#'     percentile/quantile estimation. With fewer values, even clamped
-#'     percentiles (p05/p95) can approximate min/max, leaking extreme
-#'     individual values.}
-#'   \item{\code{nfilter_band} (default 5)}{Band width for count banding. Every
-#'     person/record count returned to the client is floored to a multiple of
-#'     this width (after the small-cell suppression gate) so that an exact
-#'     supra-threshold count is never released. This reduces one-person
-#'     differencing resolution (e.g. a 49 -> 47 funnel delta reports 45 for
-#'     both), but crossing a band boundary can still change the release;
-#'     banding does not provide cumulative privacy guarantees. See
-#'     \code{\link{.bandCount}}.}
+#'     queries on the immutable allowlist can execute. This cannot be disabled.}
 #'   \item{\code{nfilter_age_range} (default 5)}{Minimum inclusive width, in
 #'     years, for aggregate age-grid policy. Declared for compatibility and
 #'     inert on assignment predicates. Controlled by
@@ -160,20 +136,14 @@
                                 getOption("default.nfilter.string", 80))),
     nfilter_stringShort    = as.numeric(getOption("nfilter.stringShort",
                                 getOption("default.nfilter.stringShort", 20))),
+    nfilter_kNN            = as.numeric(getOption("nfilter.kNN",
+                                getOption("default.nfilter.kNN", 3))),
     nfilter_noise          = as.numeric(getOption("nfilter.noise",
                                 getOption("default.nfilter.noise", 0.25))),
     nfilter_glm            = as.numeric(getOption("nfilter.glm",
                                 getOption("default.nfilter.glm", 0.33))),
-    formal_dp_enabled      = FALSE,
-    sticky_noise_enabled   = FALSE,
-    privacy_ledger_enabled = FALSE,
     # --- dsOMOP-specific settings ---
-    query_strict         = as.logical(getOption("dsomop.query_strict",
-                                getOption("default.dsomop.query_strict", TRUE))),
-    nfilter_dist         = as.numeric(getOption("dsomop.nfilter.dist",
-                                getOption("default.dsomop.nfilter.dist", 10))),
-    nfilter_band         = as.numeric(getOption("dsomop.nfilter.band",
-                                getOption("default.dsomop.nfilter.band", 5))),
+    query_strict         = TRUE,
     nfilter_age_range    = age_range_min,
     nfilter_date_range   = as.numeric(
                                 getOption("dsomop.nfilter.date_range",
@@ -264,10 +234,9 @@
   numeric_scalar("nfilter_levels_density", .Machine$double.eps, 1)
   numeric_scalar("nfilter_string", 1, integer = TRUE)
   numeric_scalar("nfilter_stringShort", 1, integer = TRUE)
+  numeric_scalar("nfilter_kNN", 1, integer = TRUE)
   numeric_scalar("nfilter_noise", 0)
   numeric_scalar("nfilter_glm", .Machine$double.eps, 1)
-  numeric_scalar("nfilter_dist", 0, integer = TRUE)
-  numeric_scalar("nfilter_band", 1, integer = TRUE)
   numeric_scalar("nfilter_age_range", 1, integer = TRUE)
   numeric_scalar("nfilter_date_range", 1, integer = TRUE)
   numeric_scalar("max_feature_specs", 1, integer = TRUE)
@@ -291,9 +260,7 @@
          "increasing integer lower bounds starting at 0, with every interval ",
          "at least nfilter_age_range years wide.", call. = FALSE)
   }
-  for (name in c("formal_dp_enabled", "sticky_noise_enabled",
-                 "privacy_ledger_enabled", "query_strict",
-                 "allow_absolute_dates", "allow_sensitive_cols")) {
+  for (name in c("query_strict", "allow_absolute_dates", "allow_sensitive_cols")) {
     logical_scalar(name)
   }
   tz <- settings$datetime_timezone
@@ -553,68 +520,24 @@
   invisible(TRUE)
 }
 
-#' Band a person count down to a multiple of \code{band_width}
+#' Suppress a complete table when a nonzero cell is small
 #'
-#' Differencing defence for aggregate counts that survive the small-cell
-#' suppression check. Suppressing counts below \code{nfilter_subset} does
-#' NOT stop an attacker who can read EXACT supra-threshold counts: by
-#' narrowing a filter and watching a funnel count change (e.g. 50 -> 47),
-#' they recover the size of the differenced subgroup (3 persons) even though
-#' no single count was ever below threshold. Rounding DOWN to a fixed band
-#' (default 5) destroys that 1-person resolution: both 50 and 47 report as
-#' 45, so the delta is no longer observable. Rounding down (floor) - never to
-#' nearest - guarantees the reported value never exceeds the true count, so
-#' the band can never imply more persons than actually exist.
-#'
-#' The band width comes from the \code{nfilter_band} disclosure setting (default
-#' 5), so it is server-configurable and introspectable via
-#' \code{\link{.omopDisclosureSettings}} / \code{omopDisclosureSettingsDS()}.
-#' Banding is idempotent: flooring an already-banded value to the same width is a
-#' no-op (e.g. \code{.bandCount(45) == 45}), so a value may be passed through
-#' more than once without drift.
-#'
-#' @param n Numeric; the exact count (may be NA)
-#' @param band_width Integer; band granularity (default 5, minimum 1). Callers
-#'   normally pass \code{settings$nfilter_band} so a single server option governs
-#'   every banded count.
-#' @return Banded count (multiple of \code{band_width}), or NA if \code{n} is NA
-#' @keywords internal
-.bandCount <- function(n, band_width = 5L) {
-  band_width <- max(as.integer(band_width), 1L)
-  if (is.null(n) || length(n) == 0 || is.na(n)) return(NA_real_)
-  floor(as.numeric(n) / band_width) * band_width
-}
-
-#' Suppress small cell counts by dropping rows
-#'
-#' Rows with any count column below the disclosure threshold are removed
-#' entirely. This prevents leaking suppression patterns that could be used
-#' to reverse-engineer individual-level data.
+#' Every count column must contain finite nonnegative counts. Zero passes;
+#' any other value below \code{nfilter.tab} withholds all rows.
 #'
 #' @param df Data frame with one or more count columns
 #' @param count_cols Character vector; names of count columns to check
-#' @return Data frame with disclosive rows removed
+#' @return The complete input or an empty frame with its columns preserved
 #' @keywords internal
 .suppressSmallCounts <- function(df, count_cols = "n") {
-  if (nrow(df) == 0) return(df)
-  settings <- .omopDisclosureSettings()
-  threshold <- settings$nfilter_tab
-  count_cols <- intersect(count_cols, names(df))
-  if (length(count_cols) == 0) return(df)
-  # "No hints" policy: rows below threshold are DROPPED entirely (not set to NA).
-  # Returning NA would reveal that a suppressed subgroup exists, enabling
-  # subtraction attacks (total - visible rows = hidden group size).
-  # NA counts are also DROPPED (fail-closed), consistent with .assertMinPersons:
-  # at every call site NA arises only from empty groups (0-equivalent), so a
-  # missing count must not be allowed to pass through as a visible row.
-  safe <- rep(TRUE, nrow(df))
-  for (col in count_cols) {
-    vals <- df[[col]]
-    safe <- safe & (!is.na(vals) & vals >= threshold)
+  if (!nrow(df)) return(df)
+  threshold <- .omopDisclosureSettings()$nfilter_tab
+  for (col in intersect(count_cols, names(df))) {
+    values <- suppressWarnings(as.numeric(df[[col]]))
+    if (any(!.omopNonzeroSupport(values, threshold))) return(df[FALSE, , drop = FALSE])
   }
-  result <- df[safe, , drop = FALSE]
-  rownames(result) <- NULL
-  result
+  rownames(df) <- NULL
+  df
 }
 
 #' Drop rows already flagged suppressed, and remove the flag column

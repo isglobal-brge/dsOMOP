@@ -13,7 +13,7 @@
 # count_cols = c("count_value", "n_persons") with person_id_col = "n_persons"
 # and meta$adapter = "achilles_live", so the SINGLE .omopAnalysisGate routes it
 # through its GENERIC record branch (analysis_catalog.R L3278-3291): suppress on
-# the distinct-person companion n_persons, then suppress + band count_value.
+# the distinct-person companion n_persons, then apply whole-table suppression to count_value.
 # Nothing here reads achilles_results / achilles_results_dist.
 #
 # Entry ids are unchanged ("dsomop:achilles.<id>") so existing references keep
@@ -135,7 +135,7 @@
 #' subject_id) or cohort-wide when un-scoped. The population is self-gated with
 #' \code{.omopDiagAssertPersons} over the domain table BEFORE any rows are
 #' materialised. The frame is returned UN-GATED (declared, not pre-gated): the
-#' single \code{.omopAnalysisGate} suppresses+bands from the disclosure spec.
+#' single \code{.omopAnalysisGate} suppresses from the disclosure spec.
 #'
 #' @param spec One \code{.omopAchillesRecordSpec()} entry.
 #' @return A \code{function(handle, ctx, params)} returning an aggregate frame.

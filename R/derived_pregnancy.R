@@ -382,11 +382,11 @@
     DBI::dbWriteTable(conn, "definitions", reference)
     .dsomopStreamQuery(handle, person_sql, function(x) {
       if (is.null(person_type)) person_type <<- typeof(x$person_id)
-      x$person_id <- .dsomopReleasePersonIdText(x$person_id)
+      x$person_id <- .omopPersonIdText(x$person_id)
       DBI::dbAppendTable(conn, "persons", x)
     })
     for (sql in event_sql) .dsomopStreamQuery(handle, sql, function(x) {
-      x$person_id <- .dsomopReleasePersonIdText(x$person_id)
+      x$person_id <- .omopPersonIdText(x$person_id)
       x$event_date <- as.numeric(.derivedPregnancyDate(x$event_date))
       DBI::dbAppendTable(conn, "events", x)
     })

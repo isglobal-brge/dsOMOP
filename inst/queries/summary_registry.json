@@ -1,0 +1,290 @@
+{
+  "schema_version": 2,
+  "source": {
+    "repository": "https://github.com/OHDSI/QueryLibrary",
+    "commit": "df8a21074b08519e581ca1afb7510468538117a4",
+    "audit_file": "inst/queries/upstream_querylibrary_audit.json",
+    "query_corpus_manifest_sha256": "07b718badf25c485a7ac12f035e6f158b28d034ea6fa176598d6f52229c9ac5f"
+  },
+  "mapping_groups": [
+    {
+      "id": "distinct_person_count",
+      "statistic": "count",
+      "reducer": "any",
+      "upstream_ids": [
+        "CO11",
+        "DER09",
+        "DEX21",
+        "DEX22",
+        "OP01",
+        "OP03",
+        "OP04",
+        "PE02"
+      ],
+      "reduction_unit": "one_boolean_per_person"
+    },
+    {
+      "id": "fixed_domain_person_histogram",
+      "statistic": "categorical_histogram",
+      "reducer": "presence",
+      "upstream_ids": [
+        "CS02",
+        "CE06",
+        "CE07",
+        "CE10",
+        "CO24",
+        "COC11",
+        "DER26",
+        "DEX01",
+        "DEX04",
+        "DEX10",
+        "DEX19",
+        "DEX40",
+        "DEX42",
+        "OP16",
+        "PE03",
+        "PE07",
+        "PE11"
+      ],
+      "reduction_unit": "deduplicated_person_category_pairs"
+    },
+    {
+      "id": "fixed_domain_person_histogram",
+      "statistic": "categorical_histogram",
+      "reducer": "first",
+      "order_by_required": true,
+      "upstream_ids": [
+        "COC01"
+      ],
+      "reduction_unit": "one_chronologically_first_category_per_person"
+    },
+    {
+      "id": "bounded_binary_rate",
+      "statistic": "binary_rate",
+      "reducer": "any",
+      "upstream_ids": [
+        "COC05",
+        "COC09",
+        "DER05",
+        "DER06",
+        "DEX11",
+        "DEX14",
+        "DEX20"
+      ],
+      "reduction_unit": "one_denominator_and_one_numerator_boolean_per_person"
+    },
+    {
+      "id": "bounded_person_mean",
+      "statistic": "mean",
+      "reducer": "mean",
+      "upstream_ids": [
+        "CO08",
+        "DRC03",
+        "DER03",
+        "DER07",
+        "DEX16",
+        "OP05",
+        "OP06"
+      ],
+      "reduction_unit": "one_clipped_reduced_value_per_person"
+    },
+    {
+      "id": "bounded_numeric_histogram",
+      "statistic": "numeric_histogram",
+      "reducer": "mean",
+      "upstream_ids": [
+        "CE01",
+        "CE02",
+        "CE03",
+        "CE08",
+        "CE13",
+        "CE16",
+        "CE17",
+        "CO01",
+        "CO05",
+        "CO07",
+        "CO15",
+        "CO17",
+        "CO21",
+        "CO25",
+        "COC02",
+        "COC06",
+        "COC10",
+        "DER13",
+        "DER15",
+        "DER18",
+        "DEX02",
+        "DEX03",
+        "DEX07",
+        "DEX08",
+        "DEX09",
+        "DEX15",
+        "DEX23",
+        "DEX24",
+        "DEX29",
+        "DEX31",
+        "DEX34",
+        "DEX35",
+        "DEX36",
+        "DEX37",
+        "DRC01",
+        "DRC07",
+        "OP02",
+        "OP07",
+        "OP08",
+        "OP12",
+        "OP14",
+        "OP15",
+        "OP19",
+        "OP20",
+        "PE06",
+        "PE09",
+        "PE10",
+        "PE12",
+        "PP01"
+      ],
+      "reduction_unit": "one_binned_reduced_value_per_person"
+    },
+    {
+      "id": "bounded_numeric_histogram",
+      "statistic": "numeric_histogram",
+      "reducer": "first",
+      "upstream_ids": [
+        "CE12",
+        "CO02",
+        "CO13",
+        "DER11",
+        "DER23",
+        "DEX27",
+        "DEX41",
+        "OP13"
+      ],
+      "reduction_unit": "one_chronologically_first_binned_value_per_person"
+    },
+    {
+      "id": "bounded_numeric_histogram",
+      "statistic": "numeric_histogram",
+      "reducer": "last",
+      "upstream_ids": [
+        "CE11",
+        "CO12",
+        "DER10",
+        "DEX26",
+        "OP11"
+      ],
+      "reduction_unit": "one_chronologically_last_binned_value_per_person"
+    },
+    {
+      "id": "bounded_numeric_histogram",
+      "statistic": "numeric_histogram",
+      "reducer": "records",
+      "order_by_required": true,
+      "upstream_ids": [
+        "CE05",
+        "CO09",
+        "CO19",
+        "CO23",
+        "DER17",
+        "DEX33",
+        "OP10",
+        "OP17",
+        "OP18"
+      ],
+      "reduction_unit": "at_most_k_ordered_records_per_person"
+    },
+    {
+      "id": "record_count",
+      "statistic": "record_count",
+      "reducer": "records",
+      "upstream_ids": [
+        "CO10",
+        "CO18",
+        "DER08",
+        "DEX25"
+      ],
+      "reduction_unit": "at_most_k_records_per_person"
+    },
+    {
+      "id": "fixed_domain_record_histogram",
+      "statistic": "categorical_histogram",
+      "reducer": "records",
+      "order_by_required": true,
+      "upstream_ids": [
+        "CE04",
+        "CE09",
+        "CO03",
+        "CO04",
+        "CO14",
+        "CO22",
+        "DER12",
+        "DER21",
+        "DEX05",
+        "DEX13",
+        "DEX18",
+        "DEX28",
+        "DEX39"
+      ],
+      "reduction_unit": "at_most_k_ordered_records_per_person"
+    },
+    {
+      "id": "distinct",
+      "statistic": "distinct",
+      "reducer": "distinct",
+      "upstream_ids": [
+        "DEX06"
+      ],
+      "reduction_unit": "at_most_k_distinct_categories_per_person"
+    },
+    {
+      "id": "fixed_public_source_histogram",
+      "statistic": "categorical_histogram",
+      "reducer": "records",
+      "order_by_required": true,
+      "redesign_scope": "public_domain_aggregate",
+      "upstream_ids": [
+        "CO20",
+        "DEX17",
+        "DEX38",
+        "PP02"
+      ],
+      "reduction_unit": "at_most_k_ordered_records_per_person"
+    },
+    {
+      "id": "coarse_public_geography_histogram",
+      "statistic": "numeric_histogram",
+      "reducer": "mean",
+      "redesign_scope": "coarse_public_geography",
+      "upstream_ids": [
+        "PE08"
+      ],
+      "reduction_unit": "one_binned_reduced_value_per_person"
+    },
+    {
+      "id": "private_rows_person_count",
+      "statistic": "count",
+      "reducer": "any",
+      "redesign_scope": "aggregate_of_private_rows",
+      "upstream_ids": [
+        "COC07",
+        "COC08"
+      ],
+      "reduction_unit": "one_boolean_per_person"
+    },
+    {
+      "id": "private_rows_numeric_histogram",
+      "statistic": "numeric_histogram",
+      "reducer": "mean",
+      "redesign_scope": "aggregate_of_private_rows",
+      "upstream_ids": [
+        "CO16",
+        "DER14",
+        "DER16",
+        "DEX30",
+        "DEX32",
+        "DEX43",
+        "OP09"
+      ],
+      "reduction_unit": "one_binned_reduced_value_per_person"
+    }
+  ]
+}

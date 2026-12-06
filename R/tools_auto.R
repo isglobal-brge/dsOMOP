@@ -1,42 +1,10 @@
-# Module: Automatic protection for the OHDSI community tools
-#
-# The core of dsOMOP (loading tables, recipes, filters, factors, cohorts,
-# manipulation and dsOMOP's own exploration) never uses differential privacy.
-# This file concerns only the QueryLibrary questions of the community tools
-# that release exact means, standard deviations or fine partitions of
-# person-level values: durations, per-person counts, values, costs and
-# demographic distributions. Before 2.9.0 these templates were blocked. They
-# are now answered by reviewed, server-owned replacements whose protection is
-# chosen by the custodial dsomop.tools.mode setting (default "auto"):
-#
-#   "auto"      Per-person durations and counts are released as histograms of
-#               one value per person over fixed public bins, and demographic
-#               distributions as complete public partitions, with sticky
-#               discrete-Laplace noise (epsilon-DP, sensitivity 1 person).
-#               When the DP service is disabled or unavailable, the same table
-#               is released under the standard DataSHIELD gate instead, so the
-#               question always gets an answer. Record-weighted summaries
-#               (durations, measurement values, quantities and costs) release
-#               capped record-weighted moments on public scales
-#               (tools_release_records.R); without a registered scale their
-#               moments are unavailable.
-#   "standard"  The original summaries (counts, means, SDs) under the standard
-#               DataSHIELD gate only; no DP.
-#   "dp"        Differential privacy only. Questions without a DP release are
-#               refused. dsomop.dp.exclusive = TRUE (with DP enabled) selects
-#               this mode.
-#
-# The route depends only on server settings and public request parameters,
-# never on the data. A DP route never applies exact small-cell gates: the noisy
-# counts of the complete public domain are released as they are.
+# Reviewed OHDSI summaries under the shared nfilter gate.
 
-.DSOMOP_TOOLS_MODES <- c("auto", "standard", "dp")
 # The replacements build their SQL from the dialect-aware helpers only.
 .DSOMOP_TOOLS_DIALECTS <- c("postgresql", "sql server", "oracle", "redshift",
                             "bigquery", "snowflake", "spark", "sqlite",
                             "duckdb", "mysql")
 .DSOMOP_TOOLS_ADAPTER_VERSION <- 1L
-# The public release grids of tools_release.R (.dsomopReleaseGrid): durations,
 # days supply and counts per person.
 .DSOMOP_TOOLS_DAY_BREAKS <- c(0, 1, 7, 14, 21, 28, 30, 60, 90, 120, 180,
                               270, 365, 545, 730, 1095, 1460, 1825, 3650,
@@ -60,66 +28,13 @@
   )
 }
 
-# --- Settings ----------------------------------------------------------------
-
-#' Effective protection mode of the community tools
-#'
-#' Reads the custodial \code{dsomop.tools.mode} option ("auto" by default,
-#' "standard" or "dp"). \code{dsomop.dp.exclusive = TRUE} with DP enabled
-#' selects "dp". The core never reads this setting.
-#'
-#' @return One of "auto", "standard" or "dp".
-#' @keywords internal
-.dsomopToolsMode <- function() {
-  value <- getOption("dsomop.tools.mode",
-                     getOption("default.dsomop.tools.mode", "auto"))
-  if (!is.character(value) || length(value) != 1L || is.na(value)) {
-    stop("dsomop.tools.mode must be one of auto, standard or dp.",
-         call. = FALSE)
-  }
-  value <- tolower(trimws(value))
-  if (!value %in% .DSOMOP_TOOLS_MODES) {
-    stop("dsomop.tools.mode must be one of auto, standard or dp.",
-         call. = FALSE)
-  }
-  if (.dsomopDpExclusive() && .dsomopDpEnabled()) "dp" else value
-}
-
-# Whether the DP service can release now. Any failure (disabled service,
-# no persistent identity, state problems) is reported, never rerandomized:
-# auto mode then uses the standard gate, strict DP mode refuses.
-.dsomopToolsDpReady <- function(handle) {
-  enabled <- tryCatch(.dsomopDpEnabled(), error = function(e) e)
-  if (inherits(enabled, "error")) {
-    message("[dsomop-tools] differential privacy unavailable: ",
-            conditionMessage(enabled))
-    return(list(ready = FALSE, reason = "unavailable"))
-  }
-  if (!isTRUE(enabled)) return(list(ready = FALSE, reason = "disabled"))
-  policy <- tryCatch({
-    .dsomopDpEnsureRuntime(handle)
-    .dsomopDpPolicy()
-  }, error = function(e) e)
-  if (inherits(policy, "error")) {
-    message("[dsomop-tools] differential privacy unavailable: ",
-            conditionMessage(policy))
-    return(list(ready = FALSE, reason = "unavailable"))
-  }
-  list(ready = TRUE, policy = policy)
-}
 
 # --- Reviewed questions --------------------------------------------------------
 
 #' Reviewed replacements for the QueryLibrary distribution templates
 #'
-#' One record per template id. \code{kind} is "histogram" (one value per
-#' person over fixed public bins; DP in auto/dp mode, the original summary in
-#' standard mode), "partition" (persons counted in a complete public domain of
-#' cells; DP in auto/dp mode) or "summary" (record-weighted statistics in the
-#' original summary schema: capped record-weighted moments on public scales in
-#' auto/dp mode, see tools_release_records.R; the original summary in
-#' standard mode).
-#' \code{person.load} stays blocked: it is not an aggregate question.
+#' Each template uses its original summary or partition schema and the
+#' shared catalogue gate. Person-row loads remain private assignments.
 #'
 #' @return Named list of question specs.
 #' @keywords internal
@@ -356,12 +271,9 @@
 
 # --- Output shapes -------------------------------------------------------------
 
-# The output shape follows the mode only (never the data or DP availability), so
-# the pooling contract of an entry is fixed for the session.
-.dsomopToolsShape <- function(spec, mode = .dsomopToolsMode()) {
-  if (identical(spec$kind, "histogram")) {
-    if (identical(mode, "standard")) "summary" else "histogram"
-  } else spec$kind
+# Summary schemas and pooling contracts are fixed for the session.
+.dsomopToolsShape <- function(spec) {
+  if (identical(spec$kind, "histogram")) "summary" else spec$kind
 }
 
 .dsomopToolsLabelCols <- function(spec) {
@@ -437,11 +349,10 @@
 #' @param qid Template id.
 #' @param q Parsed template.
 #' @param spec Reviewed spec from \code{.dsomopToolsReviewedQueries()}.
-#' @param mode Effective tools mode.
 #' @return An \code{omop_analysis_entry} with adapter "tools_auto".
 #' @keywords internal
-.dsomopToolsAutoEntry <- function(qid, q, spec, mode) {
-  shape <- .dsomopToolsShape(spec, mode)
+.dsomopToolsAutoEntry <- function(qid, q, spec) {
+  shape <- .dsomopToolsShape(spec)
   name <- paste0("dsomop:", qid)
   tables <- if (identical(spec$kind, "partition")) "person" else
     unique(c(spec$table, if (isTRUE(spec$cost)) "cost",
@@ -462,56 +373,12 @@
     meta = list(adapter = "tools_auto", query_id = qid,
                 inputs_df = q$inputs, tools_spec = spec,
                 supported_dialects = .DSOMOP_TOOLS_DIALECTS,
-                tools_shape = shape, tools_mode = mode,
+                tools_shape = shape,
                 output_fields = .dsomopToolsOutputCols(spec, shape),
                 cdm_version = q$cdm_version)
   )
 }
 
-# --- Routing -----------------------------------------------------------------------
-
-#' Choose how one run of a reviewed question is protected
-#'
-#' Depends only on the custodial mode, the DP service state and the question;
-#' never on the data.
-#'
-#' @param handle CDM handle.
-#' @param entry Catalog entry (adapter "tools_auto").
-#' @return List with protection ("standard", or "pending_release_route" for
-#'   histogram/partition shapes and record-weighted summaries whose release
-#'   contract decides), shape and mode.
-#' @keywords internal
-.dsomopToolsRoute <- function(handle, entry) {
-  mode <- .dsomopToolsMode()
-  if (!identical(mode, entry$meta$tools_mode)) {
-    stop("dsomop.tools.mode changed during this R session; restart the ",
-         "session after changing server configuration.", call. = FALSE)
-  }
-  shape <- entry$meta$tools_shape
-  route <- list(mode = mode, shape = shape)
-  # Record-weighted summaries with a release contract (capped record moments,
-  # tools_release_records.R) take their protected route in auto and DP-only
-  # modes.
-  if (identical(shape, "summary") && !identical(mode, "standard") &&
-      isTRUE(.omopToolsReleaseContract(entry)$summary_shape)) {
-    return(c(route, list(protection = "pending_release_route")))
-  }
-  if (identical(shape, "summary")) {
-    if (identical(mode, "dp")) {
-      stop("This question has no differential-privacy release, and the data ",
-           "custodian has set the community tools to DP-only mode ",
-           "(dsomop.tools.mode = \"dp\" or dsomop.dp.exclusive = TRUE).",
-           call. = FALSE)
-    }
-    return(c(route, list(protection = "standard")))
-  }
-  if (identical(mode, "standard")) {
-    return(c(route, list(protection = "standard")))
-  }
-  # Histogram and partition shapes: the protected release route of their
-  # contract decides (tools_release.R, .omopToolsReleaseRoute).
-  c(route, list(protection = "pending_release_route"))
-}
 
 # --- Compute ---------------------------------------------------------------------
 
@@ -550,118 +417,19 @@
     paste0(" WHERE ", paste(where, collapse = " AND "))
 }
 
-.dsomopToolsConceptName <- function(handle, concept_id) {
-  if (is.null(concept_id)) return(NA_character_)
-  found <- tryCatch(.vocabLookupConcepts(handle, concept_id),
-                    error = function(e) NULL)
-  if (!is.data.frame(found) || nrow(found) == 0L) return(NA_character_)
-  as.character(found$concept_name[[1L]])
-}
 
-# One value per person (and the person's stratum when the question has one).
-.dsomopToolsPersonValues <- function(handle, spec, concept_id) {
-  src <- .dsomopToolsFromSql(handle, spec, concept_id)
-  if (identical(spec$reducer, "count")) {
-    value_sql <- "COUNT(*)"
-    where <- src$where
-  } else {
-    value <- spec$value(handle)
-    value_sql <- paste0("AVG(CAST(", value, " AS FLOAT))")
-    where <- c(src$where, paste0(value, " >= ", spec$valid_min))
-  }
-  stratum_select <- ""
-  stratum_join <- ""
-  stratum_group <- ""
-  if (identical(spec$strata, "gender")) {
-    stratum_join <- paste0(" INNER JOIN ", .qualifyTable(handle, "person"),
-                           " p ON p.person_id = x.person_id")
-    stratum_select <- ", p.gender_concept_id AS stratum"
-    stratum_group <- ", p.gender_concept_id"
-  }
-  sql <- .sql_translate(paste0(
-    "SELECT x.person_id AS person_id, ", value_sql, " AS v", stratum_select,
-    src$from, stratum_join, .dsomopToolsWhere(where),
-    " GROUP BY x.person_id", stratum_group),
-    handle$target_dialect)
-  raw <- .executeQuery(handle, sql)
-  if (!is.data.frame(raw) || nrow(raw) == 0L) {
-    return(data.frame(person_id = character(0), v = numeric(0),
-                      stratum = integer(0), stringsAsFactors = FALSE))
-  }
-  names(raw) <- tolower(names(raw))
-  if (anyDuplicated(as.character(raw$person_id))) {
-    stop("A person-level reduction returned more than one row per person.",
-         call. = FALSE)
-  }
-  raw$v <- suppressWarnings(as.numeric(raw$v))
-  raw <- raw[!is.na(raw$v) & raw$v >= spec$valid_min, , drop = FALSE]
-  if (!"stratum" %in% names(raw)) raw$stratum <- rep(NA_integer_, nrow(raw))
-  raw
-}
-
-.dsomopToolsBinFrame <- function(breaks) {
-  k <- length(breaks)
-  format_break <- function(x) format(x, scientific = FALSE, trim = TRUE)
-  upper <- c(breaks[-1L], NA_real_)
-  label <- ifelse(
-    is.na(upper),
-    paste0("[", format_break(breaks), ", Inf)"),
-    paste0("[", format_break(breaks), ", ", format_break(upper), ")")
-  )
-  data.frame(bin = seq_len(k), bin_label = label,
-             bin_lower = as.numeric(breaks), bin_upper = as.numeric(upper),
-             stringsAsFactors = FALSE)
-}
-
-# The complete public cells of a histogram question, with the exact count of
-# persons in each cell.
-.dsomopToolsHistogramCells <- function(handle, spec, concept_id) {
-  values <- .dsomopToolsPersonValues(handle, spec, concept_id)
-  bins <- .dsomopToolsBinFrame(spec$breaks)
-  bin <- findInterval(values$v, spec$breaks)
-  if (identical(spec$strata, "gender")) {
-    genders <- .dsomopToolsGenders()
-    stratum <- suppressWarnings(as.integer(values$stratum))
-    stratum[is.na(stratum) | !stratum %in% genders$gender_concept_id] <- 0L
-    labels <- genders[rep(seq_len(nrow(genders)), each = nrow(bins)), ,
-                      drop = FALSE]
-    cells <- cbind(labels, bins[rep(seq_len(nrow(bins)), nrow(genders)), ,
-                                drop = FALSE])
-    key <- paste(stratum, bin)
-    cell_key <- paste(cells$gender_concept_id, cells$bin)
-  } else {
-    label_cols <- .dsomopToolsLabelCols(spec)
-    concept_label <- if (!is.null(concept_id) &&
-                         identical(concept_id, spec$all_concepts_value %||% -1L)) {
-      "All visit types"
-    } else {
-      .dsomopToolsConceptName(handle, concept_id)
-    }
-    labels <- stats::setNames(
-      data.frame(rep(concept_id, nrow(bins)), rep(concept_label, nrow(bins)),
-                 stringsAsFactors = FALSE),
-      label_cols
-    )
-    cells <- cbind(labels, bins)
-    key <- as.character(bin)
-    cell_key <- as.character(cells$bin)
-  }
-  counts <- tabulate(match(key, cell_key), nbins = nrow(cells))
-  rownames(cells) <- NULL
-  list(cells = cells, counts = as.numeric(counts))
-}
 
 # The fixed custodial reference year of the birth-year basis
-# (dsomop.dp.reference_year); the current calendar year when unset. A new
+# (dsomop.reference_year); the current calendar year when unset. A new
 # reference year is a new basis (a new disclosure, once a year by default).
 .dsomopToolsReferenceYear <- function() {
-  configured <- getOption("dsomop.dp.reference_year",
-                          getOption("default.dsomop.dp.reference_year", NULL))
+  configured <- getOption("dsomop.reference_year",
+                          getOption("default.dsomop.reference_year", NULL))
   if (!is.null(configured)) {
     year <- suppressWarnings(as.numeric(configured))
     if (length(year) != 1L || is.na(year) || year != floor(year) ||
         year < 1900 || year > 2200) {
-      stop("dsomop.dp.reference_year must be one calendar year.",
+      stop("dsomop.reference_year must be one calendar year.",
            call. = FALSE)
     }
     return(as.integer(year))
@@ -840,103 +608,28 @@
 #' @param handle CDM handle.
 #' @param ctx Run-path context; \code{ctx$tools_route} and \code{ctx$entry}.
 #' @param params Sanitized parameters.
-#' @return Data frame of the route's shape, with attribute
-#'   \code{dsomop_tools_protection} ("standard_fallback" or "standard").
+#' @return Data frame of the reviewed summary shape.
 #' @keywords internal
 .dsomopToolsAutoCompute <- function(handle, ctx, params) {
   entry <- ctx$entry
-  route <- ctx$tools_route
-  if (is.null(entry) || is.null(route)) {
-    stop("Reviewed community-tool questions run only through the analysis ",
-         "run path.", call. = FALSE)
-  }
   spec <- entry$meta$tools_spec
+  shape <- entry$meta$tools_shape
   concept_id <- .dsomopToolsConceptParam(spec, params)
-  shape <- route$shape
-  protection <- route$protection
-  if (identical(shape, "summary")) {
-    out <- .dsomopToolsSummary(handle, spec, concept_id)
-    # The standard summary is the fallback of a protected record-weighted
-    # summary in auto mode without the DP service.
-    attr(out, "dsomop_tools_protection") <-
-      if (identical(protection, "standard_fallback")) "standard_fallback" else
-        "standard"
-    return(out)
-  }
-  built <- if (identical(shape, "histogram")) {
-    .dsomopToolsHistogramCells(handle, spec, concept_id)
-  } else {
-    .dsomopToolsPartitionCells(handle, spec)
-  }
-  # Protected releases never reach this exact path: they are computed by the
-  # release contract from person-level contributions. This is the standard
-  # fallback (auto mode without the DP service) and its standard gate.
+  if (identical(shape, "summary")) return(.dsomopToolsSummary(handle, spec, concept_id))
+  built <- .dsomopToolsPartitionCells(handle, spec)
   cells <- built$cells
   cells$n_persons <- built$counts
-  if (identical(shape, "partition")) {
-    # Standard partitions release populated cells only, as the template did.
-    cells <- cells[cells$n_persons > 0, , drop = FALSE]
-    rownames(cells) <- NULL
-  }
-  attr(cells, "dsomop_tools_protection") <- protection
-  attr(cells, "dsomop_tools_extra") <- built$extra %||% list()
+  cells <- cells[cells$n_persons > 0, , drop = FALSE]
+  rownames(cells) <- NULL
   cells
 }
 
-# --- Protection labels -------------------------------------------------------------
-
-# Standard deviation of discrete-Laplace noise for a given epsilon and
-# sensitivity (public).
-.dsomopToolsNoiseSd <- function(epsilon, sensitivity = 1) {
-  a <- exp(-epsilon / sensitivity)
-  sqrt(2 * a) / (1 - a)
-}
-
-#' Attach the public protection label of an analysis result
-#'
-#' @param df Released data frame.
-#' @param entry Catalog entry.
-#' @param protection "standard_fallback", "standard" (or a protected route
-#'   label set by a release contract).
-#' @param dp Unused; kept for signature compatibility.
-#' @param extra Public extras (e.g. reference year).
-#' @return \code{df} with attribute \code{dsomop_protection}.
-#' @keywords internal
-.dsomopToolsLabel <- function(df, entry, protection, dp = NULL,
-                              extra = list()) {
-  spec <- entry$meta$tools_spec
-  label <- list(
-    protection = protection,
-    mode = entry$meta$tools_mode %||% .dsomopToolsMode()
-  )
-  if (!is.null(spec)) {
-    label$estimand <- spec$value_label
-    if (!is.null(extra$reference_year)) {
-      label$reference_year <- extra$reference_year
-    }
-  }
-  if (identical(protection, "standard_fallback")) {
-    label$note <- paste0(
-      "Standard DataSHIELD disclosure controls (the differential-privacy ",
-      "service is not available on this server): small cells are removed ",
-      "and counts are banded."
-    )
-  } else {
-    label$note <- paste0(
-      "Standard DataSHIELD disclosure controls: small cells are removed, ",
-      "counts are banded and statistics need enough persons."
-    )
-  }
-  attr(df, "dsomop_protection") <- label
-  df
-}
 
 # --- Finalize ------------------------------------------------------------------------
 
 #' Release one standard-route run of a reviewed question
 #'
 #' Protected histograms and partitions are released by their contract
-#' (tools_release.R) and never reach this function. Standard summaries,
 #' standard partitions and the standard fallback of auto mode go through the
 #' unified gate.
 #'
@@ -947,13 +640,9 @@
 #' @return The released, labelled data frame.
 #' @keywords internal
 .dsomopToolsFinalize <- function(handle, df, entry, sanitized) {
-  protection <- attr(df, "dsomop_tools_protection", exact = TRUE)
-  extra <- attr(df, "dsomop_tools_extra", exact = TRUE) %||% list()
-  if (!identical(protection, "standard_fallback")) protection <- "standard"
   df <- .omopAnalysisGate(handle, df, entry)
   df <- .dsomopToolsOrder(df, entry, sanitized)
-  df <- .omopAnalysisNormalizePoolingOutput(df, entry)
-  .dsomopToolsLabel(df, entry, protection, NULL, extra)
+  .omopAnalysisNormalizePoolingOutput(df, entry)
 }
 
 # Standard outputs are ordered from released values and public keys only.
@@ -974,7 +663,7 @@
     if (length(top_n) != 1L || is.na(top_n) || top_n < 1L) {
       stop("top_n must be a positive integer.", call. = FALSE)
     }
-    return(.omopBandedTopN(df, support_cols = "n_persons", top_n = top_n,
+    return(.omopCountTopN(df, support_cols = "n_persons", top_n = top_n,
                            key_cols = keys))
   }
   ord <- do.call(order, c(lapply(keys, function(k) df[[k]]),

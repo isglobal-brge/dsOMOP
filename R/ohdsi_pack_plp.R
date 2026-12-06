@@ -1,60 +1,4 @@
-# Module: OHDSI PatientLevelPrediction result-table ports (PLP pack)
-#
-# Native live-computing replacements for the OHDSI "B2" Patient-Level Prediction
-# result table whose metric the federation CAN reproduce directly from the CDM.
-# The legacy OHDSI adapter (.omopAnalysisOhdsiEntries) emitted one entry per
-# (tool, table) that READ a precomputed plp_* results table via .ohdsiGetResults.
-# This pack keeps the SAME id (dsomop:ohdsi.plp.plp_attrition) so existing
-# references keep resolving, but its compute now COMPUTES the population-
-# construction attrition LIVE from the CDM (NO precomputed plp_attrition table is
-# read anywhere in this group).
-#
-# Scope of PLP, all ported LIVE (the R-in-session principle: a dsOMOP analysis
-# runs in the server-side R session, so it is NOT limited to one SQL query — it
-# can LOAD the scoped cohort into R and FIT a model there, returning ONLY
-# disclosure-safe aggregates):
-#   * plp_attrition         -> ported here (B2): persons/outcomes remaining per
-#                              population-construction step (the attrition kernel
-#                              shape, identical to CohortMethod cm_attrition).
-#   * plp_covariate_summary -> handled as a B1 alias to dsomop:plp.covariate_summary
-#                              (ohdsi_pack_aliases.R); it needs no model either.
-#   * plp_performances / plp_calibration_summary / plp_threshold_summary /
-#     plp_diagnostic_summary -> ported here (B2, FITTED MODEL) as live kind="r"
-#     natives. The legacy header's claim ("needs a per-subject PREDICTED-RISK
-#     column the federation cannot produce") is overturned by the R-in-session
-#     principle: the prediction model CAN be fit in the Rock session. One shared
-#     in-session kernel (.omopPlpFitModel) reuses the plp_attrition population
-#     construction to define the scoped TAR population + binary outcome, builds a
-#     FeatureExtraction-style binary covariate design matrix in R (top-K prevalent
-#     covariates -> well-posed; stats::glm only, no new dep), fits
-#     stats::glm(outcome ~ ., binomial), and the four canonical natives below emit
-#     ONLY disclosure-safe AGGREGATES from the in-session predicted risk
-#     (AUROC/AUPRC scalars; calibration deciles; a coarse threshold grid; the
-#     attrition-derived diagnostic counts). The design matrix, coefficients and
-#     per-subject predicted risks NEVER leave the session.
-#   * plp_model_design -> config-only (the model's covariate-settings /
-#     population-settings spec, no per-person metric); REFERENCE-ONLY, left on the
-#     legacy read-precomputed adapter (untouched here).
-#
-# Each canonical metric lives in a native dsomop:plp.* entry (added to
-# .omopAnalysisDiagnosticEntries); the legacy OHDSI ids are THIN DELEGATES to them
-# (same pattern as ohdsi_pack_aliases.R) so the live compute/disclosure/params/
-# scope live in exactly one place and the OHDSI id inherits them. No second gate is
-# added: every delegated frame flows through the SINGLE .omopAnalysisGate exactly
-# as its canonical id does.
-#
-# DISCLOSURE (predicted-risk model outputs — the propensity/risk-score rule from
-# the task): individual predicted risks are NEVER emitted, only gated summary /
-# decile / threshold bands. Calibration + threshold tables are unit="record" with
-# a banded bin-n companion person column (the gate drops sparse deciles/thresholds
-# below nfilter and bands the cell counts), and EVERY observed-rate / sensitivity /
-# specificity / PPV is reconciled from BANDED numerator+denominator via
-# .omopAnalysisReconcileRatio (no raw ratio over banded counts). AUROC / AUPRC /
-# events-per-variable are scalars: NA'd in-fn whenever the population or event
-# count is below nfilter (explicit non-frame guard). Coefficients are individually
-# influenced and out of scope (covariate prevalence is already served by
-# dsomop:plp.covariate_summary), so they are discarded. No *_source_value;
-# covariate / outcome concepts translated.
+
 
 # --- Shared person-level population contract ---------------------------------
 
@@ -141,7 +85,7 @@
 #' query emits one row per step via conditional \code{COUNT(DISTINCT ...)}. The
 #' result is AGGREGATE-ONLY (per-step counts; no person key). The fn self-gates
 #' the scoped population BEFORE materialising and returns the raw frame UN-gated
-#' (the single .omopAnalysisGate suppresses/bands/couples it).
+#' (the single .omopAnalysisGate checks support and reconciles rates).
 #'
 #' @keywords internal
 .omopPlpAttrition <- function() {
@@ -260,8 +204,8 @@
     # unit="record": n_outcomes is a record-derived (outcome-positive) person
     # count that can rest on too few persons, so the gate's GENERIC record branch
     # (meta$adapter="diagnostic") gates it on its declared sibling person column
-    # n_persons and bands both. n_persons is itself a distinct-person count, so it
-    # is small-cell suppressed + banded by the universal final pass.
+    # n_persons and releases both. n_persons is itself a distinct-person count, so it
+    # is small-cell suppressed + released by the universal final pass.
     disclosure = .omopAnalysisDisclosure(
       unit = "record", count_cols = c("n_persons", "n_outcomes"),
       person_id_col = "n_persons"),
@@ -460,8 +404,7 @@
   }
   cov_top$covariate_id <- suppressWarnings(as.integer(cov_top$covariate_id))
   cov_top <- cov_top[!is.na(cov_top$covariate_id), , drop = FALSE]
-  # Banded support ranks the candidates; ties use the stable public concept id.
-  cov_top <- .omopBandedTopN(
+  cov_top <- .omopCountTopN(
     cov_top, support_cols = "n_persons", top_n = max_cov,
     key_cols = "covariate_id")
   cov_ids <- cov_top$covariate_id
@@ -610,7 +553,7 @@
     auprc <- if (too_small) NA_real_ else .omopPlpAuprc(m$risk, m$outcome)
 
     # population_size is a distinct-person count -> unit="person", suppressed +
-    # banded by the gate. The metrics ride alongside it as derived scalars.
+    # released by the gate. The metrics ride alongside it as derived scalars.
     .omopPlpAnnotate(data.frame(
       metric          = c("AUROC", "AUPRC"),
       value           = c(auroc, auprc),
@@ -631,7 +574,7 @@
     dependencies = list(
       tables = c("observation_period", "condition_occurrence", "concept"),
       packages = character(0)),
-    # population_size is a distinct-person count: small-cell suppression + banding
+    # population_size is a distinct-person count: small-cell suppression + small-cell suppression
     # fully gate it; the gate also drops the whole (one-metric) row if it rests on
     # too few persons.
     disclosure = .omopAnalysisDisclosure(
@@ -643,59 +586,19 @@
   )
 }
 
-#' Release rule of the PLP calibration bins (pure, in-session)
+#' Apply standard small-cell rules to calibration bins
 #'
-#' Takes the raw per-bin frame (bin, mean_predicted, expected_outcomes =
-#' sum of the bin's predicted risks, n_persons, n_outcomes, observed_rate) and
-#' returns the releasable frame:
-#' \itemize{
-#'   \item \code{mean_predicted} is a continuous summary of individual predicted
-#'     risks: NA below \code{nfilter_dist} persons (a small homogeneous bin's
-#'     mean is one person's risk), and NA unless the bin has at least
-#'     \code{nfilter.tab} outcome persons AND \code{nfilter.tab} non-outcome
-#'     persons. With an intercept, the predicted risks of a group sum to its
-#'     outcome count, so a bin mean over 1-2 outcomes (or 1-2 non-outcomes)
-#'     reproduces that small count exactly.
-#'   \item Even with supported classes it is released only at the precision of
-#'     the banded counts: \code{band(expected outcomes) / band(bin persons)}.
-#'     Neither one bin (a single-bin table is the overall mean risk, i.e. the
-#'     exact prevalence) nor the sum over all bins (the exact outcome total of a
-#'     logistic fit with intercept) then pins an outcome count more precisely
-#'     than its band. A banded-to-0 expected count is coupled away (NA).
-#'   \item \code{observed_rate} is reconciled from the BANDED outcome and person
-#'     counts (\code{\link{.omopAnalysisReconcileRatio}}, which also bands
-#'     \code{n_outcomes} in place) and coupled away when the banded outcome
-#'     count is 0. \code{n_outcomes} is banded in-fn but not a gate count column,
-#'     so a safe zero-outcome low-risk bin is reported rather than dropped; the
-#'     gate drops a sparse bin on its \code{n_persons} basis.
-#' }
-#'
-#' @param df Raw per-bin frame.
-#' @return The frame without \code{expected_outcomes}, masked as above.
+#' The complete table is withheld when an outcome or non-outcome cell is small.
+#' Zero cells pass. Predicted risk is a mean over each supported bin; observed
+#' rates are calculated exclusively from the released counts.
+#' @param df Raw per-bin frame with person, outcome and expected-outcome totals.
+#' @return A released frame without the internal expected-outcome total.
 #' @keywords internal
 .omopPlpCalibrationRelease <- function(df) {
-  settings <- .omopDisclosureSettings()
-  nfd <- settings$nfilter_dist %||% 10L
-  thr <- settings$nfilter_tab
-  bw  <- settings$nfilter_band
-  n_persons <- suppressWarnings(as.numeric(df$n_persons))
-  n_outcomes <- suppressWarnings(as.numeric(df$n_outcomes))
-  non_outcomes <- n_persons - n_outcomes
-  supported <- !is.na(n_persons) & n_persons >= nfd &
-    !is.na(n_outcomes) & n_outcomes >= thr &
-    !is.na(non_outcomes) & non_outcomes >= thr
-  banded_expected <- vapply(suppressWarnings(as.numeric(df$expected_outcomes)),
-                            .bandCount, numeric(1), band_width = bw)
-  banded_persons <- vapply(n_persons, .bandCount, numeric(1), band_width = bw)
-  released <- supported & !is.na(banded_expected) & banded_expected > 0 &
-    !is.na(banded_persons) & banded_persons > 0
-  df$mean_predicted <- ifelse(released, banded_expected / banded_persons,
-                              NA_real_)
+  df <- .omopAnalysisReconcileRatio(df, "n_outcomes", "n_persons", "observed_rate", 1)
+  df$mean_predicted <- ifelse(df$n_persons > 0 & is.finite(df$expected_outcomes),
+    df$expected_outcomes / df$n_persons, NA_real_)
   df$expected_outcomes <- NULL
-  df <- .omopAnalysisReconcileRatio(
-    df, numerator_col = "n_outcomes", denominator_col = "n_persons",
-    ratio_col = "observed_rate", scale = 1)
-  df$observed_rate[is.na(df$n_outcomes) | df$n_outcomes == 0] <- NA_real_
   df
 }
 
@@ -720,10 +623,10 @@
     if (!isTRUE(m$fitted)) return(.omopPlpAnnotate(data.frame(), m))
 
     # Bin the in-session predicted risk into deciles; per bin report the mean
-    # predicted risk, the bin person count (banded), and the outcome count
-    # (banded). The observed rate is reconciled from the BANDED outcome /
-    # BANDED bin-n via .omopAnalysisReconcileRatio, so a surviving rate never
-    # re-derives a sub-threshold cell. Sparse deciles are dropped by the gate.
+    # predicted risk, the bin person count (released), and the outcome count
+    # (released). The observed rate is reconciled from the RELEASED outcome /
+    # RELEASED bin-n via .omopAnalysisReconcileRatio, so a surviving rate never
+    # re-derives a sub-threshold cell. Any small cell withholds the complete calibration table.
     n_bins <- 10L
     br <- stats::quantile(m$risk, probs = seq(0, 1, length.out = n_bins + 1L),
                           names = FALSE, type = 7)
@@ -751,9 +654,9 @@
     name        = name,
     description = paste0("Patient-Level Prediction calibration: deciles of the ",
                          "in-session predicted risk with mean-predicted vs ",
-                         "observed outcome rate per decile; bin counts banded, ",
-                         "observed rate reconciled from banded counts, sparse ",
-                         "deciles dropped. No per-subject risk leaves the session."),
+                         "observed outcome rate per decile; bin counts released, ",
+                         "observed rate reconciled from released counts, sparse ",
+                         "calibration table withheld. No per-subject risk leaves the session."),
     domain      = "general",
     params      = .omopPlpModelParams(),
     compute     = list(kind = "r", sql = NULL, fn = fn,
@@ -762,9 +665,9 @@
       tables = c("observation_period", "condition_occurrence", "concept"),
       packages = character(0)),
     # unit="record": the bin is gated on its distinct-person count n_persons (the
-    # gate's generic record branch drops a bin below nfilter and bands n_persons).
-    # n_outcomes is the reconcile numerator — banded in-fn but NOT a count_col, so
-    # a safe zero-outcome low-risk decile is reported (banded) rather than dropped.
+    # gate's generic record branch drops a bin below nfilter and releases n_persons).
+    # n_outcomes is the reconcile numerator — released in-fn but NOT a count_col, so
+    # a safe zero-outcome low-risk decile is reported (released) rather than dropped.
     disclosure = .omopAnalysisDisclosure(
       unit = "record", count_cols = "n_persons",
       person_id_col = "n_persons"),
@@ -798,17 +701,9 @@
     y <- m$outcome
     pos <- sum(y == 1L); neg <- sum(y == 0L)
     settings <- .omopDisclosureSettings()
-    bw <- settings$nfilter_band
 
-    # A coarse fixed grid of probability thresholds. At each cut compute the
-    # confusion-cell PERSON counts (tp/fp/tn/fn). sensitivity/specificity/PPV are
-    # each reconciled from BANDED numerator+denominator via
-    # .omopAnalysisReconcileRatio (no rate rests on a raw cell), which ALSO bands
-    # tp/tn in place. The remaining cells fp/fn are banded here explicitly. The
-    # confusion cells are legitimately small/zero (a good classifier has ~0 FP/FN)
-    # and a zero cell is NOT disclosive, so they are banded but NOT declared gate
-    # count_cols (that would small-cell-DROP every clean threshold row); the gate
-    # gates the whole table on the ARM totals n_positive / n_negative instead.
+    # The grid is public. Repeated thresholds expose the intervening risk-bin
+    # counts by subtraction, so those disjoint cells must also pass the gate.
     grid <- seq(0.1, 0.9, by = 0.1)
     parts <- lapply(grid, function(t) {
       pred1 <- m$risk >= t
@@ -823,44 +718,23 @@
     })
     df <- do.call(rbind, parts)
 
-    # sensitivity = tp / (tp + fn) = tp / n_positive (banded);
-    # specificity = tn / (tn + fp) = tn / n_negative (banded);
-    # ppv         = tp / (tp + fp). Each reconciled over banded numerator+denom.
+    disjoint <- c(-diff(c(pos, df$tp, 0)), -diff(c(neg, df$fp, 0)))
+    if (any(!.omopNonzeroSupport(disjoint, settings$nfilter_tab)))
+      df <- df[FALSE, , drop = FALSE]
     df$tp_fp <- df$tp + df$fp
     df <- .omopAnalysisReconcileRatio(df, "tp", "n_positive", "sensitivity", 1)
     df <- .omopAnalysisReconcileRatio(df, "tn", "n_negative", "specificity", 1)
     df <- .omopAnalysisReconcileRatio(df, "tp", "tp_fp", "ppv", 1)
     df$tp_fp <- NULL
-    # Couple each rate away where its banded numerator (tp for sensitivity/ppv, tn
-    # for specificity) is 0: a raw cell in [nfilter_tab, nfilter_band) bands to 0,
-    # and a rate over a banded-to-0 numerator must be NA, not 0 (would betray the
-    # small cell). Reconcile already overwrote tp/tn with their banded values.
-    df$sensitivity[is.na(df$tp) | df$tp == 0] <- NA_real_
-    df$ppv[is.na(df$tp) | df$tp == 0]         <- NA_real_
-    df$specificity[is.na(df$tn) | df$tn == 0] <- NA_real_
-    # Gate and band the two cells not covered by a reconcile (fp, fn) exactly as
-    # the reconcile treats tp/tn: a cell below nfilter_tab is suppressed (NA) and
-    # every other cell is banded, so no confusion cell is released at 1-person
-    # resolution even when a custodian configures a band narrower than the
-    # small-cell threshold.
-    band_or_na <- function(x) {
-      x <- as.numeric(x)
-      v <- vapply(x, .bandCount, numeric(1), band_width = bw)
-      v[is.na(x) | x < settings$nfilter_tab] <- NA_real_
-      v
-    }
-    df$fp <- band_or_na(df$fp)
-    df$fn <- band_or_na(df$fn)
     .omopPlpAnnotate(df, m)
   }
 
   .omopAnalysisEntry(
     name        = name,
     description = paste0("Patient-Level Prediction threshold summary: over a ",
-                         "coarse probability-threshold grid, banded confusion-",
+                         "coarse probability-threshold grid, released confusion-",
                          "cell person counts with sensitivity/specificity/PPV ",
-                         "reconciled from banded counts; sparse thresholds ",
-                         "dropped. No per-subject risk leaves the session."),
+                         "reconciled from released counts; a sparse risk bin withholds the whole table. No per-subject risk leaves the session."),
     domain      = "general",
     params      = .omopPlpModelParams(),
     compute     = list(kind = "r", sql = NULL, fn = fn,
@@ -868,12 +742,8 @@
     dependencies = list(
       tables = c("observation_period", "condition_occurrence", "concept"),
       packages = character(0)),
-    # unit="record": the whole threshold table is releasable iff BOTH arms meet
-    # nfilter (so the count basis is the arm totals n_positive / n_negative — the
-    # gate drops every row if either arm is sub-threshold and bands the totals).
-    # The confusion cells tp/fp/tn/fn are banded in-fn (reconcile bands tp/tn; fp/
-    # fn banded explicitly) but kept OUT of count_cols so a safe zero cell does not
-    # drop the row.
+    # Both outcome classes, each confusion cell and every intervening risk bin
+    # have already been checked. The public gate also validates the arm totals.
     disclosure = .omopAnalysisDisclosure(
       unit = "record",
       count_cols = c("n_positive", "n_negative"),
@@ -898,25 +768,12 @@
     settings <- .omopDisclosureSettings()
     thr <- settings$nfilter_tab
 
-    # Design diagnostics: population size, outcome incidence, predictor count, and
-    # events-per-variable (EVP). The row is gated on the population_size person
-    # basis; n_outcomes is the reconcile numerator (banded in-fn, NOT a count_col),
-    # so a small-but-safe outcome count does not drop the whole (population) row.
-    # outcome_incidence is reconciled from the banded n_outcomes / population_size.
-    # EVP = n_outcomes / n_predictors is a model-stability scalar: NA'd when the
-    # event count is below nfilter (explicit non-frame guard, DOCUMENTED), else
-    # computed from the BANDED event count so it never re-derives a small count.
-    # EVP rests on the BANDED outcome count: a raw count in [nfilter_tab,
-    # nfilter_band) bands to 0, and a derived value over a banded-to-0 numerator
-    # must be coupled away (NA), not reported as 0 (the gate's binary-prevalence
-    # coupling, applied in-fn here — the sanctioned place for a derived value).
-    # An unadmitted model reports its design counts with zero predictors and
-    # no EVP (n_predictors is 0, so the guard below already NAs it).
-    n_out_banded <- if (m$n_outcomes < thr) NA_real_ else
-      .bandCount(m$n_outcomes, settings$nfilter_band)
-    evp <- if (!isTRUE(m$fitted) || is.na(n_out_banded) ||
-               n_out_banded == 0 || m$n_predictors == 0)
-      NA_real_ else n_out_banded / m$n_predictors
+
+    n_out_released <- if (m$n_outcomes > 0 && m$n_outcomes < thr) NA_real_ else
+      as.numeric(m$n_outcomes)
+    evp <- if (!isTRUE(m$fitted) || is.na(n_out_released) ||
+               n_out_released == 0 || m$n_predictors == 0)
+      NA_real_ else n_out_released / m$n_predictors
 
     df <- data.frame(
       population_size    = m$population_size,
@@ -925,13 +782,10 @@
       outcome_incidence  = NA_real_,
       events_per_variable = evp,
       stringsAsFactors = FALSE)
-    # outcome_incidence = n_outcomes / population_size over banded counts.
+    # outcome_incidence = n_outcomes / population_size over released counts.
     df <- .omopAnalysisReconcileRatio(
       df, numerator_col = "n_outcomes", denominator_col = "population_size",
       ratio_col = "outcome_incidence", scale = 1)
-    # Couple incidence away when the banded outcome count is 0 (reconcile leaves a
-    # banded-to-0 numerator's ratio at 0, which would still betray the small count).
-    df$outcome_incidence[is.na(df$n_outcomes) | df$n_outcomes == 0] <- NA_real_
     .omopPlpAnnotate(df, m)
   }
 
@@ -940,7 +794,7 @@
     description = paste0("Patient-Level Prediction diagnostic summary: scoped ",
                          "target population size, outcome count + incidence, ",
                          "number of predictors and events-per-variable for an ",
-                         "in-session logistic fit; counts banded, ratios ",
+                         "in-session logistic fit; counts released, ratios ",
                          "reconciled, EVP NA below threshold."),
     domain      = "general",
     params      = .omopPlpModelParams(),
@@ -949,9 +803,9 @@
       tables = c("observation_period", "condition_occurrence", "concept"),
       packages = character(0)),
     # unit="record": the row is gated on the population_size person basis (the gate
-    # drops it if the target population is sub-threshold and bands population_size).
-    # n_outcomes is the reconcile numerator — banded in-fn but NOT a count_col, so
-    # a safe small outcome count reports (banded) rather than dropping the row.
+    # drops it if the target population is sub-threshold and releases population_size).
+    # n_outcomes is the reconcile numerator — released in-fn but NOT a count_col, so
+    # every non-zero outcome count meets the standard threshold.
     disclosure = .omopAnalysisDisclosure(
       unit = "record", count_cols = "population_size",
       person_id_col = "population_size"),

@@ -1,34 +1,4 @@
-# ==============================================================================
-# Pack: Evidence Synthesis (client_synthesis) — per-site estimate emitters
-# ==============================================================================
-#
-# OHDSI's EvidenceSynthesis result tables (es_cm_result, es_sccs_result,
-# es_cm_diagnostics_summary, es_sccs_diagnostics_summary) are inherently
-# CROSS-DATABASE: each row is the META-ANALYSIS of a comparative effect (or its
-# diagnostics) POOLED across every database in a network study. A single site
-# cannot compute a cross-site pooled estimate — that synthesis is the CLIENT's
-# job (dsOMOPClient::ds.omop.meta.effect_estimate over the per-site estimates).
-#
-# So these four ids no longer READ a precomputed es_* table. Instead each one
-# OVERLAYS its precomputed registry id with a thin LIVE delegate onto the
-# per-site PLR port that produces the sufficient statistics the client pools:
-#
-#   es_cm_result               -> dsomop:cm.effect_estimate          (PLR-1)
-#       per-site log HR/RR + se_log_estimate (inverse-variance inputs)
-#   es_sccs_result             -> dsomop:sccs.incidence_rate_ratio   (PLR-9)
-#       per-site log IRR + se_log_irr (inverse-variance inputs)
-#   es_cm_diagnostics_summary  -> dsomop:cm.diagnostics_summary      (PLR-3)
-#       per-site CohortMethod study-quality scalars (client tabulates/rolls up)
-#   es_sccs_diagnostics_summary-> dsomop:sccs.assumption_checks      (per-site)
-#       per-site SCCS assumption pass/fail (client tabulates/rolls up)
-#
-# Each delegate is a FAITHFUL re-label: same compute$fn / disclosure / scope as
-# its per-site canonical, so it inherits the SINGLE .omopAnalysisGate and every
-# fail-closed guard the audited PLR port already carries (banded counts, NA'd
-# fitted estimate on a small/suppressed arm, no *_source_value). The ONLY change
-# is the id and a description note that the result is a PER-SITE estimate to be
-# meta-analyzed CLIENT-side; no patient data crosses sites, only the already
-# disclosure-safe per-site log-estimate + SE.
+
 
 #' Build one evidence-synthesis delegate onto a per-site PLR canonical
 #'

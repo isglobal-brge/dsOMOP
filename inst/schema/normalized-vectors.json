@@ -1,6 +1,6 @@
 {
   "rule": "amendment A-11: schema defaults in the matching branch, then options/registries {}, publish = output names, population coverage (options.coverage or unique/drop/drop/0; on_missing keep when restrict_to_observation is false), grain (episode for an indexed rows population: index or match, criteria inheriting from its parent, union with any indexed member, intersect/setdiff inheriting from the first member), wide columns = every variable, survival event_order (first for survival/competing_risk, all otherwise) and outcome_mode (composite for survival, named otherwise); nothing else added or removed; idempotent",
-  "note": "raw canonicalisation vectors (digest-vectors.json) are serializer tests of the unnormalised instances; these are the normalised-IR digests the federation signature and the DP capsule bind",
+  "note": "raw canonicalisation vectors (digest-vectors.json) are serializer tests of the unnormalised instances; these are the normalised-IR digests the federation signature binds",
   "vectors": [
     {
       "label": "plan-v2-example-A",

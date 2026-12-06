@@ -80,7 +80,7 @@
         stop("HADES result violates its numeric identity/count contract.", call. = FALSE)
     }
     s <- .omopDisclosureSettings(); floor <- max(s$nfilter_subset, s$nfilter_tab)
-    safe <- !is.na(x[[spec$persons]]) & x[[spec$persons]] >= floor
+    safe <- .omopNonzeroSupport(x[[spec$persons]], floor)
     if (!is.null(spec$sequence)) {
       group_keys <- setdiff(keys, spec$sequence)
       groups <- vapply(seq_len(nrow(x)), function(i)
@@ -101,7 +101,7 @@
         }
       }
     }
-    x[safe, , drop = FALSE]
+    .omopWholeTable(x, safe)
   }
 }
 
@@ -120,12 +120,12 @@
     private <- any(grepl("person_key|subject_id|sql_command|(^|_)sql$|^json$|coefficient|model_file", cols))
     metadata <- !any(grepl("count|subjects|people|sum_value|mean|average|rr$|likelihood|survival|density|value$|ratio|outcomes", cols))
     class <- if (private) "private_rows_or_model_internals" else if (metadata) "study_definition" else "upstream_result"
-    route <- if (!is.null(spec)) "same_row_person_gate_and_banding" else
+    route <- if (!is.null(spec)) "same_row_person_gate_and_nfilter" else
       if (private) "private_assignment_then_reviewed_aggregate" else "reviewed_native_or_typed_recipe"
     rationale <- if (!is.null(spec))
       paste0("Physical study identities (including database_id and text setting_id in current exports). Released measures and legacy keys: ",
         paste(c(spec$keys, spec$counts), collapse = ", "),
-        ". Each released count has its own person support; small cells are suppressed and counts banded. ",
+        ". Each released count has its own person support; small cells are suppressed and counts released. ",
         "Event totals are omitted from attrition and time-to-event tables because they lack a distinct outcome/loss-person basis.") else
       "An upstream table name does not establish person support or public labels. Use a reviewed native estimand or a protected recipe; physical result identity adapters are a separate interoperability contract."
     unavailable <- local({ reason <- rationale; function(handle, ctx, params)
@@ -134,7 +134,7 @@
     disc <- .omopAnalysisDisclosure("record", counts,
       person_id_col = if (!is.null(spec)) spec$persons else NULL)
     disc$class <- if (!is.null(spec)) "person_supported_result_counts" else class
-    disc$protection <- route; disc$rationale <- rationale
+    disc$release_rule <- route; disc$rationale <- rationale
     entry <- .omopAnalysisEntry(name,
       paste(model$package, model$table, "release result definition"), "general", list(),
       list(kind = "r", fn = if (!is.null(spec)) .omopHadesCountRun(model, spec) else unavailable),
@@ -187,7 +187,7 @@
       "this catalogue entry does not read a physical person-covariate table.")
     disc <- .omopAnalysisDisclosure("record")
     disc$class <- "private_covariate_rows"
-    disc$protection <- "private_preparation_then_bounded_aggregate"
+    disc$release_rule <- "private_preparation_then_nfilter_aggregate"
     disc$rationale <- reason
     fn <- local({ message <- reason; function(handle, ctx, params) stop(message, call. = FALSE) })
     out[[name]] <- .omopAnalysisEntry(name,

@@ -1,5 +1,5 @@
-# Public per-analysis disclosure metadata, attached after aliases and protected
-# release contracts resolve. The metadata describes the route; it cannot grant
+# Public per-analysis disclosure metadata, attached after aliases and native
+# contracts resolve. The metadata describes the route; it cannot grant
 # a runtime exemption from a gate or make an external pack a trusted adapter.
 .omopAnalysisAttachDisclosureClasses <- function(entries) {
   pins <- jsonlite::fromJSON(system.file("catalogues", "upstream.json", package = "dsOMOP"),
@@ -30,7 +30,6 @@
         list(path = row$source_path, sha256 = row$sha256))
     }
     if (is.null(e$disclosure$class)) {
-      release <- .omopToolsReleaseContract(e)
       unit <- e$disclosure$unit
       private <- identical(e$mode, "assign")
       public <- isTRUE(e$meta$public_vocabulary_metadata) ||
@@ -43,19 +42,13 @@
         class <- "public_vocabulary"
         route <- "closed_public_metadata_schema"
         reason <- "Only public vocabulary definitions are selected; no patient-dependent presence, counts or ordering."
-      } else if (!is.null(release)) {
-        class <- paste0("protected_", release$class)
-        route <- if (isTRUE(release$mixed)) "protected_components_and_person_gate" else
-          if (is.null(release$run)) "person_gate_and_masked_statistics" else "deterministic_bounded_components"
-        reason <- paste0("The closed estimand contract bounds person contributions and shares canonical noise owners; ",
-          "support gates remain active. Unsupported exact statistics are masked on fallback routes.")
       } else if (identical(unit, "person")) {
         class <- "person_counts"
-        route <- "minimum_person_suppression_and_banding"
-        reason <- "Each count is a distinct-person basis; small cells are suppressed and admitted counts are banded."
+        route <- "minimum_person_whole_table_nfilter"
+        reason <- "Each count is a distinct-person basis; small cells are suppressed and admitted counts are released."
       } else if (identical(unit, "record")) {
         class <- "record_counts_or_supported_model"
-        route <- "same_stratum_person_gate_and_banding"
+        route <- "same_stratum_person_gate_and_nfilter"
         reason <- "Record totals do not prove person support; the companion person basis and coupled statistic bases are required."
       } else if (identical(unit, "dist")) {
         class <- "distribution"
@@ -67,7 +60,7 @@
         reason <- "No reviewed analyst release contract exists for this administrative output."
       }
       e$disclosure$class <- class
-      e$disclosure$protection <- route
+      e$disclosure$release_rule <- route
       e$disclosure$rationale <- reason
     }
     e$disclosure$potentially_disclosive <- !identical(e$disclosure$class, "public_vocabulary")

@@ -4,7 +4,7 @@
 args <- commandArgs(trailingOnly = FALSE)
 file <- sub("^--file=", "", args[grepl("^--file=", args)])
 root <- normalizePath(file.path(dirname(file), ".."))
-library(dsOMOP)
+pkgload::load_all(root, quiet = TRUE)
 `%||%` <- function(x, y) if (is.null(x)) y else x
 h <- new.env(parent = emptyenv()); h$target_dialect <- "sqlite"
 registry <- suppressWarnings(getFromNamespace(".omopAnalysisRegistry", "dsOMOP")(h))
@@ -17,11 +17,13 @@ rows <- lapply(registry, function(e) {
     description = e$description, parameters = e$params,
     change = if (grepl("^dsomop:(querylibrary|hades)[.]", e$name) ||
       (grepl("^dsomop:achilles[.]", e$name) && !e$name %in% original_achilles))
-      "added_catalogue_entry" else "updated_metadata_or_protection",
+      "added_catalogue_entry" else "reviewed_metadata_and_disclosure",
     availability = e$meta$availability %||% "supported",
+    classification = e$disclosure$classification,
+    dsbase_equivalent = e$disclosure$dsbase_equivalent,
     disclosive = e$disclosure$disclosive,
     disclosure_class = e$disclosure$class,
-    protection_route = e$disclosure$protection,
+    release_rule = e$disclosure$release_rule,
     rationale = e$disclosure$rationale,
     definition = e$meta$definition,
     upstream = e$meta$upstream,

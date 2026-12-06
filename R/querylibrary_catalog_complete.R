@@ -116,11 +116,9 @@
   }
   if (identical(id, "CS01")) {
     # Structural care-site counts are not patient support. Preserve this
-    # distinction and suppress/band the counts without inventing person counts.
+    # distinction and suppress the counts without inventing person counts.
     df <- .suppressSmallCounts(df, "places_of_service_count")
-    if (nrow(df)) df$places_of_service_count <- vapply(
-      df$places_of_service_count, .bandCount, numeric(1L),
-      band_width = .omopDisclosureSettings()$nfilter_band)
+    if (nrow(df)) df$places_of_service_count <- as.numeric(df$places_of_service_count)
   }
   df
 }
@@ -143,7 +141,7 @@
     OP20 = c("observation_period.length_by_gender", "Protected per-person observation-duration distribution by gender; replaces raw period-level summaries."),
     DRC01 = c("drug_cost.cost_per_unit_stats", "Protected total-paid-per-unit summary by drug and currency; raw extrema are withheld."),
     DRC03 = c("drug_cost.out_of_pocket_stats", "Protected paid-by-patient summary by drug and currency."),
-    DRC07 = c("achilles.1503", "Protected bounded coinsurance histogram for drug-linked costs, separated by drug concept and currency. Includes the native route's eligible values rather than the source's strictly-positive-only filter; at most 10 records per person and fixed signed 1-2-5 bins replace raw moments/extrema. The original source SQL reads costs from all domains; this variant is drug-specific."),
+    DRC07 = c("achilles.1503", "Per-person coinsurance summaries for drug-linked costs, separated by drug concept and currency. Mean, sample SD and dsBase fixed quantiles require person support; exact extrema are excluded. The original source includes all cost domains; this adapter is drug-specific."),
     OP01 = c("observation_period.long_period_count", "Distinct persons with an observation period longer than the declared threshold."),
     CO14 = c("condition_occurrence.type_distribution", "Condition-type record counts with distinct-person support."),
     CO22 = c("condition_occurrence.type_distribution", "Condition-type record counts with distinct-person support.")
@@ -168,10 +166,10 @@
     DER05 = "Resolve the declared indication relationships and ingredient ancestry; prepare distinct person/drug membership and a complete public drug domain before protected proportions.",
     DER06 = "Resolve the selected drug-class descendants and ingredient ancestry; prepare distinct person/drug membership and the complete public domain before protected proportions.",
     DEX10 = "Specify the index-drug concept set and calendar window, select exposed people, then derive their concomitant drug memberships in that same window without duplicate person/drug rows.",
-    DEX11 = "Resolve generic-to-brand vocabulary relationships and exposure source-concept mappings; retain complete public brand categories and bounded per-person contributions for the protected brand distribution.",
+    DEX11 = "Resolve generic-to-brand vocabulary relationships and exposure source-concept mappings; deduplicate mapping pairs and count exposures with distinct-person support in each brand.",
     DEX14 = "Resolve both drug-class descendant sets and same-person overlapping exposure intervals; derive one bounded co-exposure outcome per eligible person.",
     DEX15 = "Resolve the drug-class descendants and first exposure per person; enforce the specified prior-observation/follow-up windows and derive follow-up length in public bins.",
-    DEX16 = "Resolve ingredient descendants, exposure-to-era membership and days-supply sums within each treatment period; define fixed contribution caps, a person reduction and finite adherence bounds.",
+    DEX16 = "Resolve ingredient descendants, exposure-to-era membership and days-supply sums within each treatment period; reduce each measure per person and apply the dsBase summary and support rules.",
     DEX19 = "Resolve the indication's public descendant drug set and restrict to standard RxNorm Drug concepts; prepare the qualifying person population for protected counting.",
     DEX20 = "Resolve the indication treatment set and condition set, derive first treatment and first diagnosis per person, then retain diagnoses preceding treatment before protected counting.",
     DEX21 = "Resolve public contraindication-to-condition relationships; require the same person's condition diagnosis on or before exposure and deduplicate qualifying people."
@@ -189,7 +187,7 @@
   }
   def <- stats::setNames(lapply(definitions$queries, `[[`, "definition"),
                         vapply(definitions$queries, `[[`, character(1L), "upstream_id"))
-  sticky <- .omopQueryLibraryStickyCatalog()
+  summary <- .omopQueryLibrarySummaryCatalog()
   automatic <- .omopQueryLibraryAutomatic()
   patient_ports <- .omopQueryLibraryPatientSpecs()
   entries <- list()
@@ -206,7 +204,7 @@
                    url = paste0(audit$source, "/blob/", audit$commit, "/",
                                 audit$query_root, "/", query$path))
     public <- identical(query$triage_class, "vocabulary_reference_metadata")
-    row <- sticky[sticky$upstream_id == id, , drop = FALSE]
+    row <- summary[summary$upstream_id == id, , drop = FALSE]
     native <- automatic[[id]]
     target <- if (!is.null(native)) existing[[paste0("dsomop:", native[[1L]])]] else NULL
     if (!is.null(target)) {
@@ -216,9 +214,9 @@
       entry$meta$alias_target <- target$name
       entry$meta$availability <- "supported"
       entry$meta$querylibrary_semantics <- native[[2L]]
-      entry$meta$querylibrary_original_output <- "protected_variant"
-      entry$disclosure$class <- "protected_patient_aggregate"
-      entry$disclosure$protection <- "existing_reviewed_analysis_route"
+      entry$meta$querylibrary_original_output <- "aggregate_adapter"
+      entry$disclosure$class <- "patient_aggregate"
+      entry$disclosure$release_rule <- "existing_reviewed_analysis_route"
       entry$disclosure$rationale <- paste(query$triage_reason,
                                           "Uses the unchanged target's release contract.")
     } else if (!is.null(patient_ports[[id]])) {
@@ -242,9 +240,9 @@
                       "Reference data describe local vocabulary/structural metadata; counts are not additive across sites."))
       )
       entry$disclosure$class <- if (id == "CS01") "structural_metadata" else "public_vocabulary"
-      entry$disclosure$protection <- if (id == "CS01") "structural_count_suppression_and_banding" else "closed_vocabulary_tables"
+      entry$disclosure$release_rule <- if (id == "CS01") "structural_count_whole_table_nfilter" else "closed_vocabulary_tables"
       entry$disclosure$rationale <- if (id == "CS01") {
-        "Counts care sites by public place-of-service concept; no person/event table is read. Structural counts are suppressed and banded."
+        "Counts care sites by public place-of-service concept; no person/event table is read. Structural counts are suppressed and released."
       } else {
         "Only public OMOP vocabulary tables are read. Vocabulary entity counts and labels contain no patient contribution; no person threshold applies."
       }
@@ -254,12 +252,12 @@
       entry$meta$querylibrary_original_output <- "reference_port"
     } else {
       prepared <- nrow(row) == 1L
-      route <- if (prepared) "typed_recipe_sticky_release" else "private_typed_recipe_assignment"
+      route <- if (prepared) "typed_recipe_summary_release" else "private_typed_recipe_assignment"
       guidance <- if (prepared) paste0(
         "Preparation: ", .omopQueryLibraryPreparationNotes(id), " ",
         "Prepare the population, variables and strata described by QueryLibrary ", id,
-        " using a typed recipe, then call ds.omop.querylibrary.sticky.release(",
-        "omop_querylibrary_sticky(\"", id, "\", ..., preparation = recipe)). ",
+        " using a typed recipe, then call ds.omop.querylibrary.summary(",
+        "omop_querylibrary_summary(\"", id, "\", ..., preparation = recipe)). ",
         "The release returns only the named bounded primitive, not the original rows, extrema or labels."
       ) else paste0(
         "QueryLibrary ", id, " selects one person or one episode. Retain the ",
@@ -282,17 +280,17 @@
                       "Prepare and release through the typed primitive's own pooling contract."))
       )
       entry$disclosure$class <- if (!prepared) "private_person_or_event_rows" else if (
-        row$redesign_scope == "aggregate_of_private_rows") "private_rows_with_protected_aggregate" else if (
+        row$redesign_scope == "aggregate_of_private_rows") "private_rows_with_admitted_aggregate" else if (
           row$redesign_scope == "public_domain_aggregate") "source_labels_with_public_domain_aggregate" else if (
             row$redesign_scope == "coarse_public_geography") "fine_geography_with_coarse_aggregate" else "patient_aggregate"
-      entry$disclosure$protection <- route
+      entry$disclosure$release_rule <- route
       entry$disclosure$rationale <- paste(query$triage_reason, guidance)
-      if (prepared && row$statistic %in% c("categorical_histogram", "bounded_distinct", "binary_rate")) {
+      if (prepared && row$statistic %in% c("categorical_histogram", "distinct", "binary_rate")) {
         entry$meta$route_instructions <- paste(guidance,
-          "Categorical views require a complete domain sealed by the producer or a built-in OMOP domain; analyst-supplied levels alone never authorize a new domain.")
+          "Categorical cells require distinct-person support under the server nfilter settings.")
       }
-      if (prepared) entry$meta$sticky_mapping <- as.list(row[1L, , drop = FALSE])
-      entry$meta$querylibrary_original_output <- if (prepared) "protected_variant" else "private_only"
+      if (prepared) entry$meta$summary_mapping <- as.list(row[1L, , drop = FALSE])
+      entry$meta$querylibrary_original_output <- if (prepared) "aggregate_adapter" else "private_only"
     }
     entry$disclosure$disclosive <- !public || identical(id, "CS01")
     entry$meta$querylibrary_id <- id

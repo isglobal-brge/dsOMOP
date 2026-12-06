@@ -371,14 +371,10 @@
   )
 }
 
-#' Require person-bounded sticky release for exact distribution statistics
+#' Require a reviewed nfilter summary for distribution SQL
 #'
-#' Small-cell suppression and count banding do not make an exact mean, standard
-#' deviation, quantile, minimum or maximum safe: for discrete values the exact
-#' statistic can reveal a count hidden inside its band, and recurrent records
-#' permit unbounded influence by one person. Such templates remain documented
-#' questions but are not executable through the legacy direct-SQL endpoint;
-#' callers use the typed, person-bounded sticky QueryLibrary redesign instead.
+#' Raw distribution SQL lacks a declared person-support contract. Reviewed
+#' catalogue replacements and typed table summaries supply that contract.
 #'
 #' @param query Parsed query template.
 #' @param safety Static or allowlist safety record.
@@ -396,24 +392,18 @@
   list(
     class = "BLOCKED",
     reason = paste0(
-      "exact distribution statistics require a typed person-bounded sticky ",
+      "distribution statistics require a reviewed nfilter ",
       "release"
     ),
     sensitive_fields = safety$sensitive_fields %||% character(0),
     sensitive_fields_detected = safety$sensitive_fields_detected %||%
       character(0),
     poolable = FALSE,
-    sticky_redesign_available = TRUE
+    summary_available = TRUE
   )
 }
 
-#' Remove caller-controlled raw top-N clauses from aggregate templates
-#'
-#' QueryLibrary templates historically applied `TOP/LIMIT @top_n` before the
-#' disclosure gate. Varying that value exposes exact within-band rank. Execute
-#' the complete grouped query instead; the unified analysis path applies top-N
-#' only after suppression and banding.
-#'
+#' Release counts under the DataSHIELD small-cell rule
 #' @param sql Query template SQL.
 #' @return List with rewritten `sql` and logical `post_gate_top_n`.
 #' @keywords internal
@@ -487,7 +477,7 @@
     if (isTRUE(settings$query_strict)) {
       stop("Allowlist file not found and strict query library mode is enabled. ",
            "All query templates are blocked. Install the dsOMOP package correctly ",
-           "or set options(dsomop.query_strict = FALSE) to disable.", call. = FALSE)
+           "to restore the curated allowlist.", call. = FALSE)
     }
     return(list())
   }
@@ -521,13 +511,7 @@
 #'   jsonlite is unavailable.
 #' @keywords internal
 .ql_parse_json <- function(text) {
-  # Use R's built-in JSON parsing if available, otherwise basic parsing
-  if (requireNamespace("jsonlite", quietly = TRUE)) {
-    return(jsonlite::fromJSON(text, simplifyVector = FALSE))
-  }
-  # Fallback: empty list
-  warning("jsonlite not available; allowlist not loaded", call. = FALSE)
-  list()
+  jsonlite::fromJSON(text, simplifyVector = FALSE)
 }
 
 # --- Query Template Loading --------------------------------------------------
@@ -581,16 +565,16 @@
 
   # Check strict mode (server option only — cannot be overridden by client)
   settings <- .omopDisclosureSettings()
-  strict <- isTRUE(settings$query_strict)
 
   # Build metadata data frame
   entries <- list()
   for (qid in names(queries)) {
     q <- queries[[qid]]
+    if (q$mode != "assign" && .omopCatalogueDecision(paste0("dsomop:", qid))$classification != "SAFE") next
     al <- allowlist[[qid]]
 
     # In strict mode, skip queries not on the allowlist
-    if (strict && is.null(al)) next
+    if (is.null(al)) next
 
     # Only include queries on the allowlist (or all if no allowlist)
     safety <- if (!is.null(al)) al else .ql_classify(q$sql, q$mode)
@@ -668,7 +652,7 @@
       data.frame(field = safety$output_fields, stringsAsFactors = FALSE)
     } else q$outputs,
     sensitive_fields = q$sensitive_fields,
-    protection = safety$protection
+    release_rule = safety$release_rule
   )
 }
 
@@ -684,21 +668,9 @@
 .ql_reviewed_safety <- function(query_id, safety) {
   spec <- .dsomopToolsReviewedQueries()[[query_id]]
   if (is.null(spec) || !identical(safety$class, "BLOCKED")) return(safety)
-  mode <- .dsomopToolsMode()
-  shape <- .dsomopToolsShape(spec, mode)
-  protection <- if (identical(shape, "summary")) {
-    if (identical(mode, "dp")) "refused (no DP release in DP-only mode)" else
-      "standard"
-  } else if (identical(mode, "standard")) {
-    "standard"
-  } else if (identical(mode, "dp")) {
-    "dp"
-  } else {
-    "dp (standard gate when DP is unavailable)"
-  }
+  shape <- .dsomopToolsShape(spec)
   list(class = "SAFE_AGGREGATE", reason = "reviewed replacement",
        sensitive_fields = "n_persons", poolable = TRUE,
-       protection = protection,
        output_fields = .dsomopToolsOutputCols(spec, shape))
 }
 
@@ -737,6 +709,8 @@
 #' @keywords internal
 .query_exec <- function(handle, query_id, inputs = list(),
                           mode = "aggregate") {
+  mode <- match.arg(mode, c("aggregate", "assign"))
+  if (mode == "aggregate") .omopAssertCatalogueRelease(paste0("dsomop:", query_id))
   queries <- .ql_load_queries()
   q <- queries[[query_id]]
   if (is.null(q)) {
@@ -749,8 +723,7 @@
 
   # Enforce strict allowlist mode (server option only — cannot be overridden by client)
   settings <- .omopDisclosureSettings()
-  strict <- isTRUE(settings$query_strict)
-  if (strict && is.null(al)) {
+  if (is.null(al)) {
     stop("Query '", query_id, "' not on allowlist (strict mode).", call. = FALSE)
   }
 
@@ -771,12 +744,10 @@
   }
 
   # The public aggregate endpoint and this internal compatibility path share
-  # the unified gate, including count banding and post-gate top-N selection.
+  # the unified gate, including whole-table suppression and post-gate top-N selection.
   if (identical(mode, "aggregate")) {
-    return(.omopAnalysisRun(
-      handle, paste0("dsomop:", query_id), params = inputs,
-      scope = NULL, combine = "union", assign = FALSE
-    ))
+    return(.omopAnalysisRun(handle, paste0("dsomop:", query_id), params = inputs,
+      scope = NULL, combine = "union", assign = FALSE))
   }
 
   # Render controller-owned schema placeholders before substituting inputs.
@@ -853,21 +824,13 @@
     result <- .suppressSmallCounts(result, sensitive_matched)
   }
 
-  # Unique-person gate for the curated query path. The per-field suppression
-  # above only fires for columns the query author happened to list as sensitive;
-  # a person-count column they forgot to declare (or a query with no person
-  # column at all) would otherwise leak ungated. Identify any person-count
-  # column by its conventional name and suppress every row whose distinct-person
-  # count is below threshold (fail-closed row-drop, person-based). If NO person
-  # column is identifiable we cannot prove the row is non-disclosive, so in
-  # strict mode we REJECT the query rather than return an ungated aggregate;
-  # non-strict (development) mode lets it through, consistent with the rest of
-  # the strict/non-strict split in this function.
+  # Every curated count query requires a person basis. A missing basis
+  # refuses; an unsupported nonzero count withholds the complete table.
   person_cols <- grep("(^|_)(n_persons|num_persons|n_total|n_deaths|person_id)$",
                       names(result), ignore.case = TRUE, value = TRUE)
   if (length(person_cols) > 0) {
     result <- .suppressSmallCounts(result, person_cols)
-  } else if (isTRUE(strict)) {
+  } else {
     stop("Disclosive: query '", query_id, "' returns no identifiable ",
          "person-count column to gate on (strict mode).", call. = FALSE)
   }

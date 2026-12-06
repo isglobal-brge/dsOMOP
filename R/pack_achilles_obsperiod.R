@@ -18,8 +18,8 @@
 # All disclosure is delegated to the SINGLE gate (.omopAnalysisGate): each entry
 # returns a RAW aggregate-only dist frame (count_value + summary stats, plus
 # min/max which the gate strips) and declares unit="dist" / count_cols so the gate
-# drops small-count rows, strips min/max, masks summary stats below nfilter_dist,
-# and bands count_value. No *_source_value is ever selected; concept ids (gender)
+# drops small-count rows, strips min/max, masks summary stats below nfilter_tab,
+# and releases count_value. No *_source_value is ever selected; concept ids (gender)
 # are translated to names by default.
 
 # --- Per-person value extraction (live, scoped) ------------------------------
@@ -156,7 +156,7 @@
 .omopAchillesDistRow <- function(v, label_cols = list()) {
   v <- v[!is.na(v)]
   if (length(v) == 0) return(data.frame())
-  qs <- stats::quantile(v, c(.10, .25, .5, .75, .90), names = FALSE, type = 7)
+  qs <- .omopDsBaseQuantiles(v, c(.10, .25, .5, .75, .90))
   stats_df <- data.frame(
     count_value  = length(v),
     min_value    = min(v),   # stripped by the gate
@@ -186,7 +186,7 @@
 #'     binned with \code{\link{.computeAgeGroups}} (107).}
 #' }
 #' Returns an AGGREGATE-ONLY frame (no person key); the gate applies all
-#' suppression/masking/banding. Empty (gate-safe) frame when no persons qualify.
+#' suppression/masking/small-cell suppression. Empty (gate-safe) frame when no persons qualify.
 #'
 #' @param handle CDM handle.
 #' @param ctx Run-path ctx.
@@ -252,8 +252,8 @@
 #' Shared entry constructor for analyses 103-107: a kind="r" entry whose
 #' \code{compute$fn} calls \code{\link{.omopAchillesObsPeriodDist}} and whose
 #' disclosure declares \code{unit="dist"} / \code{count_cols="count_value"} so the
-#' ONE gate strips min/max, masks summary stats below nfilter_dist, drops
-#' small-count rows, and bands \code{count_value}. Scope is LIVE (cohort + single
+#' ONE gate strips min/max, masks summary stats below nfilter_tab, drops
+#' small-count rows, and releases \code{count_value}. Scope is LIVE (cohort + single
 #' table, \code{max_tables=1}); \code{requires_cohort} stays FALSE so an un-scoped
 #' run computes cohort-wide (Achilles whole-database semantics) rather than
 #' erroring. The stable id \code{dsomop:achilles.<aid>} is preserved.
@@ -322,18 +322,7 @@
   stats::setNames(entries, vapply(entries, function(e) e$name, character(1)))
 }
 
-# --- Count sub-group: persons by age/length/year/period-count (101/102/108/ ---
-# --- 109/113) ----------------------------------------------------------------
-#
-# The COUNT-based observation-period analyses. Each is unit="person":
-# COUNT(DISTINCT person_id) per stratum, so the gate fully gates by small-cell
-# suppression + banding on count_value (no record companion needed). Strata are
-# kept coarse/non-disclosive: ages bucketed into 5-year bands (never single-year),
-# obs-period length bucketed into 30-day increments, and the calendar-year spine
-# (109) carries only coarse calendar years. The shared first-observation-period
-# sub-select (.omopAchillesFirstObsPeriodSql) is reused; scope is applied via
-# .omopScopeJoin and the population self-gated with .omopDiagAssertPersons BEFORE
-# any rows are materialised. Concept ids (gender, 102) are translated to names.
+
 
 #' Dialect-aware calendar-year spine (server-side), bounded to the data
 #'
@@ -536,7 +525,7 @@
 #'
 #' Shared entry constructor for the count sub-group: a kind="r" entry whose
 #' disclosure declares \code{unit="person"} / \code{count_cols="count_value"} so
-#' the ONE gate small-cell-suppresses + bands the distinct-person count. Scope is
+#' the ONE gate small-cell-applies small-cell suppression to the distinct-person count. Scope is
 #' LIVE (cohort + single table, \code{max_tables=1}); \code{requires_cohort} stays
 #' FALSE so an un-scoped run computes cohort-wide (Achilles whole-database
 #' semantics). The stable id \code{dsomop:achilles.<aid>} is preserved;

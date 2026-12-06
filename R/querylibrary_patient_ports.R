@@ -190,10 +190,12 @@
     "fixed age edges are 0,10,20,30,40,50,60,70,80,90,100,110, with underflow/overflow and Unknown.")
   breaks <- .omopQueryLibraryPatientBreaks(spec)
   protection <- if (spec$metric == "records") {
-    if (identical(spec$group, "zip_outcome")) "Both counts are distinct-person counts and pass person-support suppression and count banding." else "Both counts pass distinct-person support suppression and count banding; n_records is not a distinct-person count."
+    if (identical(spec$group, "zip_outcome")) "Both counts are distinct-person counts and pass person-support suppression and count small-cell suppression." else "Both counts pass distinct-person support suppression and count small-cell suppression; n_records is not a distinct-person count."
+  } else if (isTRUE(spec$summary)) {
+    "Release the per-person summary using dsBase quantileMeanDS and sample SD; exact extrema are excluded. Pooled quantiles use the dsBase sample-size weighted approximation."
   } else paste0("Release a histogram of the reduced person values with fixed public edges ",
     paste(breaks, collapse = ","), "; underflow, overflow and Unknown are retained as fixed categories. ",
-    "Each histogram cell is COUNT(DISTINCT person_id), followed by person-support suppression and count banding. Raw means, extrema, quantiles and person rows are not returned.")
+    "Each histogram cell is COUNT(DISTINCT person_id), followed by person-support suppression and count small-cell suppression. Raw means, extrema, quantiles and person rows are not returned.")
   paste(
     paste0("Input table: ", spec$table, "; only records with an existing person row qualify."),
     if (is.null(spec$clinical_id)) "Time coverage: all available source history, subject only to the declared private population scope and the restrictions below; there is no general time-window parameter." else "Time coverage: the clinical selection and explicit time windows below, within the declared private population scope.",
@@ -407,6 +409,11 @@
     per_person <- paste0("SELECT x.person_id, ",
       paste(c(select_strata, paste0(metric, " AS value")), collapse = ", "), from_where,
       " GROUP BY ", paste(c("x.person_id", group_by), collapse = ", "))
+    if (isTRUE(spec$summary)) {
+      raw <- .executeQuery(handle, paste0("SELECT * FROM (", per_person, ") reduced",
+        if (!is.null(spec$predicate)) paste0(" WHERE ", spec$predicate) else ""))
+      return(.omopDsBaseGroupedSummary(raw, names(strata)))
+    }
     breaks <- .omopQueryLibraryPatientBreaks(spec)
     band <- .omopQueryLibraryPatientBand("value", breaks)
     selected <- paste0("SELECT ", paste(c(names(strata), paste0(band, " AS value_band"), "person_id"), collapse = ", "), " FROM (", per_person, ") per",
@@ -424,17 +431,22 @@
               switch(spec$group %||% "", gender = "gender_concept_id", care_site = "place_of_service_concept_id",
                      stop_reason = "reason_category", zip_prefix = "zip_leading_digit", zip_outcome = c("zip_leading_digit", "case_status"), specialty = "specialty_concept_id",
                      visit_place = "place_of_service_concept_id", visit_condition = "condition_concept_id", month = "calendar_month", coverage_month = "calendar_month", season = "season", age_band = "age_band", first_age_band = "age_band", spec$group))
-  fields <- c(strata, if (spec$metric != "records") "value_band", "n_persons", if (spec$metric == "records") "n_records")
-  counts <- intersect(c("n_persons", "n_records"), fields)
+  spec$summary <- (identical(query$output_type, "continuous_summary") ||
+                   identical(id, "DEX16")) && spec$metric != "records"
+  fields <- if (isTRUE(spec$summary)) c(strata, "n_persons", "count_value", .OMOP_DIST_FIELDS) else
+    c(strata, if (spec$metric != "records") "value_band", "n_persons", if (spec$metric == "records") "n_records")
+  counts <- intersect(c("n_persons", "n_records", "count_value"), fields)
   semantics <- .omopQueryLibraryPatientSemantics(spec, strata)
   variant <- spec
   variant["histogram_edges"] <- list(.omopQueryLibraryPatientBreaks(spec))
   run <- local({ s <- spec; function(handle, ctx, params) .omopQueryLibraryPatientRun(handle, ctx, params, s) })
-  disc <- .omopAnalysisDisclosure(unit = if (spec$metric == "records") "record" else "person",
-                                 count_cols = counts, person_id_col = "n_persons")
-  disc$class <- if (identical(spec$group, "stop_reason")) "source_labels_with_public_domain_aggregate" else if (any(spec$group %in% c("zip_prefix", "zip_outcome"))) "fine_geography_with_coarse_aggregate" else "protected_patient_aggregate"
-  disc$protection <- "fixed_coarsening_distinct_person_suppression_and_banding"
-  disc$rationale <- paste("Every released stratum has its own distinct-person count; the common gate suppresses small support and bands all counts.", semantics)
+  disc <- .omopAnalysisDisclosure(unit = if (isTRUE(spec$summary)) "dist" else if (spec$metric == "records") "record" else "person",
+                                 count_cols = counts, person_id_col = "n_persons",
+                                 dist_count_col = "n_persons")
+  if (isTRUE(spec$summary)) disc$summary_cols <- .OMOP_DIST_FIELDS
+  disc$class <- if (identical(spec$group, "stop_reason")) "source_labels_with_public_domain_aggregate" else if (any(spec$group %in% c("zip_prefix", "zip_outcome"))) "fine_geography_with_coarse_aggregate" else "patient_aggregate"
+  disc$release_rule <- "fixed_coarsening_distinct_person_whole_table_nfilter"
+  disc$rationale <- paste("Every released stratum has its own distinct-person count; the common gate suppresses small support and releases all counts.", semantics)
   disc$disclosive <- TRUE
   tables <- unique(c(spec$table, spec$clinical_tables, "person",
                      if (any(spec$group %in% c("care_site", "visit_place"))) "care_site",
@@ -454,7 +466,9 @@
     list(tables = tables, packages = character()), disc,
     .omopAnalysisScope(TRUE, TRUE, 1L), meta = list(
       adapter = "querylibrary_catalogue", availability = "supported",
-      querylibrary_semantics = semantics, querylibrary_original_output = "protected_variant",
+      querylibrary_semantics = semantics, querylibrary_original_output = "aggregate_adapter",
       querylibrary_variant = variant,
-      output_fields = fields, catalogue_pooling = .omopPoolingTabular(fields, sum_cols = counts)))
+      output_fields = fields, catalogue_pooling = if (isTRUE(spec$summary))
+        .omopPoolingDistribution(fields, counts) else
+        .omopPoolingTabular(fields, sum_cols = counts)))
 }

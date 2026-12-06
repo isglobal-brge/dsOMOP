@@ -1,6 +1,5 @@
 function,kind,publisher,owner,status,notes
 omopPlanExecuteDS,assign,.publishOutputs,WS-1,implemented,plan outputs (memory and staged); test-boundary-audit.R
-omopDpPlanExecuteDS,assign,.publishOutputs,WS-1,implemented,DP plan outputs; seals before commit (design 7.5); test-boundary-audit.R
 omopCohortCreateDS,assign,creation gate until the consumer audit passes,WS-1,implemented,design 1.4; test-boundary-audit.R
 omopCohortCombineDS,assign,creation gate until the consumer audit passes,WS-1,implemented,design 1.4; test-boundary-audit.R
 omopCohortFromTableDS,assign,.publishOutputs,WS-1,implemented,test-boundary-audit.R

@@ -1,63 +1,18 @@
 # Module: Profiling Engine
 # Data profiling functions for table stats, column stats, distributions, and concept analysis.
 
-# The core of dsOMOP (connecting, loading tables through plans and recipes,
-# filters, factors, cohorts, manipulation and dsOMOP's own exploration) never
-# depends on differential privacy: it runs under the standard DataSHIELD
-# disclosure controls (nfilter.*) only. DP and the settings below concern only
-# the integrated OHDSI community tools: Achilles, OHDSI results tables, the
-# analysis catalog and the query library.
-
-# Custodial release-channel policy for the community tools. Keep this outside
-# the DP mechanism policy: choosing the public surface must not change sticky
-# noise or release identity.
-.dsomopDpExclusive <- function() {
-  .dsomopDpBoolean(.dsomopDpOption("exclusive", FALSE), "exclusive")
-}
-
-# Standard statistics of the community tools are refused only in DP-only mode
-# (dsomop.tools.mode = "dp", or dsomop.dp.exclusive = TRUE with DP enabled).
-.dsomopStandardStatisticsAllowed <- function() {
-  !identical(.dsomopToolsMode(), "dp")
-}
-
-# The community tools are enabled unless the custodian disables them.
 .dsomopToolsEnabled <- function() {
   value <- getOption("dsomop.tools.enabled",
                      getOption("default.dsomop.tools.enabled", TRUE))
   .dsomopParsePseudonymBoolean(value, "dsomop.tools.enabled")
 }
 
-# DP runtime is needed only when the community tools are enabled with DP on.
-.dsomopToolsDpActive <- function() {
-  isTRUE(tryCatch(.dsomopToolsEnabled() && .dsomopDpEnabled(),
-                  error = function(e) FALSE))
-}
-
-# Every community-tool endpoint calls this before resolving a handle, decoding
-# arguments, reading cached results, or querying population data. Endpoints
-# whose run path selects a protection route per question (the analysis catalog
-# and the query library) pass dp_routes = TRUE: the run path then refuses
-# standard statistics in DP-only mode question by question.
-.dsomopRequireCommunityTool <- function(dp_routes = FALSE) {
+.dsomopRequireCommunityTool <- function() {
   if (!.dsomopToolsEnabled()) {
     stop("The OHDSI community tools (Achilles, OHDSI results, the analysis ",
          "catalog and the query library) are disabled on this server. The ",
          "data custodian can enable them again with the dsomop.tools.enabled ",
          "option.", call. = FALSE)
-  }
-  if (!isTRUE(dp_routes)) .dsomopRequireStandardStatistics()
-  invisible(TRUE)
-}
-
-# Exclusive DP (a custodian opt-in) applies to the community tools only.
-.dsomopRequireStandardStatistics <- function() {
-  if (!.dsomopStandardStatisticsAllowed()) {
-    stop("The data custodian has set the community tools to DP-only mode ",
-         "(dsomop.tools.mode = \"dp\" or dsomop.dp.exclusive = TRUE), which ",
-         "blocks standard statistical releases. Questions with a DP release ",
-         "(per-person durations, per-person counts and demographic ",
-         "distributions of the query library) still run.", call. = FALSE)
   }
   invisible(TRUE)
 }
@@ -267,7 +222,7 @@
 #' cohort-scoped) relation. Gating those summaries on the RECORD count is not
 #' enough: one individual can contribute many records (e.g. a single patient
 #' with 20 lab measurements of the same concept), so a record count can clear
-#' \code{nfilter_subset}/\code{nfilter_dist} while only one or two PEOPLE are
+#' \code{nfilter_subset}/\code{nfilter_tab} while only one or two PEOPLE are
 #' described - and p05/p95/quantiles/bin-edges then sit at that handful of
 #' individuals' values (min/max). This mirrors the distinct-person gate already
 #' enforced in \code{\link{.profileColumnStats}} / \code{\link{.profileValueCounts}}:
@@ -332,20 +287,6 @@
   )
 }
 
-#' Select a quantile row while protecting both distribution tails
-#'
-#' @keywords internal
-.protectedQuantileOffset <- function(n, probability, settings) {
-  tail_min <- max(as.integer(settings$nfilter_tab),
-                  as.integer(settings$nfilter_subset), 1L)
-  if (is.na(n) || n < 2L * tail_min) {
-    stop("Disclosive: insufficient contributions for protected distribution ",
-         "tails.", call. = FALSE)
-  }
-  raw <- as.integer(floor(n * probability)) - 1L
-  max(tail_min - 1L, min(raw, as.integer(n) - tail_min))
-}
-
 #' Get safe table-level statistics
 #'
 #' @param handle CDM handle
@@ -380,26 +321,25 @@
     person_sql <- paste0("SELECT COUNT(DISTINCT person_id) AS n FROM ",
                          qualified)
     n_persons <- .executeQuery(handle, person_sql)$n[1]
-    person_gate_ok <- !is.na(n_persons) &&
-      n_persons >= settings$nfilter_subset
+    person_gate_ok <- .omopNonzeroSupport(n_persons,
+      max(settings$nfilter_subset, settings$nfilter_tab))
   }
 
-  # Surviving counts are banded down (floor to nfilter_band) at the return
-  # boundary so an exact supra-threshold count is never released; the gate is
-  # still the exact count compared against nfilter_subset.
+
   if ("rows" %in% stats) {
     sql <- paste0("SELECT COUNT(*) AS n FROM ", qualified)
     n_rows <- .executeQuery(handle, sql)$n[1]
-    row_gate_ok <- !is.na(n_rows) && n_rows >= settings$nfilter_subset &&
-      (!has_person || person_gate_ok)
+    row_gate_ok <- .omopNonzeroSupport(n_rows,
+      max(settings$nfilter_subset, settings$nfilter_tab)) &&
+      (!has_person || (person_gate_ok && (n_rows == 0 || n_persons > 0)))
     if (row_gate_ok) {
-      result$rows <- .bandCount(n_rows, settings$nfilter_band)
+      result$rows <- as.numeric(n_rows)
     }
   }
 
   if ("persons" %in% stats && has_person) {
     if (person_gate_ok) {
-      result$persons <- .bandCount(n_persons, settings$nfilter_band)
+      result$persons <- as.numeric(n_persons)
     }
   }
 
@@ -407,9 +347,9 @@
     date_col <- .getDateColumn(bp, table)
     if (!is.null(date_col)) {
       # Never publish MIN/MAX(month) directly: either endpoint may be supported
-      # by one person. Reuse the period profiler, which drops months below the
-      # exact distinct-person threshold, and derive the range only from the
-      # surviving supported periods. If none survive, omit the range entirely.
+      # by one person. Reuse the whole-table period profiler and derive the public month
+      # bounds only if every nonzero period meets both count and person
+      # thresholds. A suppressed period table yields no date coverage.
       supported <- tryCatch(
         .profileDateCounts(handle, table, date_col = date_col,
                            granularity = "month"),
@@ -520,6 +460,7 @@
     n_distinct = stats_result$n_distinct[1]
   )
   if (has_person) result$n_persons <- stats_result$n_persons[1]
+  if (isTRUE(column_info$is_numeric_measure)) { result$mean <- NA_real_; result$sd <- NA_real_ }
 
   # Gate on distinct persons for person-bearing tables (fail-closed), falling
   # back to the record count only for tables with no person_id (e.g. vocabulary).
@@ -540,10 +481,10 @@
          n_missing_persons >= settings$nfilter_tab)
     value_safe <- isTRUE(n_value_unit == 0) ||
       (!is.na(n_value_persons) && n_value_persons >= settings$nfilter_tab)
-    if (!missing_safe || !value_safe) result$n_missing <- NA_real_
+    if (!missing_safe || !value_safe) return(lapply(result, function(x) NA_real_))
   } else if (!is.na(result$n_missing) && result$n_missing > 0 &&
              result$n_missing < settings$nfilter_tab) {
-    result$n_missing <- NA_real_
+    return(lapply(result, function(x) NA_real_))
   }
 
   # Suppress n_distinct when it fails the high-cardinality gate (quasi-unique
@@ -556,22 +497,19 @@
     if (!safe_distinct) result$n_distinct <- NA_real_
   }
 
-  # Band the record/person counts at the return boundary (after the person gate
-  # and after the n_missing / n_distinct suppression, both of which depend on the
-  # EXACT totals). n_distinct is a distinct-value cardinality, not a person/record
-  # count, so it is not banded.
-  result$n_total <- .bandCount(result$n_total, settings$nfilter_band)
+  # Release supported totals exactly after all count and cardinality checks.
+  result$n_total <- as.numeric(result$n_total)
   if (!is.na(result$n_missing)) {
-    result$n_missing <- .bandCount(result$n_missing, settings$nfilter_band)
+    result$n_missing <- as.numeric(result$n_missing)
   }
   if (has_person) {
-    result$n_persons <- .bandCount(result$n_persons, settings$nfilter_band)
+    result$n_persons <- as.numeric(result$n_persons)
   }
 
   # Numeric stats if applicable
   if (isTRUE(column_info$is_numeric_measure)) {
     # Disclosure-safe numeric summary: mean requires nfilter_subset DISTINCT
-    # contributors with a value, while SD requires nfilter_dist contributors.
+    # contributors with a value, while SD requires nfilter_tab contributors.
     # Both summarise one within-person mean per contributor, so repeated values
     # cannot dominate the result. Min/max remain forbidden because they identify
     # tail individuals.
@@ -593,21 +531,21 @@
     result$mean <- NA_real_
     result$sd <- NA_real_
     if (!is.null(num_stats) && nrow(num_stats) > 0) {
-      nfilter_dist <- settings$nfilter_dist %||% 10L
+      nfilter_tab <- settings$nfilter_tab %||% 3L
       n_val <- num_stats$n_val[1]
       n_value_people <- n_val
       if (!is.na(n_value_people) &&
           n_value_people >= settings$nfilter_subset) {
-        result$mean <- round(num_stats$mean_val[1], 4)
+        result$mean <- num_stats$mean_val[1]
       }
       # Sample SD over the one-value-per-person relation.
-      if (!is.na(n_value_people) && n_value_people >= nfilter_dist &&
+      if (!is.na(n_value_people) && n_value_people >= nfilter_tab &&
           !is.na(n_val) && n_val > 1) {
         mu <- num_stats$sumval[1] / n_val
         var_num <- (num_stats$sumsq[1] - n_val * mu * mu) / (n_val - 1)
         # Guard tiny negative variance from floating-point cancellation.
         if (!is.na(var_num)) {
-          result$sd <- round(sqrt(max(var_num, 0)), 4)
+          result$sd <- sqrt(max(var_num, 0))
         }
       }
     }
@@ -643,17 +581,18 @@
     sql <- paste0("SELECT COUNT(DISTINCT person_id) AS n FROM ", qualified)
     n <- tryCatch(.executeQuery(handle, sql)$n[1], error = function(e) NA_real_)
 
-    suppressed <- !is.na(n) && n < settings$nfilter_subset
+    suppressed <- !.omopNonzeroSupport(n,
+      max(settings$nfilter_subset, settings$nfilter_tab))
     results <- rbind(results, data.frame(
       table_name = tbl_name,
-      # Band the surviving per-table person count at the return boundary; the
-      # gate above uses the exact count.
-      n_persons = if (suppressed) NA_real_ else .bandCount(n, settings$nfilter_band),
+      # Release the exact supported person count.
+      n_persons = if (suppressed) NA_real_ else as.numeric(n),
       suppressed = suppressed,
       stringsAsFactors = FALSE
     ))
   }
 
+  if (any(results$suppressed) || anyNA(results$n_persons)) return(results[FALSE, , drop = FALSE])
   .dropSuppressed(results)
 }
 
@@ -665,7 +604,7 @@
 #' @param cohort_table Character; cohort temp table name to scope the
 #'   population (INNER JOIN on subject_id), or NULL.
 #' @return Data frame with \code{column_name}, \code{missing_rate},
-#'   \code{n_total} and \code{n_missing}. The counts are banded like every
+#'   \code{n_total} and \code{n_missing}. The counts are released like every
 #'   other released count (persons for person-bearing tables, rows otherwise);
 #'   \code{n_missing} is released exactly when \code{missing_rate} is, so a
 #'   client can pool the rates as a ratio of sums.
@@ -759,23 +698,24 @@
     n_value <- total_unit - n_missing
     groups_safe <- (n_missing == 0 || n_missing >= settings$nfilter_tab) &&
       (n_value == 0 || n_value >= settings$nfilter_tab)
-    total_banded <- .bandCount(total_unit, settings$nfilter_band)
-    missing_banded <- .bandCount(n_missing, settings$nfilter_band)
+    if (!isTRUE(groups_safe)) return(results[FALSE, , drop = FALSE])
+    total_released <- as.numeric(total_unit)
+    missing_released <- as.numeric(n_missing)
     rate <- NA_real_
-    if (groups_safe && total_banded > 0 &&
-        (n_missing == 0 || missing_banded > 0)) {
-      rate <- round(missing_banded / total_banded, 2)
+    if (groups_safe && total_released > 0 &&
+        (n_missing == 0 || missing_released > 0)) {
+      rate <- missing_released / total_released
     }
-    # The banded counts behind the rate, for pooling across servers. The total
-    # is the gated population (at least nfilter.subset units), banded as in
+    # The released counts behind the rate, for pooling across servers. The total
+    # is the gated population (at least nfilter.subset units), released as in
     # table statistics; the missing count is released only together with the
     # rate, i.e. when both the missing and the non-missing groups pass
-    # nfilter.tab, and is banded the same way.
+    # nfilter.tab, and is released the same way.
     results <- rbind(results, data.frame(
       column_name = col,
       missing_rate = rate,
-      n_total = total_banded,
-      n_missing = if (is.na(rate)) NA_real_ else missing_banded,
+      n_total = total_released,
+      n_missing = if (is.na(rate)) NA_real_ else missing_released,
       stringsAsFactors = FALSE
     ))
   }
@@ -860,7 +800,7 @@
   n_total <- .executeQuery(handle, .renderSql(handle, n_total_sql))$n[1]
 
   # Concept columns are categorical codes: every released value passes the
-  # distinct-person cell rule below and its counts are banded; values below
+  # distinct-person cell rule below and its counts are released; values below
   # nfilter.tab are dropped, not reported, so unreleased rare codes do not
   # refuse the frequent ones. Other columns (dates, times, free codes) keep the
   # level gate on all their distinct values: an exact date shared by a few
@@ -891,10 +831,7 @@
     "GROUP BY t.", column
   )
 
-  # Fetch every group; only those passing suppression are ranked and released.
-  # Selecting TOP/LIMIT on the exact COUNT(*) would expose within-band rank when
-  # callers vary top_n. Suppress first, then rank only on the released count band
-  # with the public categorical value as deterministic tie-breaker.
+
   translated <- .renderSql(handle, sql)
   result <- .executeQuery(handle, translated, category_columns = "value")
   result <- .categorySupportGate(result, if (has_person) "n_persons" else "n")
@@ -906,29 +843,24 @@
     result$value <- .conceptIdKey(result$value)
   }
 
-  if (suppress_small) {
+  if (TRUE) {
     # Person-based suppression for person-bearing tables (fail-closed row-drop
     # on distinct persons); record-count suppression only for tables that have
     # no person_id to count.
     result <- .suppressSmallCounts(result,
                                    if (has_person) "n_persons" else "n")
   }
-  result <- .omopBandedTopN(
+  result <- .omopCountTopN(
     result, support_cols = "n", top_n = effective_limit, key_cols = "value"
   )
 
-  # Band the surviving record/person counts at the return boundary so the exact
-  # per-value count (a differencing primitive) is never released. Suppression
-  # above (which drops rows on the EXACT count) and the level/person gates have
-  # already run on exact values.
-  band_width <- .omopDisclosureSettings()$nfilter_band
+  # All cells have passed the whole-table and distinct-person controls.
   if (nrow(result) > 0) {
     if ("n" %in% names(result)) {
-      result$n <- vapply(result$n, .bandCount, numeric(1), band_width = band_width)
+      result$n <- as.numeric(result$n)
     }
     if ("n_persons" %in% names(result)) {
-      result$n_persons <- vapply(result$n_persons, .bandCount, numeric(1),
-                                 band_width = band_width)
+      result$n_persons <- as.numeric(result$n_persons)
     }
   }
 
@@ -1136,7 +1068,7 @@
 #' Contributions outside its declared range are winsorized to the nearest
 #' endpoint. No edge is estimated from protected values. The complete grid is
 #' released only when every bin contains at least \code{nfilter.tab} persons;
-#' counts are banded only after that exact internal gate.
+#' counts are released only after that exact internal gate.
 #'
 #' @section Server configuration:
 #' `dsomop.safe_numeric_grids` must contain an exact entry for the requested
@@ -1145,7 +1077,6 @@
 #' the protected data. Configuring observed minima, maxima or quantiles as a
 #' supposedly public grid would defeat this contract. Winsorization bounds each
 #' person's contribution for bin support; it does not modify the source table.
-#' Count banding and `nfilter.noise` are not claimed as differential privacy.
 #'
 #' @param handle CDM handle
 #' @param table Character; table name
@@ -1154,7 +1085,7 @@
 #' @param n_bins Integer; target number of bins (default 10)
 #' @param concept_col Character or NULL; reviewed concept column used to scope
 #'   `concept_id`. The table's domain concept column is used by default.
-#' @return List with public breaks, banded person counts, the session scope
+#' @return List with public breaks, released person counts, the session scope
 #'   contract, and public grid/clipping metadata.
 #' @keywords internal
 .profileSafeCutpoints <- function(handle, table, column, concept_id = NULL,
@@ -1236,14 +1167,12 @@
   n_total <- .executeQuery(handle, .renderSql(handle, count_sql))$n[1]
   .assertMinPersons(n_persons = n_total)
 
-  if (is.na(n_total) || n_total < as.integer(settings$nfilter_dist %||% 10L)) {
+  if (is.na(n_total) || n_total < as.integer(settings$nfilter_tab %||% 3L)) {
     stop("Disclosive: operation blocked - insufficient individuals for ",
          "a numeric distribution.", call. = FALSE)
   }
 
-  # The released edges are selected exclusively from server-owned public
-  # configuration. `nfilter.noise` is not a DP mechanism and is intentionally
-  # not used to sanitize data-derived order statistics here.
+  # The released edges come exclusively from a configured public grid.
   grid <- .configuredSafeNumericGrid(
     table, column, concept_id, scope_col, n_bins,
     domain_concept_col = .getDomainConceptColumn(bp, table)
@@ -1282,12 +1211,11 @@
   # configured grid is supported.
   min_cell <- settings$nfilter_tab
   if (anyNA(counts) || sum(counts) != as.numeric(n_total) ||
-      any(counts < min_cell)) {
+      any(counts > 0 & counts < min_cell)) {
     stop("Disclosive: configured public numeric grid is not supported by ",
          "enough individuals in every bin.", call. = FALSE)
   }
-  counts <- vapply(counts, .bandCount, numeric(1),
-                   band_width = settings$nfilter_band)
+  counts <- as.numeric(counts)
 
   grid_metadata <- list(
     lower = grid$lower, upper = grid$upper,
@@ -1300,45 +1228,13 @@
 
 # --- Exploration Profiling ---
 
-#' Build a dialect-aware LIMIT ... OFFSET ... suffix for paginated reads
-#'
-#' The package's bespoke \code{.translate_top} converts \code{SELECT TOP n} to a
-#' trailing \code{LIMIT n}, which cannot express an OFFSET (and would emit an
-#' invalid \code{OFFSET m LIMIT n} ordering if one were spliced in earlier). For
-#' the paginated prevalence path we therefore bypass \code{TOP} and append the
-#' page window ourselves AFTER rendering. Only \code{limit}/\code{offset} are
-#' interpolated and both are coerced to non-negative integers, so this never
-#' carries user text into SQL.
-#'
-#' @param dialect Character; \code{handle$target_dialect}.
-#' @param limit Integer; page size.
-#' @param offset Integer; rows to skip.
-#' @return Character SQL suffix (leading space included).
-#' @keywords internal
-.paginationClause <- function(dialect, limit, offset) {
-  limit <- max(as.integer(limit), 0L)
-  offset <- max(as.integer(offset), 0L)
-  if (identical(dialect, "sql server") || identical(dialect, "oracle")) {
-    # ANSI offset-fetch (SQL Server 2012+, Oracle 12c+). Requires an ORDER BY,
-    # which the prevalence query always supplies.
-    return(paste0(" OFFSET ", offset, " ROWS FETCH NEXT ", limit,
-                  " ROWS ONLY"))
-  }
-  # sqlite / postgresql / redshift / spark / mysql / bigquery: LIMIT n OFFSET m.
-  paste0(" LIMIT ", limit, " OFFSET ", offset)
-}
 
 #' Aggregate concept prevalence for ONE clinical table (engine)
 #'
-#' Shared core used by both single-table and GLOBAL prevalence. Returns the raw,
-#' un-decorated aggregate (concept_id, n_persons?, n_records) for one table with
-#' the page window applied, plus a \code{source_table} tag. It performs no concept
-#' decoration or final count banding; the caller owns those so a global run does
-#' them once over the merged set. Small cells are excluded in SQL
-#' before pagination, and pages are ranked on the release band with concept_id as
-#' the sole tie-breaker. The per-table population gate (\code{.assertMinPersons}
-#' on the table's distinct persons) still runs here so a too-small table never
-#' contributes rows.
+#' Shared core used by single-table and global prevalence. It reads all concept
+#' cells and applies whole-table support checks before the caller decorates,
+#' ranks or paginates them. Counts remain exact, with concept identifiers as
+#' stable tie breakers. The scoped distinct-person population is also checked.
 #'
 #' @keywords internal
 .prevalenceOneTable <- function(handle, bp, table, concept_col, metric,
@@ -1422,17 +1318,8 @@
   } else {
     record_count_expr
   }
-  banded_support_expr <- paste0(
-    "FLOOR((", support_expr, ") / ", as.integer(settings$nfilter_band), ".0)"
-  )
-  having_sql <- if (has_person) {
-    paste0(" HAVING ", person_count_expr, " >= ",
-           as.integer(max(settings$nfilter_tab, settings$nfilter_subset)), " AND ", record_count_expr,
-           " >= ", as.integer(settings$nfilter_tab))
-  } else {
-    paste0(" HAVING ", record_count_expr, " >= ",
-           as.integer(max(settings$nfilter_tab, settings$nfilter_subset)))
-  }
+  released_support_expr <- support_expr
+  having_sql <- ""
 
   sql <- paste0(
     select_expr,
@@ -1440,14 +1327,12 @@
     where_sql,
     " GROUP BY t.", concept_col,
     having_sql,
-    " ORDER BY ", banded_support_expr, " DESC, ",
+    " ORDER BY ", released_support_expr, " DESC, ",
     "CASE WHEN t.", concept_col, " IS NULL THEN 1 ELSE 0 END ASC, ",
     "t.", concept_col, " ASC")
 
-  # Pagination is applied AFTER suppression and band-based ordering. Therefore
-  # top_n/offset cannot reveal the exact order of concepts within one count band.
-  translated <- paste0(.renderSql(handle, sql),
-                       .paginationClause(handle$target_dialect, limit, offset))
+
+  translated <- .renderSql(handle, sql)
   result <- .executeQuery(handle, translated)
   result <- .categorySupportGate(result, if (has_person) "n_persons" else "n_records")
   if (nrow(result) == 0) return(NULL)
@@ -1523,7 +1408,7 @@
                         source_table = character(0), stringsAsFactors = FALSE))
     }
     ord_col <- if (metric == "persons") "n_persons" else "n_records"
-    result <- .omopBandedTopN(
+    result <- .omopCountTopN(
       result, support_cols = ord_col,
       top_n = min(nrow(result), offset + effective_top_n),
       key_cols = c("source_table", "concept_id")
@@ -1619,21 +1504,18 @@
   out <- result[, out_cols, drop = FALSE]
   rownames(out) <- NULL
 
-  # Band the surviving per-concept counts at the return boundary (shared tail of
-  # both single-table and global prevalence). Small-cell suppression has already
-  # dropped rows on the EXACT counts; banding only the reported numbers destroys
-  # the 1-person resolution a differencing attack would read off the funnel.
-  band_width <- .omopDisclosureSettings()$nfilter_band
+
+
   for (cc in intersect(c("n_persons", "n_records"), names(out))) {
-    out[[cc]] <- vapply(out[[cc]], .bandCount, numeric(1), band_width = band_width)
+    out[[cc]] <- as.numeric(out[[cc]])
   }
   out
 }
 
-#' Get the numeric range (p05/p95) for a column
+#' Get a dsBase anonymised numeric range
 #'
-#' Returns the 5th and 95th percentile approximations and total count.
-#' Used as pass 1 of two-pass histogram pooling.
+#' Uses rangeDS for a standalone range, or histogramDS1 for the first pass
+#' of histogram pooling. Both use the dsBase methods and datashield.seed.
 #'
 #' @param handle CDM handle
 #' @param table Character; table name
@@ -1644,12 +1526,15 @@
 #' @param concept_col Character or NULL; concept column for that scope.
 #' @param unit Distribution unit. \code{"person"} (default) contributes one
 #'   within-person mean; \code{"record"} is allowed only for a 1:1 relation.
-#' @return List with p05, p95, n_total
+#' @param histogram Use histogramDS1 rather than rangeDS.
+#' @param method,k,noise The dsBase histogram method and options.
+#' @return List with lower, upper and n_total
 #' @keywords internal
 .profileNumericRange <- function(handle, table, value_col,
                                   cohort_table = NULL, window = NULL,
                                   concept_id = NULL, concept_col = NULL,
-                                  unit = "person") {
+                                  unit = "person", histogram = FALSE,
+                                  method = "smallCellsRule", k = 3L, noise = 0.25) {
   table <- tolower(.validateIdentifier(table, "table"))
   value_col <- tolower(.validateIdentifier(value_col, "column"))
   bp <- .buildBlueprint(handle)
@@ -1721,49 +1606,16 @@
 
   distribution_sql <- .numericDistributionSql(
     handle, from_clause, where_sql, value_col, tbl_cols, unit = unit)
-  count_sql <- paste0("SELECT COUNT(*) AS n FROM (", distribution_sql,
-                      ") AS distribution_values")
-  n_total <- .executeQuery(handle, .renderSql(handle, count_sql))$n[1]
-
-  if (is.na(n_total) || n_total == 0) {
-    return(list(p05 = NA_real_, p95 = NA_real_, n_total = 0L))
-  }
-
-  # PERCENTILE LEAKAGE GUARD: With small samples, even clamped percentiles
-  # (p05/p95) return values near min/max, identifying individuals at the
-  # extremes of the distribution. E.g., with n=5, p05 is approximately the minimum.
-  # nfilter_dist (default 10) ensures enough data points for safe estimation.
-  settings <- .omopDisclosureSettings()
-  nfilter_dist <- settings$nfilter_dist %||% 10L
-  tail_min <- max(as.integer(settings$nfilter_tab),
-                  as.integer(settings$nfilter_subset), 1L)
-  if (n_total < max(nfilter_dist, 2L * tail_min)) {
-    return(list(
-      p05 = NA_real_, p95 = NA_real_,
-      n_total = .bandCount(n_total, settings$nfilter_band)
-    ))
-  }
-
-  offset_p05 <- .protectedQuantileOffset(n_total, 0.05, settings)
-  offset_p95 <- .protectedQuantileOffset(n_total, 0.95, settings)
-
-  ordered_sql <- paste0(
-    "SELECT distribution_values.value AS val FROM (", distribution_sql,
-    ") AS distribution_values ORDER BY distribution_values.value ASC"
-  )
-  ordered_sql <- .renderSql(handle, ordered_sql)
-  p05_sql <- paste0(ordered_sql,
-                    .paginationClause(handle$target_dialect, 1L, offset_p05))
-  p95_sql <- paste0(ordered_sql,
-                    .paginationClause(handle$target_dialect, 1L, offset_p95))
-
-  p05_val <- tryCatch(.executeQuery(handle, p05_sql)$val[1], error = function(e) NA_real_)
-  p95_val <- tryCatch(.executeQuery(handle, p95_sql)$val[1], error = function(e) NA_real_)
-
-  list(
-    p05 = p05_val, p95 = p95_val,
-    n_total = .bandCount(n_total, settings$nfilter_band)
-  )
+  values <- .executeQuery(handle, .renderSql(handle, distribution_sql))$value
+  values <- values[is.finite(values)]
+  method <- match.arg(method, c("smallCellsRule", "deterministic", "probabilistic"))
+  if (!is.logical(histogram) || length(histogram) != 1L || is.na(histogram))
+    stop("histogram must be TRUE or FALSE.", call. = FALSE)
+  if (length(values) < max(.omopDisclosureSettings()$nfilter_tab, .omopDisclosureSettings()$nfilter_subset))
+    return(list(lower = NA_real_, upper = NA_real_, n_total = NA_real_))
+  bounds <- if (histogram) .omopDsBaseCall("histogramDS1", values,
+    match(method, c("smallCellsRule", "deterministic", "probabilistic")), k, noise) else .omopDsBaseRange(values)
+  list(lower = unname(bounds[1L]), upper = unname(bounds[2L]), n_total = length(values))
 }
 
 #' Compute a safe histogram with suppressed low-count bins
@@ -1778,12 +1630,17 @@
 #' @param unit Distribution unit. \code{"person"} (default) contributes one
 #'   within-person mean; \code{"record"} is allowed only for a 1:1 relation.
 #' @return Data frame with bin_start, bin_end, count, suppressed
+#' @param method dsBase histogram method: smallCellsRule (default), deterministic,
+#'   or probabilistic.
+#' @param k Neighbour count for deterministic anonymisation (default 3).
+#' @param noise Noise variance multiplier for probabilistic anonymisation (default 0.25).
+#' @param shared_range Optional common lower/upper bounds from histogramDS1.
 #' @keywords internal
 .profileNumericHistogram <- function(handle, table, value_col,
-                                      bins = 20L, cohort_table = NULL,
+                                      bins = 10L, cohort_table = NULL,
                                       window = NULL, breaks = NULL,
                                       concept_id = NULL, concept_col = NULL,
-                                      unit = "person") {
+                                      unit = "person", method = "smallCellsRule", k = 3L, noise = 0.25, shared_range = NULL) {
   table <- tolower(.validateIdentifier(table, "table"))
   value_col <- tolower(.validateIdentifier(value_col, "column"))
 
@@ -1792,18 +1649,18 @@
   if (length(bins) != 1L || length(bins_numeric) != 1L ||
       !is.finite(bins_numeric) || length(bins_integer) != 1L ||
       is.na(bins_integer) || bins_numeric != bins_integer ||
-      bins_integer < 2L || bins_integer > 200L) {
-    stop("bins must be one integer between 2 and 200.", call. = FALSE)
+      bins_integer < 1L) {
+    stop("bins must be one integer greater than zero.", call. = FALSE)
   }
   bins <- bins_integer
 
   if (!is.null(breaks)) {
     raw_breaks <- unlist(breaks, use.names = FALSE)
     numeric_breaks <- suppressWarnings(as.numeric(raw_breaks))
-    if (length(raw_breaks) < 2L || length(raw_breaks) > 201L ||
+    if (length(raw_breaks) < 2L ||
         length(numeric_breaks) != length(raw_breaks) ||
         any(!is.finite(numeric_breaks)) || any(diff(numeric_breaks) <= 0)) {
-      stop("breaks must contain 2 to 201 finite, strictly increasing numeric ",
+      stop("breaks must contain at least two finite, strictly increasing numeric ",
            "values.", call. = FALSE)
     }
     # From this point only validated numeric values reach SQL interpolation.
@@ -1881,120 +1738,8 @@
 
   distribution_sql <- .numericDistributionSql(
     handle, from_clause, where_sql, value_col, tbl_cols, unit = unit)
-  count_sql <- paste0("SELECT COUNT(*) AS n FROM (", distribution_sql,
-                      ") AS distribution_values")
-  n_total <- .executeQuery(handle, .renderSql(handle, count_sql))$n[1]
-
-  if (is.na(n_total) || n_total == 0) {
-    return(.dropSuppressed(data.frame(bin_start = numeric(0), bin_end = numeric(0),
-                      count = integer(0), suppressed = logical(0),
-                      stringsAsFactors = FALSE)))
-  }
-
-  # Use provided breaks (from two-pass pooling) or compute locally
-  if (!is.null(breaks)) {
-    # Shared breaks provided: use them directly
-    bins <- length(breaks) - 1L
-  } else {
-    nfilter_dist <- settings$nfilter_dist %||% 10L
-    tail_min <- max(as.integer(settings$nfilter_tab),
-                    as.integer(settings$nfilter_subset), 1L)
-    if (n_total < max(nfilter_dist, 2L * tail_min)) {
-      stop("Disclosive: sample size too small for safe histogram edges. ",
-           "Protected tails require more contributions.", call. = FALSE)
-    }
-    # Compute safe range using 5th and 95th percentile approximations
-    offset_p05 <- .protectedQuantileOffset(n_total, 0.05, settings)
-    offset_p95 <- .protectedQuantileOffset(n_total, 0.95, settings)
-
-    ordered_sql <- paste0(
-      "SELECT distribution_values.value AS val FROM (", distribution_sql,
-      ") AS distribution_values ORDER BY distribution_values.value ASC"
-    )
-    ordered_sql <- .renderSql(handle, ordered_sql)
-    p05_sql <- paste0(ordered_sql,
-                      .paginationClause(handle$target_dialect, 1L, offset_p05))
-    p95_sql <- paste0(ordered_sql,
-                      .paginationClause(handle$target_dialect, 1L, offset_p95))
-
-    p05_val <- tryCatch(.executeQuery(handle, p05_sql)$val[1], error = function(e) NA_real_)
-    p95_val <- tryCatch(.executeQuery(handle, p95_sql)$val[1], error = function(e) NA_real_)
-
-    if (is.na(p05_val) || is.na(p95_val) || p05_val == p95_val) {
-      # Degenerate spread (>~90% identical values, or too few rows): a single
-      # bin would have bin_start == bin_end == the exact value -- an exact-value
-      # disclosure. Return an EMPTY histogram instead (matching the concept
-      # drilldown path), so no zero-width bin carrying a real measurement leaks.
-      return(.dropSuppressed(data.frame(
-        bin_start = numeric(0),
-        bin_end = numeric(0),
-        count = integer(0),
-        suppressed = logical(0),
-        stringsAsFactors = FALSE
-      )))
-    }
-
-    bin_width <- (p95_val - p05_val) / bins
-    breaks <- seq(p05_val, p95_val, by = bin_width)
-    if (length(breaks) < bins + 1L) {
-      breaks <- c(breaks, p95_val)
-    }
-    breaks <- breaks[seq_len(bins + 1L)]
-  }
-
-  # Build CASE WHEN for each bin
-  case_parts <- character(bins)
-  for (i in seq_len(bins)) {
-    lo <- breaks[i]
-    hi <- breaks[i + 1L]
-    if (i == bins) {
-      # Last bin includes the upper bound
-      case_parts[i] <- paste0(
-        "SUM(CASE WHEN distribution_values.value >= ", lo,
-        " AND distribution_values.value <= ", hi,
-        " THEN 1 ELSE 0 END) AS bin_", i
-      )
-    } else {
-      case_parts[i] <- paste0(
-        "SUM(CASE WHEN distribution_values.value >= ", lo,
-        " AND distribution_values.value < ", hi,
-        " THEN 1 ELSE 0 END) AS bin_", i
-      )
-    }
-  }
-
-  bin_sql <- paste0(
-    "SELECT ", paste(case_parts, collapse = ", "),
-    " FROM (", distribution_sql, ") AS distribution_values"
-  )
-
-  bin_result <- .executeQuery(handle, .renderSql(handle, bin_sql))
-
-  # Assemble result data frame
-  result <- data.frame(
-    bin_start = breaks[seq_len(bins)],
-    bin_end = breaks[seq_len(bins) + 1L],
-    count = integer(bins),
-    suppressed = logical(bins),
-    stringsAsFactors = FALSE
-  )
-
-  for (i in seq_len(bins)) {
-    col_name <- paste0("bin_", i)
-    cnt <- if (col_name %in% names(bin_result)) bin_result[[col_name]][1] else 0L
-    result$count[i] <- as.integer(cnt)
-    result$suppressed[i] <- FALSE
-  }
-
-  # Drop bins with small counts (no hints), then drop the now-redundant flag
-  # column so no `suppressed` marker is ever returned.
-  result <- .suppressSmallCounts(result, "count")
-  if (nrow(result) > 0L) {
-    result$count <- vapply(result$count, .bandCount, numeric(1),
-                           band_width = settings$nfilter_band)
-  }
-
-  .dropSuppressed(result)
+  values <- .executeQuery(handle, .renderSql(handle, distribution_sql))$value
+  .omopDsBaseHistogram(values, bins = bins, breaks = breaks, method = method, k = k, noise = noise, shared_range = shared_range)
 }
 
 #' Compute quantiles at specified probabilities
@@ -2005,11 +1750,11 @@
 #' @param probs Numeric vector; probabilities
 #' @param cohort_table Character; cohort temp table name (NULL)
 #' @param window List with start/end dates (NULL)
-#' @param rounding Integer; decimal places for rounding
+#' @param rounding Retained for call compatibility; dsBase quantiles are unrounded.
 #' @param concept_id Integer or NULL; restrict to rows of this concept
 #' @param unit Distribution unit. \code{"person"} (default) contributes one
 #'   within-person mean; \code{"record"} is allowed only for a 1:1 relation.
-#' @return Data frame with probability and value
+#' @return Data frame with probability, value and released person count
 #' @keywords internal
 .profileNumericQuantiles <- function(handle, table, value_col,
                                       probs = c(0.05, 0.25, 0.5, 0.75, 0.95),
@@ -2023,11 +1768,11 @@
   # requests would silently create duplicate queries and still reveal that an
   # extreme was requested; reject them fail-closed instead.
   probs_numeric <- suppressWarnings(as.numeric(probs))
-  if (length(probs) < 1L || length(probs) > 9L ||
+  if (length(probs) < 1L || length(probs) > 7L ||
       length(probs_numeric) != length(probs) ||
       any(!is.finite(probs_numeric)) || any(probs_numeric < 0.05) ||
-      any(probs_numeric > 0.95) || anyDuplicated(probs_numeric)) {
-    stop("probs must contain 1 to 9 unique finite probabilities between ",
+      any(probs_numeric > 0.95) || any(!probs_numeric %in% .omopDsBaseProbabilities()) || anyDuplicated(probs_numeric)) {
+    stop("probs must use the fixed dsBase quantileMeanDS probabilities; between ",
          "0.05 and 0.95.", call. = FALSE)
   }
   probs <- probs_numeric
@@ -2113,48 +1858,12 @@
 
   distribution_sql <- .numericDistributionSql(
     handle, from_clause, where_sql, value_col, tbl_cols, unit = unit)
-  count_sql <- paste0("SELECT COUNT(*) AS n FROM (", distribution_sql,
-                      ") AS distribution_values")
-  n_total <- .executeQuery(handle, .renderSql(handle, count_sql))$n[1]
-
-  # Block if total non-NULL values < nfilter_subset
-  if (is.na(n_total) || n_total < settings$nfilter_subset) {
-    stop("Disclosive: non-NULL value count below disclosure threshold. ",
-         "Operation blocked.", call. = FALSE)
-  }
-
-  # Block quantile output if sample too small for safe percentile estimation.
-  # With small n, even clamped probs can return values close to min/max.
-  nfilter_dist <- settings$nfilter_dist %||% 10L
-  tail_min <- max(as.integer(settings$nfilter_tab),
-                  as.integer(settings$nfilter_subset), 1L)
-  if (n_total < max(nfilter_dist, 2L * tail_min)) {
-    stop("Disclosive: sample size too small for safe quantile estimation. ",
-         "Protected tails require more contributions.", call. = FALSE)
-  }
-
-  # Compute quantiles using SQL ORDER BY + OFFSET approximation
-  result <- data.frame(
-    probability = probs,
-    value = numeric(length(probs)),
-    stringsAsFactors = FALSE
-  )
-
-  for (i in seq_along(probs)) {
-    offset_val <- .protectedQuantileOffset(n_total, probs[i], settings)
-
-    q_sql <- paste0(
-      "SELECT distribution_values.value AS val FROM (", distribution_sql,
-      ") AS distribution_values ORDER BY distribution_values.value ASC"
-    )
-    q_sql <- paste0(.renderSql(handle, q_sql),
-                    .paginationClause(handle$target_dialect, 1L, offset_val))
-
-    val <- tryCatch(.executeQuery(handle, q_sql)$val[1], error = function(e) NA_real_)
-    result$value[i] <- if (!is.na(val)) round(val, rounding) else NA_real_
-  }
-
-  result
+  values <- .executeQuery(handle, .renderSql(handle, distribution_sql))$value
+  values <- values[is.finite(values)]
+  quantiles <- .omopDsBaseQuantiles(values, probs)
+  if (length(values) < max(.omopDisclosureSettings()$nfilter_tab, .omopDisclosureSettings()$nfilter_subset))
+    return(data.frame(probability = numeric(), value = numeric(), count = numeric()))
+  data.frame(probability = probs, value = quantiles, count = length(values))
 }
 
 #' Count records by time bin (year, quarter, month)
@@ -2167,8 +1876,8 @@
 #' @param window List with start/end dates (NULL)
 #' @param concept_id Integer or NULL; optional concept scope.
 #' @param concept_col Character or NULL; concept column for that scope.
-#' @return Data frame with period, banded n_records and, for person-bearing
-#'   tables, banded n_persons. Unsafe periods are omitted.
+#' @return Data frame with period, released n_records and, for person-bearing
+#'   tables, released n_persons. Unsafe periods are omitted.
 #' @keywords internal
 .profileDateCounts <- function(handle, table, date_col = NULL,
                                 granularity = "year", cohort_table = NULL,
@@ -2315,14 +2024,13 @@
 
   # For person-bearing tables, a period is gated on distinct PEOPLE as well as
   # records. Many longitudinal rows from one person therefore cannot make that
-  # period releasable. Only after the exact gates pass are counts banded.
+  # period releasable. Only after the exact gates pass are counts released.
   result$suppressed <- FALSE
   count_cols <- c("n_records", if (has_person) "n_persons")
   result <- .suppressSmallCounts(result, count_cols)
   if (nrow(result) > 0L) {
     for (cc in count_cols) {
-      result[[cc]] <- vapply(result[[cc]], .bandCount, numeric(1),
-                             band_width = settings$nfilter_band)
+      result[[cc]] <- as.numeric(result[[cc]])
     }
   }
 
@@ -2343,7 +2051,7 @@
 #' @param concept_col Character; concept column (NULL = auto-detect)
 #' @return Named list with summary, numeric_summary, categorical_values,
 #'   date_range, missingness (\code{column_name}, \code{missing_rate} and
-#'   the banded record counts behind it, \code{n_total} and \code{n_missing},
+#'   the released record counts behind it, \code{n_total} and \code{n_missing},
 #'   the latter released exactly when the rate is)
 #' @keywords internal
 .profileConceptDrilldown <- function(handle, table, concept_id,
@@ -2425,11 +2133,10 @@
       (n_multi == 0 || n_multi >= settings$nfilter_tab) &&
       (n_nonmulti == 0 || n_nonmulti >= settings$nfilter_tab)
     if (groups_safe) {
-      multi_banded <- .bandCount(n_multi, settings$nfilter_band)
-      persons_banded <- .bandCount(summary_raw$n_persons[1],
-                                   settings$nfilter_band)
-      if (persons_banded > 0 && (n_multi == 0 || multi_banded > 0)) {
-        pct_persons_multi <- round(multi_banded / persons_banded * 100, 0)
+      multi_released <- as.numeric(n_multi)
+      persons_released <- as.numeric(summary_raw$n_persons[1])
+      if (persons_released > 0 && (n_multi == 0 || multi_released > 0)) {
+        pct_persons_multi <- multi_released / persons_released * 100
       }
     }
   }
@@ -2442,13 +2149,11 @@
     concept_name <- cinfo$concept_name[1]
   }
 
-  # Band counts before deriving any returned ratio. Exact counts are used only
-  # for suppression decisions and never become reconstructable through a mean
-  # or percentage calculated at full precision.
-  n_records <- .bandCount(n_records, settings$nfilter_band)
-  if (has_person) n_persons <- .bandCount(n_persons, settings$nfilter_band)
+  # Derive ratios from the released exact counts.
+  n_records <- as.numeric(n_records)
+  if (has_person) n_persons <- as.numeric(n_persons)
   rpm <- if (has_person && !is.na(n_records) && !is.na(n_persons) &&
-             n_persons > 0) round(n_records / n_persons, 2) else NA_real_
+             n_persons > 0) n_records / n_persons else NA_real_
 
   summary_out <- list(
     concept_id = concept_id,
@@ -2503,27 +2208,20 @@
 
     if (!is.null(cat_result) && nrow(cat_result) > 0) {
       # No level-count gate: only categories passing the distinct-person cell
-      # rule are released, with banded counts.
+      # rule are released, with released counts.
       {
-        # Suppress on distinct PERSONS for this person-bearing table (a value
-        # backed by many records but few people is disclosive), then band the
-        # surviving counts so exact category sizes aren't released. No secondary
-        # suppression: value_as_concept_id is multi-valued per person (one
-        # patient can have several values over time), so the levels do not
-        # partition persons and a hidden level is not recoverable from a total.
+        # Require distinct-person support for every nonzero record cell.
         cat_result <- .suppressSmallCounts(
           cat_result, if (has_person_col) "n_persons" else "n")
-        cat_result <- .omopBandedTopN(
+        cat_result <- .omopCountTopN(
           cat_result, support_cols = "n", top_n = nrow(cat_result),
           key_cols = "value_as_concept_id"
         )
         if (nrow(cat_result) > 0) {
-          band_width <- settings$nfilter_band
-          cat_result$n <- vapply(cat_result$n, .bandCount, numeric(1),
-                                 band_width = band_width)
+
+          cat_result$n <- as.numeric(cat_result$n)
           if ("n_persons" %in% names(cat_result)) {
-            cat_result$n_persons <- vapply(cat_result$n_persons, .bandCount,
-                                           numeric(1), band_width = band_width)
+            cat_result$n_persons <- as.numeric(cat_result$n_persons)
           }
         }
 
@@ -2592,7 +2290,7 @@
     !vapply(col_df$column_name, .detectSensitiveColumns, logical(1), table = table)
   check_cols <- col_df$column_name[safe_cols]
   total <- summary_raw$n_records[1]
-  total_banded <- .bandCount(total, settings$nfilter_band)
+  total_released <- as.numeric(total)
 
   missingness <- data.frame(column_name = character(0),
                             missing_rate = numeric(0),
@@ -2630,20 +2328,20 @@
         value_safe <- isTRUE(n_value == 0) ||
           (!is.na(n_value) && n_value >= settings$nfilter_tab)
       }
-      missing_banded <- .bandCount(n_missing, settings$nfilter_band)
+      missing_released <- as.numeric(n_missing)
       rate <- NA_real_
-      if (missing_safe && value_safe && !is.na(total_banded) &&
-          total_banded > 0 && (n_missing == 0 || missing_banded > 0)) {
-        rate <- round(missing_banded / total_banded, 2)
+      if (missing_safe && value_safe && !is.na(total_released) &&
+          total_released > 0 && (n_missing == 0 || missing_released > 0)) {
+        rate <- missing_released / total_released
       }
-      # The banded record counts behind the rate, for pooling: the total is
-      # the drilldown's banded record count (its summary), the missing count
+      # The released record counts behind the rate, for pooling: the total is
+      # the drilldown's released record count (its summary), the missing count
       # is released only with the rate (both groups pass nfilter.tab).
       missingness <- rbind(missingness, data.frame(
         column_name = col,
         missing_rate = rate,
-        n_total = total_banded,
-        n_missing = if (is.na(rate)) NA_real_ else missing_banded,
+        n_total = if (is.na(rate)) NA_real_ else total_released,
+        n_missing = if (is.na(rate)) NA_real_ else missing_released,
         stringsAsFactors = FALSE
       ))
     }
@@ -2748,10 +2446,9 @@
   # Suppress small counts (drops rows)
   if (nrow(results) > 0) {
     results <- .suppressSmallCounts(results, c("n_records", "n_persons"))
-    band_width <- .omopDisclosureSettings()$nfilter_band
+
     for (cc in c("n_records", "n_persons")) {
-      results[[cc]] <- vapply(results[[cc]], .bandCount, numeric(1),
-                              band_width = band_width)
+      results[[cc]] <- as.numeric(results[[cc]])
     }
   }
 
@@ -2760,134 +2457,28 @@
 
 # --- Disclosure-safe 2-way cross-tabulation ---------------------------------
 
-#' Iterative complementary (secondary) suppression to a fixpoint
-#'
-#' Operates on a dense integer matrix \code{M} and its logical suppression mask
-#' \code{S} (TRUE = cell hidden). Primary small-cell suppression alone is
-#' recoverable: if a row (or column) has exactly ONE hidden non-zero cell and
-#' every other cell in that line is visible, an attacker who also knows the line
-#' total (or can subtract the visible cells from any published margin) recovers
-#' the hidden value by arithmetic. Even WITHOUT published margins, a single
-#' hidden non-zero cell in an otherwise-visible line is a one-unknown linear
-#' equation the moment any external total is known, so we close it
-#' defensively. This routine repeatedly scans every row and column; whenever a
-#' line contains exactly one hidden NON-ZERO cell, it additionally suppresses
-#' the smallest visible NON-ZERO cell in that line (structural zeros do not
-#' participate in the arithmetic suppression pass). Suppressing a second cell turns the
-#' line into a two-unknown equation, which is not uniquely solvable. The grid is
-#' finite and each pass only ever adds suppressions, so the process is monotone
-#' and converges.
-#'
-#' @param M Integer matrix of true counts (>= 0).
-#' @param S Logical matrix, same dims as \code{M}; TRUE where already suppressed.
-#' @return Updated logical matrix \code{S} at the suppression fixpoint.
-#' @keywords internal
-.complementarySuppress <- function(M, S) {
-  nz <- M > 0  # cells that carry at least one individual (non-structural-zero)
-
-  repeat {
-    changed <- FALSE
-
-    # Helper: for one line (row or column), if it has exactly one suppressed
-    # non-zero cell and at least one visible non-zero cell, suppress the
-    # smallest visible non-zero cell. Returns the (possibly mutated) mask line.
-    close_line <- function(m_line, s_line, nz_line) {
-      hidden_nz <- s_line & nz_line
-      if (sum(hidden_nz) == 1L) {
-        visible_nz <- nz_line & !s_line
-        if (any(visible_nz)) {
-          # smallest visible non-zero value
-          vals <- m_line
-          vals[!visible_nz] <- NA_integer_
-          j <- which.min(vals)
-          if (length(j) == 1L && !s_line[j]) {
-            s_line[j] <- TRUE
-            return(list(s = s_line, changed = TRUE))
-          }
-        }
-      }
-      list(s = s_line, changed = FALSE)
-    }
-
-    # Rows
-    for (i in seq_len(nrow(M))) {
-      res <- close_line(M[i, ], S[i, ], nz[i, ])
-      if (res$changed) { S[i, ] <- res$s; changed <- TRUE }
-    }
-    # Columns
-    for (j in seq_len(ncol(M))) {
-      res <- close_line(M[, j], S[, j], nz[, j])
-      if (res$changed) { S[, j] <- res$s; changed <- TRUE }
-    }
-
-    if (!changed) break
-  }
-  S
-}
-
-#' Apply primary + complementary suppression to a dense count matrix
-#'
-#' Implements the disclosure algorithm for a 2-way contingency table operating
-#' entirely on a dense matrix (never row-dropping, which would itself leak the
-#' table's structure). Steps:
-#' \enumerate{
-#'   \item Primary: cells with \code{0 < M < t} are suppressed.
-#'   \item Complementary: \code{\link{.complementarySuppress}} runs to a fixpoint.
-#'   \item Render: suppressed cells and structural zeros both become \code{NA};
-#'     visible cells keep their value. This avoids a zero-versus-small hint.
-#'   \item Margins: OMITTED by default. If \code{band_margins = TRUE}, row/col/
-#'     grand totals are returned banded down via \code{\link{.bandCount}} only -
-#'     exact margins are never returned.
-#' }
-#'
+#' Release counts under the DataSHIELD small-cell rule
 #' @param M Integer matrix of true counts (rows = row_col levels, cols =
 #'   col_col levels), missing combos already filled with 0.
 #' @param t Numeric; \code{nfilter_tab} threshold.
-#' @param band_margins Logical; when TRUE, attach banded margins.
-#' @param band_width Integer; band granularity for margins (default 5).
+#' @param include_margins Logical; attach margins only for a fully released table.
 #' @param support Optional matrix of distinct-person support for record counts.
 #' @return Named list with \code{matrix} (numeric, NA-masked) and optionally
-#'   \code{row_margins}/\code{col_margins}/\code{grand_total} (banded) when
-#'   \code{band_margins = TRUE}.
+#'   \code{row_margins}/\code{col_margins}/\code{grand_total} (released) when
+#'   \code{include_margins = TRUE}.
 #' @keywords internal
-.crossTabSuppress <- function(M, t, band_margins = FALSE, band_width = 5L,
+.crossTabSuppress <- function(M, t, include_margins = FALSE,
                               support = NULL) {
-  M <- matrix(as.integer(M), nrow = nrow(M), ncol = ncol(M),
-              dimnames = dimnames(M))
-
-  # Step A: primary small-cell suppression (only non-zero cells below threshold)
-  S <- (M > 0) & (M < t)
-  if (!is.null(support)) {
-    support <- matrix(as.numeric(support), nrow = nrow(M), ncol = ncol(M),
-                      dimnames = dimnames(M))
-    # A record cell is releasable only if enough distinct people support it.
-    S <- S | ((M > 0) & (is.na(support) | support < t))
+  M <- matrix(as.numeric(M), nrow = nrow(M), ncol = ncol(M), dimnames = dimnames(M))
+  invalid <- any(!.omopNonzeroSupport(as.numeric(M), t))
+  if (!is.null(support)) invalid <- invalid || any(M > 0 & !.omopNonzeroSupport(as.numeric(support), t))
+  if (invalid) return(list(matrix = matrix(numeric(), 0L, 0L)))
+  result <- list(matrix = M)
+  if (isTRUE(include_margins)) {
+    result$row_margins <- rowSums(M)
+    result$col_margins <- colSums(M)
+    result$grand_total <- sum(M)
   }
-
-  # Step B: iterative complementary suppression to a fixpoint
-  S <- .complementarySuppress(M, S)
-
-  # Step C: mask both rare cells and structural zeros. Returning 0 for one and
-  # NA for the other would reveal that a suppressed combination exists.
-  out <- matrix(as.numeric(M), nrow = nrow(M), ncol = ncol(M),
-                dimnames = dimnames(M))
-  out[S | M == 0] <- NA_real_
-
-  result <- list(matrix = out)
-
-  # Step D: margins omitted by default; banded only on explicit opt-in.
-  if (isTRUE(band_margins)) {
-    row_tot <- rowSums(M)
-    col_tot <- colSums(M)
-    result$row_margins <- stats::setNames(
-      vapply(row_tot, .bandCount, numeric(1), band_width = band_width),
-      rownames(M))
-    result$col_margins <- stats::setNames(
-      vapply(col_tot, .bandCount, numeric(1), band_width = band_width),
-      colnames(M))
-    result$grand_total <- .bandCount(sum(M), band_width = band_width)
-  }
-
   result
 }
 
@@ -2895,9 +2486,9 @@
 #'
 #' Server-side engine for \code{\link{omopCrossTabDS}}. Cross-tabulates two
 #' categorical columns of an OMOP table, counting either distinct persons
-#' (default) or records, then applies primary + iterative complementary
-#' small-cell suppression on the dense matrix (see \code{\link{.crossTabSuppress}}).
-#' Exact margins are never returned. When \code{stratify_by} is supplied, an
+#' (default) or records, then suppresses the complete matrix if any nonzero
+#' cell is below nfilter.tab (see \code{\link{.crossTabSuppress}}).
+#' Margins are available only when the complete table passes. When \code{stratify_by} is supplied, an
 #' INDEPENDENT protected 2-way table is produced for each stratum level (see
 #' section 7 of the disclosure spec); the unstratified total is never returned.
 #'
@@ -2911,7 +2502,7 @@
 #' @param cohort_table Character; cohort temp table to scope the population.
 #' @param stratify_by Character; optional 3rd categorical column for stratified
 #'   chained 2-way tables.
-#' @param band_margins Logical; attach banded (never exact) margins.
+#' @param include_margins Logical; attach exact margins only for a fully released table.
 #' @return For a plain call: a named list \code{{row_col, col_col, count_mode,
 #'   row_levels, col_levels, counts (NA-masked matrix)}}. For a
 #'   stratified call: \code{{stratified = TRUE, stratify_by, strata = <named
@@ -2921,7 +2512,7 @@
                              count_mode = "persons",
                              row_concept_ids = NULL, col_concept_ids = NULL,
                              cohort_table = NULL, stratify_by = NULL,
-                             band_margins = FALSE) {
+                             include_margins = FALSE) {
   table <- tolower(.validateIdentifier(table, "table"))
   row_col <- tolower(.validateIdentifier(row_col, "row_col"))
   col_col <- tolower(.validateIdentifier(col_col, "col_col"))
@@ -3010,7 +2601,7 @@
 
   if (is.null(stratify_by)) {
     return(.crossTabOneSlice(handle, from_clause, where_sql, row_col, col_col,
-                             count_expr, count_mode, t, band_margins, bp, table,
+                             count_expr, count_mode, t, include_margins, bp, table,
                              person_cell_support = person_cell_support))
   }
 
@@ -3043,7 +2634,7 @@
 
     slice <- tryCatch(
       .crossTabOneSlice(handle, from_clause, lv_where, row_col, col_col,
-                        count_expr, count_mode, t, band_margins, bp, table,
+                        count_expr, count_mode, t, include_margins, bp, table,
                         person_cell_support = person_cell_support),
       error = function(e) NULL
     )
@@ -3064,7 +2655,7 @@
 #'
 #' @keywords internal
 .crossTabOneSlice <- function(handle, from_clause, where_sql, row_col, col_col,
-                              count_expr, count_mode, t, band_margins,
+                              count_expr, count_mode, t, include_margins,
                               bp, table, person_cell_support = FALSE) {
   settings <- .omopDisclosureSettings()
 
@@ -3111,12 +2702,10 @@
   }
   safe_row_sql <- paste0(
     "SELECT t.", row_col, " AS level_v FROM ", from_clause, where_sql,
-    " GROUP BY t.", row_col, " HAVING ", marginal_support_expr,
-    " >= ", as.integer(t))
+    " GROUP BY t.", row_col)
   safe_col_sql <- paste0(
     "SELECT t.", col_col, " AS level_v FROM ", from_clause, where_sql,
-    " GROUP BY t.", col_col, " HAVING ", marginal_support_expr,
-    " >= ", as.integer(t))
+    " GROUP BY t.", col_col)
   safe_rows <- .executeQuery(handle, .renderSql(handle, safe_row_sql))$level_v
   safe_cols <- .executeQuery(handle, .renderSql(handle, safe_col_sql))$level_v
   # A size bound for the dense table, not a disclosure rule.
@@ -3184,19 +2773,21 @@
     }
   }
 
-  sup <- .crossTabSuppress(M, t, band_margins = band_margins, support = P)
+  sup <- .crossTabSuppress(M, t, include_margins = include_margins, support = P)
 
   # Suppression decisions use exact cells; only surviving cells cross the
-  # release boundary, banded to remove one-person differencing resolution.
+  # release boundary, released to remove one-person differencing resolution.
   visible <- !is.na(sup$matrix)
-  sup$matrix[visible] <- vapply(sup$matrix[visible], .bandCount, numeric(1),
-                                band_width = settings$nfilter_band)
+  sup$matrix[visible] <- as.numeric(sup$matrix[visible])
 
   # Decorate axis labels with concept names when the axis is a concept-id column.
   row_labels <- .crossTabLabels(handle, row_col, row_levels)
   col_labels <- .crossTabLabels(handle, col_col, col_levels)
-  dimnames(sup$matrix) <- list(row_labels, col_labels)
+  if (length(sup$matrix)) dimnames(sup$matrix) <- list(row_labels, col_labels)
 
+  if (!length(sup$matrix)) return(list(row_col = row_col, col_col = col_col,
+    count_mode = count_mode, row_levels = character(), col_levels = character(),
+    row_keys = character(), col_keys = character(), counts = sup$matrix))
   out <- list(
     row_col    = row_col,
     col_col    = col_col,
@@ -3207,7 +2798,7 @@
     col_keys   = if (concept_axis(col_col)) .conceptIdKey(col_levels) else as.character(col_levels),
     counts     = sup$matrix
   )
-  if (isTRUE(band_margins)) {
+  if (isTRUE(include_margins)) {
     row_support <- margin_support(row_col, row_levels)
     col_support <- margin_support(col_col, col_levels)
     sup$row_margins[is.na(row_support) | row_support < t] <- NA_real_
@@ -3246,7 +2837,7 @@
 
 # Only released levels reach this presentation helper. Duplicate canonical
 # keys are still separate raw SQL groups: label them by their raw level, never
-# merge their already gated/banded counts or imply that a partial group is all.
+# merge their already gated/released counts or imply that a partial group is all.
 .profileDistinctConceptLabels <- function(labels, levels) {
   keys <- .conceptIdKey(levels)
   raw <- if (is.numeric(levels)) .conceptIdKey(levels) else as.character(levels)

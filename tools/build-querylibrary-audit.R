@@ -405,47 +405,6 @@ triage_reason <- function(id, flags) {
   )
 }
 
-dp_assessment <- function(id, type, flags) {
-  candidate <- identical(flags$triage_class, "statistical_needs_redesign") ||
-    (identical(flags$triage_class, "rewritable_patient_aggregate") &&
-       flags$has_patient_data) ||
-    identical(id, "PE08")
-  if (!candidate) return(list(candidate = FALSE, reason = NA_character_))
-
-  reason <- switch(
-    type,
-    exact_date_statistic = paste(
-      "Replace exact dates with public bins and use a bounded sticky-DP",
-      "histogram/quantile mechanism under one fixed per-release contract."
-    ),
-    exact_demographic_statistic = paste(
-      "Use common public age/date bands, one bounded contribution per person",
-      "and sticky-DP counts under one fixed per-release contract."
-    ),
-    numeric_histogram = paste(
-      "Apply public clipping and bins plus a per-person contribution cap, then",
-      "release a sticky-DP histogram under one fixed per-release contract."
-    ),
-    continuous_summary = paste(
-      "Use public clipping and contribution bounds; derive the result from",
-      "sticky-DP sums/counts or a DP histogram, never noisy raw extrema."
-    ),
-    rate_or_proportion = paste(
-      "Release bounded sticky-DP numerator and denominator counts within one",
-      "per-release epsilon allocation, then derive the rate by post-processing."
-    ),
-    fine_geography_count = paste(
-      "A candidate only with a complete public ZIP domain, one residence per",
-      "person, sticky-DP counts and a site-approved geography policy."
-    ),
-    paste(
-      "After enforcing public categories and bounded per-person contributions,",
-      "sticky-DP counts are possible under one fixed per-release contract."
-    )
-  )
-  list(candidate = TRUE, reason = reason)
-}
-
 files <- list.files(
   query_root,
   pattern = "\\.md$",
@@ -486,7 +445,6 @@ queries <- Map(function(path, relative_path, hash) {
   fields <- extract_output_fields(lines, relative_path)
   flags <- classify_query(id, sql, dependencies, fields)
   type <- output_type(id, sql, fields, flags)
-  dp <- dp_assessment(id, type, flags)
 
   list(
     upstream_id = id,
@@ -506,8 +464,8 @@ queries <- Map(function(path, relative_path, hash) {
     )),
     triage_class = flags$triage_class,
     triage_reason = triage_reason(id, flags),
-    dp_candidate = dp$candidate,
-    dp_justification = dp$reason
+    aggregate_candidate = identical(flags$triage_class, "statistical_needs_redesign") ||
+      (identical(flags$triage_class, "rewritable_patient_aggregate") && flags$has_patient_data) || identical(id, "PE08")
   )
 }, files, relative_paths, file_hashes)
 
@@ -525,7 +483,7 @@ classes <- vapply(queries, `[[`, character(1L), "triage_class")
 triage_counts <- table(factor(classes, levels = class_levels))
 domains <- table(dirname(relative_paths))
 types <- table(vapply(queries, `[[`, character(1L), "output_type"))
-dp_values <- vapply(queries, `[[`, logical(1L), "dp_candidate")
+aggregate_values <- vapply(queries, `[[`, logical(1L), "aggregate_candidate")
 
 named_integer_list <- function(x) {
   stats::setNames(as.list(as.integer(x)), names(x))
@@ -572,15 +530,15 @@ inventory <- list(
       paste(
         "Statistical redesign covers exact dates/ages/birth components, raw",
         "extrema/means/quantiles/rates, and raw numeric histograms requiring",
-        "public clipping or bins and contribution bounds."
+        "a dsBase-equivalent release method."
       ),
       paste(
         "Remaining patient aggregates require distinct-person support, public",
-        "groups, small-cell controls and bounded per-person contributions."
+        "groups and whole-table small-cell controls."
       )
     )),
     note = paste(
-      "This static audit is evidence and backlog metadata only. A class or DP",
+      "This static audit is evidence and backlog metadata only. A class or aggregate",
       "candidate flag does not authorize execution and is not read by the",
       "runtime query allowlist."
     )
@@ -590,23 +548,12 @@ inventory <- list(
     runtime_allowlist = "inst/queries/query_allowlist.json",
     queries_enabled_by_this_inventory = 0L
   ),
-  dp_semantics = list(
-    candidate_means = paste(
-      "A redesigned aggregate can have finite sensitivity after the stated",
-      "public bins/clips and per-person contribution bounds, using sticky",
-      "noise under a fixed per-release contract."
-    ),
-    candidate_does_not_mean = paste(
-      "The upstream SQL is safe as written, that nfilter.noise is formal DP,",
-      "or that the query is currently executable."
-    )
-  ),
   domains = named_integer_list(domains),
   triage = named_integer_list(triage_counts),
   output_types = named_integer_list(types),
-  dp_candidates = list(
-    candidate = sum(dp_values),
-    not_candidate = sum(!dp_values)
+  aggregate_candidates = list(
+    candidate = sum(aggregate_values),
+    not_candidate = sum(!aggregate_values)
   ),
   queries = unname(queries)
 )

@@ -26,7 +26,7 @@
   )
 }
 
-# Shared by the original live ports and their protected twins. Achilles event
+# Shared by the native Achilles ports. Achilles event
 # analyses admit starts inside observation periods; EXISTS also keeps duplicate
 # or overlapping periods from multiplying records or lending false support.
 .omopAchillesObservedTable <- function(handle, table) {
@@ -59,7 +59,7 @@
 
 .omopAchillesCompleteColumns <- function(dist = FALSE) {
   c("analysis_id", paste0("stratum_", 1:5), "count_value", "n_persons",
-    if (dist) .DSOMOP_RELEASE_DIST_FIELDS)
+    if (dist) .OMOP_DIST_FIELDS)
 }
 
 .omopAchillesCompleteEmpty <- function(dist = FALSE) {
@@ -68,7 +68,7 @@
     if (startsWith(n, "stratum_")) character() else numeric()), columns))
 }
 
-# SQL reducers and a bounded contribution stream share the catalogue gate.
+# SQL reducers share the catalogue gate.
 .omopAchillesCompleteStandard <- function(row) {
   force(row)
   function(handle, ctx, params) {
@@ -79,10 +79,6 @@
   }
 }
 
-.omopAchillesCompleteRelease <- function(row) {
-  force(row)
-  function(handle, ctx, params, route, snap) .omopAchillesStreamRelease(handle, ctx, row, route)
-}
 
 .omopAchillesCompleteEntries <- function(handle, existing) {
   upstream <- .omopAchillesUpstream()
@@ -98,10 +94,10 @@
       dist_count_col = "n_persons", min_max = dist)
     disc$class <- if (!is.null(blocked)) "private_metadata_or_unverifiable_support" else
       if (dist) "record_distribution" else "person_supported_counts"
-    disc$protection <- if (!is.null(blocked)) "withhold_private_output" else
-      if (dist) "capped_record_histogram" else "distinct_person_suppression_and_banding"
+    disc$release_rule <- if (!is.null(blocked)) "withhold_private_output" else
+      if (dist) "minimum_person_distribution_gate_no_extrema" else "distinct_person_whole_table_nfilter"
     disc$rationale <- blocked %||% if (dist)
-      "Repeated records are capped per person before deterministic noise; no raw moments or extrema are released." else
+      "Distinct-person support is required for every distribution; extrema are withheld." else
       "Every stratum is supported by distinct people; event or entity counts never substitute for people."
     variant <- .omopAchillesCompleteDefinition(row)
     out[[name]] <- .omopAnalysisEntry(name, paste(row$analysis_name, variant),
@@ -113,10 +109,12 @@
         upstream = list(repository = "OHDSI/Achilles", release = "v1.7.2",
           commit = row$source_commit, path = row$source_path, sha256 = row$sha256),
         availability = if (is.null(blocked)) "supported" else "private_only",
-        definition = list(upstream = as.list(row[1L, ]), protected_variant = variant),
+        definition = list(upstream = as.list(row[1L, ]), release_variant = variant),
         route_instructions = blocked %||% variant,
-        catalogue_pooling = .omopPoolingNotPoolable(
-          "Release-pinned Achilles extension: keep per-site protected strata and histogram labels.")))
+        catalogue_pooling = if (dist) .omopPoolingDistribution(
+          .omopAchillesCompleteColumns(TRUE), c("count_value", "n_persons")) else
+          .omopPoolingTabular(.omopAchillesCompleteColumns(FALSE),
+            sum_cols = c("count_value", "n_persons"))))
   }
   out
 }
@@ -124,9 +122,9 @@
 .omopAchillesCompleteDefinition <- function(row) {
   id <- row$analysis_id
   notes <- c(
-    "Native release variant: valid person support on every patient-derived stratum; small cells suppressed and counts banded.",
+    "Native release variant: valid person support on every patient-derived stratum; small cells suppressed and counts released.",
     if (row$distribution == 1L)
-      "The automatic protected route uses at most 10 finite eligible values per person, ordered by event date and record ID. A deterministic signed 1-2-5 histogram and interval quantiles are in the protection label. The standard fallback returns uncapped, banded finite-value row/person counts only. Neither route returns exact moments or extrema.",
+      "Distributions require the configured minimum number of distinct persons. Means, standard deviations and quantiles are released without extrema; counts are released.",
     if (id %in% c(300L, 301L, 1202L))
       "Entity totals include only entities linked to valid people in the requested population.",
     if (id == 11L) "Birth years are grouped into fixed decades.",
@@ -137,13 +135,13 @@
     if (id %in% c(110:117, 1406:1415))
       "Coverage uses fixed calendar boundaries from 1900 through the current reference year; first-period ties use the period ID.",
     if (id %% 100L == 24L)
-      "Directed co-occurrence pairs exclude concept zero. Both person and Cartesian event-pair counts are banded before top-10 ranking; rank ties use concept ID.",
+      "Directed co-occurrence pairs exclude concept zero. Both person and Cartesian event-pair counts are released before top-10 ranking; rank ties use concept ID.",
     if (id %% 100L == 91L)
       "Frequency is a disjoint public count-per-person histogram; cumulative frequencies may be derived from its admitted bins.",
     if (id %% 100L %in% c(31L, 32L))
-      "Proportions use banded numerator and denominator with person support for both outside and exclusive inside groups. count_value is the supported numerator, replacing the upstream presence flag.",
+      "Proportions use released numerator and denominator with person support for both outside and exclusive inside groups. count_value is the supported numerator, replacing the upstream presence flag.",
     if (id == 1833L)
-      "The missing-value proportion uses banded counts; both missing and present groups require person support.",
+      "The missing-value proportion uses released counts; both missing and present groups require person support.",
     if (id %in% c(1502:1511, 1602:1608))
       "OMOP 5.4 cost records are separated by concept and currency.",
     if (id == 2004L)

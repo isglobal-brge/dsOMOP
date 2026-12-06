@@ -1,49 +1,4 @@
-# Module: OHDSI Characterization catalog entries (native live compute)
-#
-# Group OHDSI-B2 (characterization-new). The Characterization dechallenge/
-# rechallenge analysis, ported from the precomputed OHDSI-results adapter
-# (.ohdsiGetResults reading c_dechallenge_rechallenge) to a native, live-
-# computing catalog entry.
-#
-# The OHDSI Characterization `DechallengeRechallenge` module summarises, for a
-# (drug, outcome) pair, how often the outcome occurs while exposed, resolves
-# when the drug is stopped (DECHALLENGE), and recurs when the drug is restarted
-# (RECHALLENGE). We re-implement it over OUR connection: the scoped cohort IS
-# the drug-exposure population (each cohort row is an exposure era with
-# cohort_start_date/cohort_end_date) and the outcome is a condition (or other
-# domain) concept resolved via .omopOutcomeSource (descendants expanded). The fn
-# computes four PERSON counts as COUNT(DISTINCT person_id) per step:
-#   * num_dechallenge_attempt  : persons with the outcome ON treatment whose
-#                                exposure then STOPS within dechallenge_stop_interval
-#                                days of the outcome;
-#   * num_dechallenge_success  : of those, persons with NO outcome recurrence in
-#                                the dechallenge_evaluation_window after stopping;
-#   * num_rechallenge_attempt  : of the dechallenge attempts, persons who are
-#                                RE-exposed (a later exposure era of the same cohort);
-#   * num_rechallenge_success  : of those, persons with NO outcome recurrence in
-#                                the evaluation window after re-exposure.
-# The per-case (rechallenge_fail_case_series) subject-level drilldown of the
-# OHDSI table is deliberately EXCLUDED (it is person-identifying, never gate-safe).
-#
-# Disclosure: unit="person"; count_cols name all four num_* person counts, so the
-# SINGLE .omopAnalysisGate small-cell-suppresses + bands each (a wide one-row
-# summary is dropped fail-closed if ANY step rests on too few persons). The two
-# derived percentages (pct_dechallenge_success, pct_rechallenge_success) are the
-# ONE sanctioned ratio exception: each is routed through
-# .omopAnalysisReconcileRatio(scale=100) INSIDE the fn BEFORE returning, so it is
-# recomputed from the banded numerator+denominator and NA'd whenever either side
-# is suppressed (a surviving percentage never re-derives a sub-threshold count).
-# The fn self-gates the exposure population via .omopDiagAssertPersons before
-# materialising, runs cohort-wide when un-scoped (whole-DB / database-
-# characterization semantics: requires_cohort=FALSE), and never selects any
-# *_source_value / free-text column. Nothing here reads
-# c_dechallenge_rechallenge or any other precomputed results table.
-#
-# Entry ids are stable: the canonical live entry is dsomop:char.dechallenge_rechallenge
-# (added to .omopAnalysisDiagnosticEntries), and the legacy OHDSI id
-# dsomop:ohdsi.characterization.c_dechallenge_rechallenge is preserved as an
-# alias entry (this registrar) that runs the SAME live compute, so existing
-# references to either id keep resolving.
+
 
 #' Parameter specs shared by the dechallenge/rechallenge entries
 #'
@@ -185,7 +140,7 @@
     df$outcome_concept_id <- suppressWarnings(as.integer(outcome_id))
 
     # Derived percentages: the ONE sanctioned ratio exception. Reconcile each
-    # against its banded numerator+denominator (NA when either side is
+    # against its released numerator+denominator (NA when either side is
     # suppressed) BEFORE returning to the gate. Seed the columns so the helper
     # has a target to overwrite.
     df$pct_dechallenge_success <- NA_real_
