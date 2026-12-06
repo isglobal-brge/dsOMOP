@@ -45,7 +45,7 @@ if(mutant=="references_off") rewrite('.omopCountRelations','for (reference in di
 if(mutant=="complement_two") rewrite('.omopCountRelations','threshold <- .omopDisclosureSettings()$nfilter_tab','threshold <- .omopDisclosureSettings()$nfilter_tab - 1')
 if(mutant=="ratio_default_off") {fn<-get('.omopAnalysisReconcileRatio',ns);formals(fn)$complement<-FALSE;replace_function('.omopAnalysisReconcileRatio',fn)}
 if(mutant=="ratio_gate_off") rewrite('.omopAnalysisReconcileRatio','if (isTRUE(complement))','if (FALSE)')
-if(mutant=="registry_off") replace_function('.omopValidateCountRelations',function(entry) invisible(TRUE))
+if(mutant=="registry_off") replace_function('.omopValidateCountRelations',function(entry, output = NULL) invisible(TRUE))
 if(mutant=="physical_partition_off") {
   original<-get('.ohdsiReviewedContracts',ns)
   replace_function('.ohdsiReviewedContracts',local({old<-original;function() {x<-old();x$cohort_incidence$incidence_summary$partitions<-list();x$cohort_incidence$incidence_summary$independent_counts<-'Mutant';x}}))

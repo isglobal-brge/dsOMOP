@@ -796,7 +796,7 @@ test_that("exact QueryLibrary statistics have no direct execution bypass", {
   )
 })
 
-test_that("distribution gates strip extrema and retain dsBase-supported statistics", { e <- list(name="test", meta=list(), disclosure=list(unit="dist", count_cols="countValue", dist_count_col="countValue")); x <- data.frame(countValue=c(50,4),minValue=c(1,2),maxValue=c(9,9),averageValue=c(5,6),standardDeviation=c(1,1)); withr::local_options(list(nfilter.tab=3,nfilter.subset=3)); y <- .omopAnalysisGate(NULL,x,e); expect_false(any(c("minValue","maxValue") %in% names(y))); expect_equal(y$averageValue,c(5,6)); x$countValue[2]<-2; expect_equal(nrow(.omopAnalysisGate(NULL,x,e)),0L) })
+test_that("distribution gates strip extrema and retain dsBase-supported statistics", { e <- list(name="test", meta=list(), disclosure=list(unit="dist", count_cols="countValue", dist_count_col="countValue", summary_cols=c("averageValue","standardDeviation"))); x <- data.frame(countValue=c(50,4),minValue=c(1,2),maxValue=c(9,9),averageValue=c(5,6),standardDeviation=c(1,1)); withr::local_options(list(nfilter.tab=3,nfilter.subset=3)); y <- .omopAnalysisGate(NULL,x,e); expect_false(any(c("minValue","maxValue") %in% names(y))); expect_equal(y$averageValue,c(5,6)); x$countValue[2]<-2; expect_equal(nrow(.omopAnalysisGate(NULL,x,e)),0L) })
 
 test_that("gate couples a suppressed person numerator to its proportion", {
   h <- acat_handle()
@@ -809,10 +809,15 @@ test_that("gate couples a suppressed person numerator to its proportion", {
     dependencies = list(tables = character(0), packages = character(0)),
     disclosure = .omopAnalysisDisclosure(unit = "person", count_cols = "sumValue"),
     scope = .omopAnalysisScope(FALSE, FALSE, 0L), meta = list(adapter = "pack"))
+  e$disclosure$key_cols <- "covariateId"
+  e$disclosure$ratio_cols <- "averageValue"
+  e$disclosure$partitions <- list(c(".total", "sumValue"))
+  e$disclosure$private_cols <- ".total"
 
   withr::with_options(list(nfilter.tab = 3), {
     df <- data.frame(
       covariateId = c(1L, 2L),
+      .total = 100L,
       sumValue = c(50L, 2L),                 # row 2 numerator < nfilter.tab
       averageValue = c(0.5, 0.02),
       stringsAsFactors = FALSE)
@@ -1026,7 +1031,8 @@ test_that("valid external aggregate is gated and contracted ratios are rebuilt",
     ),
     disclosure = .omopAnalysisDisclosure(
       unit = "record", count_cols = c("events", "n_persons"),
-      person_id_col = "n_persons"
+      person_id_col = "n_persons",
+      partitions = list(c("n_persons", "events"))
     )
   )
   h$analysis_catalog[[entry$name]] <- entry

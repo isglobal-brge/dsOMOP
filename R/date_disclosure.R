@@ -48,6 +48,7 @@
 
 .omopTagDateGrains <- function(frame, columns) {
   grains <- attr(frame, "dsomop_date_grains", exact = TRUE) %||% list()
+  grains <- grains[intersect(names(grains), names(frame))]
   for (col in intersect(names(columns), names(frame))) {
     grain <- .omopCalendarGrain(columns[[col]])
     if (!is.null(grain)) grains[[col]] <- grain
@@ -79,9 +80,23 @@
   invisible(TRUE)
 }
 
+.omopFrameDateGrain <- function(frame, column) {
+  grain <- (attr(frame, "dsomop_date_grains", exact = TRUE) %||% list())[[column]]
+  domain <- (attr(frame, "omop_category_columns", exact = TRUE) %||% list())[[column]]$calendar
+  fragment <- (attr(frame, "omop_column_contract", exact = TRUE) %||% list())[[column]]
+  candidates <- c(grain, if (!is.null(domain)) .omopCalendarDomainGrain(domain),
+    if (!is.null(fragment)) .omopCalendarGrain(fragment))
+  fine <- setdiff(candidates, c("duration", "month", "quarter", "year", "semester",
+    "fiscal_month", "fiscal_quarter", "fiscal_year", "fiscal_semester"))
+  if (length(fine)) fine[[1L]] else if (length(candidates)) candidates[[1L]] else NULL
+}
+
 .omopDateRelease <- function(value, grain = NULL, statistic = "category") {
-  if (is.null(grain) && !is.null(attr(value, "omop_date_contract", exact = TRUE)))
-    grain <- .omopCalendarDomainGrain(attr(value, "omop_date_contract", exact = TRUE)$spec)
+  own <- attr(value, "omop_date_contract", exact = TRUE)
+  if (!is.null(own)) {
+    own_grain <- .omopCalendarDomainGrain(own$spec)
+    if (is.null(grain) || !own_grain %in% c("month", "quarter", "year", "duration")) grain <- own_grain
+  }
   typed <- inherits(value, c("Date", "POSIXct", "POSIXlt"))
   if (!typed && identical(grain, "duration")) return(invisible(TRUE))
   if (!typed && is.null(grain)) return(invisible(TRUE))

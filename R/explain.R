@@ -459,6 +459,7 @@
 #' }
 #' @export
 omopPlanExplainDS <- function(omop_symbol, plan) {
+  on.exit(.omopCoreValidateOutput("omopPlanExplainDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   plan <- .ds_arg(plan)
   .omopAuditLog("omopPlanExplainDS", list(plan = .irJsonForm(plan)))

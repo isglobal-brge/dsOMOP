@@ -29,7 +29,8 @@ test_that("typed cells use distinct people and the strict-less-than nfilter boun
   # The same standard gate decides the same supported cells.
   raw <- data.frame(level = spec$levels, count = c(0, 62, 3, 15), n_persons = c(0, 2, 3, 15))
   entry <- list(name = "oracle", meta = list(), disclosure = list(unit = "record",
-    count_cols = c("count", "n_persons"), person_id_col = "n_persons"))
+    count_cols = c("count", "n_persons"), person_id_col = "n_persons",
+    independent_counts = "Record frequencies and distinct-person support use different units."))
   expect_equal(got, .omopAnalysisGate(NULL, raw, entry), ignore_attr = TRUE)
   withr::local_options(list(nfilter.tab = 4))
   expect_length(omopTableSummaryDS(x, spec)$level, 0L)

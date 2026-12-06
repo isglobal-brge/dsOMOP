@@ -49,7 +49,13 @@
   for (reference in disclosure$references) {
     if (!reference$key %in% names(df)) stop("Missing count reference key.", call. = FALSE)
     total <- value(reference$col)[df[[reference$key]] == reference$value]
-    if (length(total) != 1L || !supported(total - value(reference$col))) return(refuse())
+    if (!length(total) && isTRUE(reference$optional)) next
+    rows <- rep(TRUE, nrow(df))
+    if (!is.null(reference$subset)) {
+      if (!reference$subset$key %in% names(df)) stop("Missing reference subset key.", call. = FALSE)
+      rows <- df[[reference$subset$key]] %in% reference$subset$values
+    }
+    if (length(total) != 1L || !supported(total - value(reference$col)[rows])) return(refuse())
   }
   df
 }
@@ -57,15 +63,32 @@
 # Conservatively include every declared count, even a record count, and every
 # ratio in a semantic output/pooling contract. A new SAFE output cannot silently
 # inherit an exception based on its spelling or adapter.
-.omopValidateCountRelations <- function(entry) {
+.omopValidateCountRelations <- function(entry, output = NULL) {
   d <- entry$disclosure
-  contracts <- c(entry$meta$pooling_contract$columns, entry$meta$output_contract$columns)
+  pooling <- entry$meta$pooling_contract
+  if (is.null(pooling) && !is.null(entry$name) && is.null(entry$core_method))
+    pooling <- .omopAnalysisDirectPoolingContract(entry)
+  contracts <- c(pooling$columns, entry$meta$output_contract$columns)
   ratios <- names(Filter(function(x) is.list(x) &&
     (identical(x$semantic, "ratio") || identical(x$role, "ratio") ||
      identical(x$kind, "ratio")), contracts))
   counts <- unique(c(d$count_cols, d$person_id_col, d$dist_count_col,
     names(Filter(function(x) is.list(x) && (identical(x$semantic, "count") ||
-      identical(x$role, "count")), contracts))))
+      any(x$role %in% c("count", "sum"))), contracts))))
+  relation_columns <- unique(c(unlist(d$partitions, use.names = FALSE),
+    unlist(lapply(d$sequences, function(x) c(x$cols, x$total)), use.names = FALSE),
+    vapply(d$references, function(x) x$col, character(1))))
+  counts <- unique(c(counts, relation_columns))
+  counts <- unique(c(counts, d$output_schema$count))
+  ratios <- unique(c(ratios, d$output_schema$ratio))
+  if (!is.null(output)) {
+    if (!is.data.frame(output)) stop("Aggregate output must be a data frame.", call. = FALSE)
+    declared_columns <- unique(c(names(contracts), counts, d$ratio_cols,
+      d$private_cols, d$extreme_cols, d$summary_cols, d$key_cols, d$statistic_cols))
+    unknown <- setdiff(names(output)[vapply(output, is.numeric, logical(1))], declared_columns)
+    if (length(unknown)) stop("Undeclared numeric output in '", entry$name,
+      "'. Declare every count, ratio, statistic, key or private basis.", call. = FALSE)
+  }
   declared <- length(d$partitions) + length(d$sequences) + length(d$references) > 0L
   independent <- is.character(d$independent_counts) && length(d$independent_counts) == 1L &&
     !is.na(d$independent_counts) && nzchar(trimws(d$independent_counts))
@@ -90,7 +113,11 @@
   for (reference in d$references) {
     if (!is.list(reference) || !valid_names(reference$key) || length(reference$key) != 1L ||
         !valid_names(reference$col) || length(reference$col) != 1L ||
-        length(reference$value) != 1L || anyNA(reference$value))
+        length(reference$value) != 1L || anyNA(reference$value) ||
+        (!is.null(reference$optional) && !identical(reference$optional, TRUE) &&
+          !identical(reference$optional, FALSE)) ||
+        (!is.null(reference$subset) && (!valid_names(reference$subset$key) ||
+          length(reference$subset$key) != 1L || !length(reference$subset$values) || anyNA(reference$subset$values))))
       stop("Invalid count reference declaration.", call. = FALSE)
   }
   invisible(TRUE)
@@ -124,11 +151,33 @@
     omopLocateConceptDS = record(c("n_records", "n_persons")),
     omopDateCountsDS = record(c("n_records", "n_persons")),
     omopTableSummaryDS = record(c("count", "n_persons")))
-  for (name in names(contracts)) .omopValidateCountRelations(list(name = name, disclosure = contracts[[name]]))
+  contracts$omopConceptDrilldownDS$relation_component <- "summary"
+  contracts$omopConceptDrilldownDS$derived_bases <- list(n_multi = list(
+    total = "n_persons", ratio = "pct_persons_multi", scale = 100))
+  contracts$omopCohortListDS <- .omopAnalysisDisclosure(count_cols = "size",
+    independent_counts = "Institution- or analyst-defined cohorts are independently selected populations; their possible nesting is the ordinary dsBase overlapping-subsets residual, not an asserted partition.")
+  contracts$omopPlanPreviewDS <- .omopAnalysisDisclosure(count_cols = "n_persons",
+    references = list(list(key = "table_name", value = "person", col = "n_persons", optional = TRUE)))
+  catalog <- .achilles_catalog_static()
+  contracts$omopAchillesResultsDS <- .omopAnalysisDisclosure(count_cols = "count_value",
+    references = list(list(key = "analysis_id", value = 1L, col = "count_value", optional = TRUE,
+      subset = list(key = "analysis_id", values = catalog$analysis_id[catalog$unit == "person"]))),
+    independent_counts = "Record-unit analyses are different units. Analysis 1 is the reference population for every person-unit subset returned in the same call.")
+  contracts$omopAchillesDistributionDS <- record(c("count_value", "n_persons"))
+  schemas <- .omopCoreOutputSchemas()
+  for (name in names(schemas)) {
+    if (is.null(contracts[[name]])) contracts[[name]] <- .omopAnalysisDisclosure()
+    contracts[[name]]$output_schema <- schemas[[name]]
+  }
+  contracts$omopTableSummaryDS.binary_rate$output_schema <- list(
+    count = c("numerator", "denominator", "n_persons"), ratio = "rate")
+  for (name in names(contracts)) .omopValidateCountRelations(list(name = name,
+    core_method = TRUE, disclosure = contracts[[name]]))
   contracts
 }
 
 .omopCountRelationSpec <- function(disclosure) {
   disclosure[intersect(c("count_cols", "person_id_col", "dist_count_col", "partitions",
-    "sequences", "references", "ratio_cols", "independent_counts", "private_cols"), names(disclosure))]
+    "sequences", "references", "ratio_cols", "independent_counts", "private_cols",
+    "key_cols", "statistic_cols", "output_schema", "relation_component", "derived_bases"), names(disclosure))]
 }

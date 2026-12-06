@@ -40,6 +40,28 @@ name a total row such as all CDM persons. Each difference must be zero or reach
 SAFE output with multiple counts or a ratio cannot enter the registry without
 relations or an explicit reviewed reason for independent counts. The inventory
 records these declarations for catalogue, physical and core outputs.
+Every numeric field actually returned must have a reviewed count, ratio,
+statistic, key, metadata or private-basis role. An extra numeric field is refused
+regardless of its name or an existing independent-count exception.
+Refusal diagnostics omit undeclared output names. The catalogue
+and physical gates enforce the schema; every registered core aggregate checks
+its actual return, including early returns. Package loading also checks that
+all registered core aggregates have a schema and a return guard.
+
+MDRR and its CM result aliases retain a private outcome-person basis for each
+arm, so even recurrent-event outputs check the non-case complement. Mixed
+Achilles reads compare all person-unit subsets with analysis 1 when present;
+legacy plan previews compare listed person-keyed tables with the person table
+when present. A small difference withholds the combined result. Cohort-list
+sizes refer to independently selected cohorts: no nesting is asserted, and
+cross-request overlapping subsets remain the ordinary dsBase residual.
+
+Assign loaders and derived entries record each date column's grain after date
+handling: absolute dates are day-grain, bins retain their calendar width, and
+relative values retain duration semantics. Legacy calendar-domain metadata is
+checked even on untyped columns. Legacy plans with weekly date bins now fail
+at execution when their calendar levels would be published; weekly calendar
+categories cannot be used to bypass the monthly release floor.
 
 Means and sample SDs require the dsBase minimum support. The item definition states its value unit and any within-person reducer;
 record-based statistics also require a distinct-person support basis. Quantiles call

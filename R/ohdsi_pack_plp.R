@@ -673,11 +673,14 @@
     disclosure = .omopAnalysisDisclosure(
       unit = "record", count_cols = "n_persons",
       person_id_col = "n_persons",
-      partitions = list(c("n_persons", "n_outcomes")), ratio_cols = "observed_risk"),
+      partitions = list(c("n_persons", "n_outcomes")), ratio_cols = "observed_rate"),
     scope = .omopAnalysisScope(accepts_cohort = TRUE, accepts_tables = TRUE,
                                max_tables = 1L),
     mode  = "aggregate",
-    meta  = list(adapter = "diagnostic", accepts_cohort = TRUE)
+    meta  = list(adapter = "diagnostic", accepts_cohort = TRUE,
+      output_contract = list(columns = list(bin = list(semantic = "key"),
+        mean_predicted = list(semantic = "metric"), n_persons = list(semantic = "count"),
+        n_outcomes = list(semantic = "count"), observed_rate = list(semantic = "ratio"))))
   )
 }
 

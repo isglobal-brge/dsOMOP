@@ -453,7 +453,8 @@ test_that("onLoad is key-free and compatibility bootstrap is lazy", {
   path <- file.path(state, "secrets", "pseudonym_root")
 
   previous_resolver <- .pkg_state$resolver
-  expect_silent(.onLoad("/opt/dsomop/runtime-library", "dsOMOP"))
+  # Resolve real package metadata so the registry guard also runs in this test.
+  expect_silent(.onLoad(NULL, "dsOMOP"))
   loaded_resolver <- .pkg_state$resolver
   on.exit({
     if (!is.null(loaded_resolver) &&

@@ -739,6 +739,8 @@
     preview$outputs[[out_name]] <- out_preview
   }
 
+  .omopCoreCheckRelations("omopPlanPreviewDS", preview,
+    .omopCoreCountContracts()$omopPlanPreviewDS)
   preview
 }
 

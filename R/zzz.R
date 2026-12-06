@@ -51,6 +51,8 @@
 #' @param pkgname Package name.
 #' @keywords internal
 .onLoad <- function(libname, pkgname) {
+  methods <- trimws(strsplit(utils::packageDescription(pkgname, lib.loc = libname)$AggregateMethods, ",")[[1L]])
+  .omopValidateCoreRegistry(methods, asNamespace(pkgname))
   .dsomopRemoveObsoleteState()
   # Pseudonym settings are validated when pseudonyms are first used.
   # Opal commonly loads the namespace without attaching the package.

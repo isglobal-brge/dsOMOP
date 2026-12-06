@@ -258,6 +258,7 @@
 #' @return A disclosure-controlled data frame. Suppressed cells are absent.
 #' @export
 omopTableSummaryDS <- function(x, spec) {
+  on.exit(.omopCoreValidateOutput("omopTableSummaryDS", returnValue(), environment()), add = TRUE)
   .dsomopRequireCommunityTool()
   if (!is.data.frame(x) || !.is_omop.table(x))
     stop("A server-created omop.table is required.", call. = FALSE)
@@ -289,7 +290,7 @@ omopTableSummaryDS <- function(x, spec) {
     .omopSummaryColumn(x, spec$variable, "variable") else NULL
   order_by <- .omopSummaryColumn(x, spec$order_by, "order_by", required = FALSE)
   if (!is.null(variable)) .omopDateRelease(x[[variable]],
-    (attr(x, "dsomop_date_grains", exact = TRUE) %||% list())[[variable]], statistic)
+    .omopFrameDateGrain(x, variable), statistic)
   keep <- !is.na(x[[key]])
   x <- x[keep, , drop = FALSE]
   token <- as.character(x[[key]])
@@ -454,6 +455,11 @@ omopTableSummaryDS <- function(x, spec) {
     unit = unit, count_cols = counts, person_id_col = "n_persons",
     dist_count_col = if (statistic == "distinct") "n_persons" else c("count", "n_persons"), summary_cols = c("mean", "sd")))
   entry$disclosure$partitions <- if (statistic == "binary_rate") list(c("denominator", "numerator")) else list()
+  entry$disclosure$statistic_cols <- c("mean", "sd", "bin_start", "bin_end",
+    if (statistic == "distinct") "count")
+  entry$disclosure$ratio_cols <- if (statistic == "binary_rate") "rate" else character()
+  entry$disclosure$independent_counts <- if (statistic != "binary_rate")
+    "Record/category totals and their distinct-person support have different units." else NULL
   out <- .omopAnalysisGate(NULL, out, entry)
   if (statistic == "binary_rate") out$rate <- out$numerator / out$denominator
   rownames(out) <- NULL

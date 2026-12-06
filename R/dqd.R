@@ -27,6 +27,9 @@
     scope = .omopAnalysisScope(FALSE, FALSE), mode = "aggregate",
     meta = list(adapter = "dqd", accepts_cohort = FALSE, cdm_version = "5.4",
       source = .dqdDefinitions()$source, availability = "supported_summary"))
+  entry$disclosure$count_cols <- c("violated", "compliant", "denominator",
+    "violation_persons", "compliant_persons")
+  entry$disclosure$statistic_cols <- "threshold"
   stats::setNames(list(entry), entry$name)
 }
 

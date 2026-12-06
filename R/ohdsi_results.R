@@ -103,6 +103,19 @@
            unlist(basis$event_complement, use.names = FALSE)))
 }
 
+# The physical field registry is also its numeric release schema. Keys and
+# statistics are explicit; a newly returned field cannot become a count by
+# escaping the declared count-column list.
+.ohdsiCountDisclosure <- function(contract) {
+  d <- .omopAnalysisDisclosure(count_cols = contract$count_columns,
+    person_id_col = contract$person_columns, partitions = contract$partitions,
+    independent_counts = contract$independent_counts)
+  d$key_cols <- setdiff(contract$public_columns,
+    c(contract$count_columns, contract$statistic_columns))
+  d$statistic_cols <- contract$statistic_columns
+  d
+}
+
 #' Mask coupled statistics that rest on an unsupported private basis
 #'
 #' Applied to RAW (unreleased) rows, after small-cell suppression and before the
@@ -452,8 +465,7 @@
       contract <- contracts[[table_name]]
       if (identical(contract$release, "public")) .omopValidateCountRelations(list(
         name = paste(tool_id, table_name, sep = "/"),
-        disclosure = .omopAnalysisDisclosure(count_cols = contract$count_columns,
-          partitions = contract$partitions, independent_counts = contract$independent_counts)))
+        core_method = TRUE, disclosure = .ohdsiCountDisclosure(contract)))
     }
     registry[[tool_id]]$contracts <-
       contracts[registry[[tool_id]]$table_names]
@@ -648,6 +660,10 @@
     person_cols <- registry[[tool_id]]$person_columns %||% character(0)
   }
   present_person <- intersect(tolower(person_cols), names(result))
+
+  if (!is.null(contract)) .omopValidateCountRelations(list(
+    name = paste(tool_id, table_name, sep = "/"), core_method = TRUE,
+    disclosure = .ohdsiCountDisclosure(contract)), result)
 
   # A release requires both an explicit count basis and a person basis.
   if (length(intersect(count_cols, names(result))) == 0) {

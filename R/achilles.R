@@ -336,6 +336,8 @@
   result <- tryCatch(.executeQuery(handle, sql), error = function(e) empty)
   if (nrow(result) == 0) return(result)
 
+  result <- .omopCountRelations(result, .omopCoreCountContracts()$omopAchillesResultsDS)
+
   # Disclosure control, in two orthogonal passes:
   # (1) Cell-value suppression: drop any row whose own count_value < nfilter.tab.
   #     For person-unit analyses the count IS the person count, so this fully

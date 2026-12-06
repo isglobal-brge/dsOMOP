@@ -550,6 +550,7 @@
 #' @return A fixed-schema publication status, without counts or private state.
 #' @export
 omopPlanStatusDS <- function(exec_symbol) {
+  on.exit(.omopCoreValidateOutput("omopPlanStatusDS", returnValue(), environment()), add = TRUE)
   status <- .publicationStatusObject(exec_symbol, parent.frame())
   .validatePlanStatus(status)
   ctx <- get(attr(status, "execution_id"), .publicationRegistry, inherits = FALSE)
@@ -589,6 +590,7 @@ omopPlanStatusDS <- function(exec_symbol) {
 #' @return TRUE after verified removal. Missing execution symbols are a no-op.
 #' @export
 omopStagedRevokeDS <- function(exec_symbol) {
+  on.exit(.omopCoreValidateOutput("omopStagedRevokeDS", returnValue(), environment()), add = TRUE)
   env <- parent.frame()
   if (is.character(exec_symbol) && length(exec_symbol) == 1L &&
       !exists(exec_symbol, env, inherits = TRUE)) {

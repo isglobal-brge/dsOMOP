@@ -16,6 +16,7 @@
 #' @rdname omopQueryLibrarySummaryCatalogDS
 #' @export
 omopQueryLibrarySummaryCatalogDS <- function() {
+  on.exit(.omopCoreValidateOutput("omopQueryLibrarySummaryCatalogDS", returnValue(), environment()), add = TRUE)
   .dsomopRequireCommunityTool()
   .omopQueryLibrarySummaryCatalog()
 }

@@ -4857,6 +4857,19 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
 #' @return \code{df} with the per-patient invariant enforced.
 #' @keywords internal
 .omopAnalysisGate <- function(handle, df, entry) {
+  # Retain reviewed roles if an adapter dispatches again under an internal name.
+  if (is.null(entry$meta$pooling_contract) && !is.null(entry$name) && is.null(entry$core_method))
+    entry$meta$pooling_contract <- .omopAnalysisDirectPoolingContract(entry)
+  # Exact distribution extrema are a rigid closure, including old producers
+  # that compute them privately. Remove them before validating release fields.
+  if (is.data.frame(df) && identical(entry$disclosure$unit, "dist")) {
+    nms <- names(df)
+    closed <- union(entry$disclosure$extreme_cols, nms[
+      grepl("(^|_)(min|max)(_|$)", nms, ignore.case = TRUE, perl = TRUE) |
+      grepl("^(min|max)[A-Z]|[a-z0-9](Min|Max)$", nms, perl = TRUE)])
+    df <- df[, setdiff(nms, closed), drop = FALSE]
+  }
+  .omopValidateCountRelations(entry, df)
   df <- .omopCountRelations(df, entry$disclosure)
   df <- .omopAnalysisGateCounts(handle, df, entry)
   if (!is.data.frame(df)) return(df)
@@ -5240,7 +5253,8 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     )
   }
   if (identical(dh$mode, "relative")) {
-    date_cols <- grep("_date$|_datetime$", names(assigned), value = TRUE)
+    date_cols <- unique(c(grep("_date$|_datetime$", names(assigned), value = TRUE),
+      names(assigned)[vapply(assigned, function(x) inherits(x, c("Date", "POSIXt")), logical(1))]))
     if (length(date_cols) > 0L) {
       parsed <- lapply(date_cols, function(col) as.Date(assigned[[col]]))
       numeric_dates <- do.call(cbind, lapply(parsed, as.numeric))
@@ -5286,7 +5300,10 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
         .conceptDeclaredColumn(name, table)
       }, logical(1)))))
     if (concept) assigned[[name]] <<- .conceptIdText(assigned[[name]])
-    column <- .fragmentColumn(if (concept || is.character(assigned[[name]]) || is.factor(assigned[[name]])) "text" else "numeric")
+    grain <- .omopFrameDateGrain(assigned, name)
+    column <- .fragmentColumn(if (!is.null(grain) && grain != "duration") "date" else
+      if (concept || is.character(assigned[[name]]) || is.factor(assigned[[name]])) "text" else "numeric")
+    if (!is.null(grain)) attr(column, "calendar_grain") <- grain
     attr(column, "concept_code") <- concept
     column
   }), names(assigned))
@@ -5295,6 +5312,7 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
   for (name in codes) attr(columns[[name]], "concept_code") <- NULL
   attr(assigned, "omop_concept_codes") <- if (length(codes)) codes else NULL
   attr(assigned, "omop_column_contract") <- columns
+  assigned <- .omopTagDateGrains(assigned, columns)
   assigned <- .publishStandalone(assigned, handle = handle,
                                  caller = "omopAnalysisRunAssignDS",
                                  already_tokenized = TRUE)

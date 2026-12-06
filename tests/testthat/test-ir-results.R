@@ -597,6 +597,13 @@ test_that("safe-class v1 plans reproduce their 2.10.2 results on the default fix
       attr(frame, "omop_concepts") <- NULL
       got$demo <- frame
     }
+    if (identical(pin$id, "r016")) {
+      # Shared date handling now retains the private precision contract for
+      # cohort membership too; every historical value and type still matches.
+      expect_identical(attr(got$cm, "dsomop_date_grains"),
+        list(cohort_start_date = "day", cohort_end_date = "day"), info = info)
+      attr(got$cm, "dsomop_date_grains") <- NULL
+    }
     if (identical(pin$id, "r024")) {
       # 2.11.1 adds private precision provenance to the absolute-date output.
       # Assert that contract before comparing every historical value and type.

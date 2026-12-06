@@ -1123,6 +1123,7 @@ omopCleanupDS <- function(omop_symbol, prefix = "dsomop_", close = FALSE,
 #' }
 #' @export
 omopPingDS <- function(omop_symbol = NULL) {
+  on.exit(.omopCoreValidateOutput("omopPingDS", returnValue(), environment()), add = TRUE)
   db_alive <- NA
   if (!is.null(omop_symbol)) {
     db_alive <- tryCatch({
@@ -1155,6 +1156,7 @@ omopPingDS <- function(omop_symbol = NULL) {
 #' }
 #' @export
 omopGetCapabilitiesDS <- function(omop_symbol) {
+  on.exit(.omopCoreValidateOutput("omopGetCapabilitiesDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   .getCapabilities(handle)
 }
@@ -1179,6 +1181,7 @@ omopGetCapabilitiesDS <- function(omop_symbol) {
 #' }
 #' @export
 omopDisclosureSettingsDS <- function() {
+  on.exit(.omopCoreValidateOutput("omopDisclosureSettingsDS", returnValue(), environment()), add = TRUE)
   .omopDisclosureSettings()
 }
 
@@ -1196,6 +1199,7 @@ omopDisclosureSettingsDS <- function() {
 #' }
 #' @export
 omopListTablesDS <- function(omop_symbol) {
+  on.exit(.omopCoreValidateOutput("omopListTablesDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   bp <- .buildBlueprint(handle)
   present <- bp$tables[bp$tables$present_in_db, , drop = FALSE]
@@ -1218,6 +1222,7 @@ omopListTablesDS <- function(omop_symbol) {
 #' }
 #' @export
 omopListColumnsDS <- function(omop_symbol, table) {
+  on.exit(.omopCoreValidateOutput("omopListColumnsDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   table <- tolower(.validateIdentifier(table, "table"))
   bp <- .buildBlueprint(handle)
@@ -1243,6 +1248,7 @@ omopListColumnsDS <- function(omop_symbol, table) {
 #' }
 #' @export
 omopRelationshipGraphDS <- function(omop_symbol) {
+  on.exit(.omopCoreValidateOutput("omopRelationshipGraphDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   bp <- .buildBlueprint(handle)
   bp$join_graph
@@ -1266,6 +1272,7 @@ omopRelationshipGraphDS <- function(omop_symbol) {
 #' @export
 omopTableStatsDS <- function(omop_symbol, table,
                              stats = c("rows", "persons")) {
+  on.exit(.omopCoreValidateOutput("omopTableStatsDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   # One read snapshot for every source read of this release (R03).
   .dsomopWithReadSnapshot(handle, {
@@ -1303,6 +1310,7 @@ omopTableStatsDS <- function(omop_symbol, table,
 omopColumnStatsDS <- function(omop_symbol, table, column, concept_id = NULL,
                               concept_col = NULL, cohort = NULL,
                               cohort_table = NULL) {
+  on.exit(.omopCoreValidateOutput("omopColumnStatsDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   # One read snapshot for every source read of this release (R03).
   .dsomopWithReadSnapshot(handle, {
@@ -1330,6 +1338,7 @@ omopColumnStatsDS <- function(omop_symbol, table, column, concept_id = NULL,
 #' }
 #' @export
 omopDomainCoverageDS <- function(omop_symbol) {
+  on.exit(.omopCoreValidateOutput("omopDomainCoverageDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   # One read snapshot for every source read of this release (R03).
   .dsomopWithReadSnapshot(handle, {
@@ -1362,6 +1371,7 @@ omopDomainCoverageDS <- function(omop_symbol) {
 omopMissingnessDS <- function(omop_symbol, table,
                               columns = NULL, cohort = NULL,
                               cohort_table = NULL) {
+  on.exit(.omopCoreValidateOutput("omopMissingnessDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   # One read snapshot for every source read of this release (R03).
   .dsomopWithReadSnapshot(handle, {
@@ -1402,6 +1412,7 @@ omopValueCountsDS <- function(omop_symbol, table, column,
                               top_n = 20, concept_id = NULL,
                               concept_col = NULL, cohort = NULL,
                               cohort_table = NULL) {
+  on.exit(.omopCoreValidateOutput("omopValueCountsDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   # One read snapshot for every source read of this release (R03).
   .dsomopWithReadSnapshot(handle, {
@@ -1454,6 +1465,7 @@ omopSearchConceptsDS <- function(omop_symbol, pattern = NULL,
                                  concept_id = NULL,
                                  standard = NULL,
                                  valid = NULL) {
+  on.exit(.omopCoreValidateOutput("omopSearchConceptsDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   pattern <- .ds_arg(pattern)
   concept_id <- .ds_arg(concept_id)
@@ -1480,6 +1492,7 @@ omopSearchConceptsDS <- function(omop_symbol, pattern = NULL,
 #' }
 #' @export
 omopLookupConceptsDS <- function(omop_symbol, concept_ids) {
+  on.exit(.omopCoreValidateOutput("omopLookupConceptsDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   concept_ids <- .ds_arg(concept_ids)
   if (is.list(concept_ids)) concept_ids <- as.integer(unlist(concept_ids))
@@ -1504,6 +1517,7 @@ omopLookupConceptsDS <- function(omop_symbol, concept_ids) {
 #' @export
 omopGetDescendantsDS <- function(omop_symbol, ancestor_ids,
                                  include_self = TRUE) {
+  on.exit(.omopCoreValidateOutput("omopGetDescendantsDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   ancestor_ids <- .ds_arg(ancestor_ids)
   if (is.list(ancestor_ids)) ancestor_ids <- as.integer(unlist(ancestor_ids))
@@ -1526,6 +1540,7 @@ omopGetDescendantsDS <- function(omop_symbol, ancestor_ids,
 #' }
 #' @export
 omopExpandConceptSetDS <- function(omop_symbol, concept_set) {
+  on.exit(.omopCoreValidateOutput("omopExpandConceptSetDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   concept_set <- .ds_arg(concept_set)
   .vocabExpandConceptSet(handle, concept_set)
@@ -1549,6 +1564,7 @@ omopExpandConceptSetDS <- function(omop_symbol, concept_set) {
 #' }
 #' @export
 omopConceptAncestorsDS <- function(omop_symbol, concept_ids) {
+  on.exit(.omopCoreValidateOutput("omopConceptAncestorsDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   concept_ids <- .ds_arg(concept_ids)
   if (is.list(concept_ids)) concept_ids <- as.integer(unlist(concept_ids))
@@ -1571,6 +1587,7 @@ omopConceptAncestorsDS <- function(omop_symbol, concept_ids) {
 #' }
 #' @export
 omopConceptSynonymsDS <- function(omop_symbol, concept_ids) {
+  on.exit(.omopCoreValidateOutput("omopConceptSynonymsDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   concept_ids <- .ds_arg(concept_ids)
   if (is.list(concept_ids)) concept_ids <- as.integer(unlist(concept_ids))
@@ -1598,6 +1615,7 @@ omopConceptSynonymsDS <- function(omop_symbol, concept_ids) {
 #' @export
 omopConceptRelationshipsDS <- function(omop_symbol, concept_ids,
                                        relationship_id = NULL) {
+  on.exit(.omopCoreValidateOutput("omopConceptRelationshipsDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   concept_ids <- .ds_arg(concept_ids)
   if (is.list(concept_ids)) concept_ids <- as.integer(unlist(concept_ids))
@@ -1634,6 +1652,7 @@ omopListConceptsDS <- function(omop_symbol, domain = NULL, vocabulary = NULL,
                                concept_class = NULL, standard = NULL,
                                valid = NULL, offset = 0L, limit = 100L,
                                order = "concept_id") {
+  on.exit(.omopCoreValidateOutput("omopListConceptsDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   domain <- .ds_arg(domain)
   vocabulary <- .ds_arg(vocabulary)
@@ -1661,6 +1680,7 @@ omopListConceptsDS <- function(omop_symbol, domain = NULL, vocabulary = NULL,
 #' }
 #' @export
 omopVocabulariesDS <- function(omop_symbol) {
+  on.exit(.omopCoreValidateOutput("omopVocabulariesDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   .vocabDistinctMeta(handle, "vocabulary", "vocabulary_id")
 }
@@ -1680,6 +1700,7 @@ omopVocabulariesDS <- function(omop_symbol) {
 #' }
 #' @export
 omopDomainsDS <- function(omop_symbol) {
+  on.exit(.omopCoreValidateOutput("omopDomainsDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   .vocabDistinctMeta(handle, "domain", "domain_id")
 }
@@ -1699,6 +1720,7 @@ omopDomainsDS <- function(omop_symbol) {
 #' }
 #' @export
 omopConceptClassesDS <- function(omop_symbol) {
+  on.exit(.omopCoreValidateOutput("omopConceptClassesDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   .vocabDistinctMeta(handle, "concept_class", "concept_class_id")
 }
@@ -1718,6 +1740,7 @@ omopConceptClassesDS <- function(omop_symbol) {
 #' }
 #' @export
 omopCdmSourceDS <- function(omop_symbol) {
+  on.exit(.omopCoreValidateOutput("omopCdmSourceDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   .vocabCdmSource(handle)
 }
@@ -1738,6 +1761,7 @@ omopCdmSourceDS <- function(omop_symbol) {
 #' }
 #' @export
 omopCdmVersionDS <- function(omop_symbol) {
+  on.exit(.omopCoreValidateOutput("omopCdmVersionDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   .vocabCdmVersion(handle)
 }
@@ -1762,6 +1786,7 @@ omopCdmVersionDS <- function(omop_symbol) {
 #' }
 #' @export
 omopPlanPreviewDS <- function(omop_symbol, plan) {
+  on.exit(.omopCoreValidateOutput("omopPlanPreviewDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   # Validate the closed envelope before entering a read snapshot or auditing fields.
   plan <- .irJsonForm(.ds_arg(plan))
@@ -1798,6 +1823,7 @@ omopPlanPreviewDS <- function(omop_symbol, plan) {
 #' }
 #' @export
 omopCohortListDS <- function(omop_symbol) {
+  on.exit(.omopCoreValidateOutput("omopCohortListDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   .cohortList(handle)
 }
@@ -1856,6 +1882,7 @@ omopConceptPrevalenceDS <- function(omop_symbol, table = NULL, concept_col = NUL
                                      cohort_table = NULL, window = NULL,
                                      offset = 0L, global = FALSE,
                                      cohort = NULL) {
+  on.exit(.omopCoreValidateOutput("omopConceptPrevalenceDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   # One read snapshot for every source read of this release (R03).
   .dsomopWithReadSnapshot(handle, {
@@ -1912,6 +1939,7 @@ omopCrossTabDS <- function(omop_symbol, table, row_col, col_col,
                            row_concept_ids = NULL, col_concept_ids = NULL,
                            cohort_table = NULL, stratify_by = NULL,
                            include_margins = FALSE, cohort = NULL) {
+  on.exit(.omopCoreValidateOutput("omopCrossTabDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   # One read snapshot for every source read of this release (R03).
   .dsomopWithReadSnapshot(handle, {
@@ -1984,6 +2012,7 @@ omopNumericRangeDS <- function(omop_symbol, table, value_col,
                                 concept_id = NULL, concept_col = NULL,
                                 cohort = NULL, histogram = FALSE,
                                 method = "smallCellsRule", k = 3L, noise = 0.25) {
+  on.exit(.omopCoreValidateOutput("omopNumericRangeDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   # One read snapshot for every source read of this release (R03).
   .dsomopWithReadSnapshot(handle, {
@@ -2035,6 +2064,7 @@ omopNumericHistogramDS <- function(omop_symbol, table, value_col,
                                     window = NULL, breaks = NULL,
                                     concept_id = NULL, concept_col = NULL,
                                     cohort = NULL, method = "smallCellsRule", k = 3L, noise = 0.25, shared_range = NULL) {
+  on.exit(.omopCoreValidateOutput("omopNumericHistogramDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   # One read snapshot for every source read of this release (R03).
   .dsomopWithReadSnapshot(handle, {
@@ -2085,6 +2115,7 @@ omopNumericQuantilesDS <- function(omop_symbol, table, value_col,
                                     cohort_table = NULL, window = NULL,
                                     rounding = 2L, concept_id = NULL,
                                     concept_col = NULL, cohort = NULL) {
+  on.exit(.omopCoreValidateOutput("omopNumericQuantilesDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   # One read snapshot for every source read of this release (R03).
   .dsomopWithReadSnapshot(handle, {
@@ -2123,6 +2154,7 @@ omopNumericQuantilesDS <- function(omop_symbol, table, value_col,
 omopDateCountsDS <- function(omop_symbol, table, date_col = NULL,
                               granularity = "year", cohort_table = NULL,
                               window = NULL, cohort = NULL) {
+  on.exit(.omopCoreValidateOutput("omopDateCountsDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   # One read snapshot for every source read of this release (R03).
   .dsomopWithReadSnapshot(handle, {
@@ -2153,6 +2185,7 @@ omopDateCountsDS <- function(omop_symbol, table, date_col = NULL,
 #' @export
 omopConceptDrilldownDS <- function(omop_symbol, table, concept_id,
                                    concept_col = NULL) {
+  on.exit(.omopCoreValidateOutput("omopConceptDrilldownDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   # One read snapshot for every source read of this release (R03).
   .dsomopWithReadSnapshot(handle, {
@@ -2178,6 +2211,7 @@ omopConceptDrilldownDS <- function(omop_symbol, table, concept_id,
 #' }
 #' @export
 omopLocateConceptDS <- function(omop_symbol, concept_ids) {
+  on.exit(.omopCoreValidateOutput("omopLocateConceptDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   # One read snapshot for every source read of this release (R03).
   .dsomopWithReadSnapshot(handle, {
@@ -2214,6 +2248,7 @@ omopLocateConceptDS <- function(omop_symbol, concept_ids) {
 omopSafeCutpointsDS <- function(omop_symbol, table, column,
                                  concept_id = NULL, n_bins = 10L,
                                  concept_col = NULL) {
+  on.exit(.omopCoreValidateOutput("omopSafeCutpointsDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   # One read snapshot for every source read of this release (R03).
   .dsomopWithReadSnapshot(handle, {
@@ -2239,6 +2274,7 @@ omopSafeCutpointsDS <- function(omop_symbol, table, column,
 #' }
 #' @export
 omopAchillesStatusDS <- function(omop_symbol) {
+  on.exit(.omopCoreValidateOutput("omopAchillesStatusDS", returnValue(), environment()), add = TRUE)
   .dsomopRequireCommunityTool()
   handle <- .getHandle(omop_symbol)
   .achillesStatus(handle)
@@ -2259,6 +2295,7 @@ omopAchillesStatusDS <- function(omop_symbol) {
 #' }
 #' @export
 omopAchillesAnalysesDS <- function(omop_symbol, domain = NULL) {
+  on.exit(.omopCoreValidateOutput("omopAchillesAnalysesDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   .achillesListAnalyses(handle, domain)
 }
@@ -2280,6 +2317,7 @@ omopAchillesAnalysesDS <- function(omop_symbol, domain = NULL) {
 #' }
 #' @export
 omopAchillesResultsDS <- function(omop_symbol, analysis_ids) {
+  on.exit(.omopCoreValidateOutput("omopAchillesResultsDS", returnValue(), environment()), add = TRUE)
   .dsomopRequireCommunityTool()
   handle <- .getHandle(omop_symbol)
   # One read snapshot for every source read of this release (R03).
@@ -2307,6 +2345,7 @@ omopAchillesResultsDS <- function(omop_symbol, analysis_ids) {
 #' }
 #' @export
 omopAchillesDistributionDS <- function(omop_symbol, analysis_ids) {
+  on.exit(.omopCoreValidateOutput("omopAchillesDistributionDS", returnValue(), environment()), add = TRUE)
   .dsomopRequireCommunityTool()
   handle <- .getHandle(omop_symbol)
   # One read snapshot for every source read of this release (R03).
@@ -2333,6 +2372,7 @@ omopAchillesDistributionDS <- function(omop_symbol, analysis_ids) {
 #' }
 #' @export
 omopAchillesCatalogDS <- function(omop_symbol) {
+  on.exit(.omopCoreValidateOutput("omopAchillesCatalogDS", returnValue(), environment()), add = TRUE)
   .dsomopRequireCommunityTool()
   handle <- .getHandle(omop_symbol)
   .achillesDiscoverCatalog(handle)
@@ -2374,6 +2414,7 @@ omopAchillesHeelDS <- function(omop_symbol) {
 #' }
 #' @export
 omopOhdsiStatusDS <- function(omop_symbol) {
+  on.exit(.omopCoreValidateOutput("omopOhdsiStatusDS", returnValue(), environment()), add = TRUE)
   .dsomopRequireCommunityTool()
   handle <- .getHandle(omop_symbol)
   .ohdsiStatus(handle)
@@ -2394,6 +2435,7 @@ omopOhdsiStatusDS <- function(omop_symbol) {
 #' }
 #' @export
 omopOhdsiTablesDS <- function(omop_symbol) {
+  on.exit(.omopCoreValidateOutput("omopOhdsiTablesDS", returnValue(), environment()), add = TRUE)
   .dsomopRequireCommunityTool()
   handle <- .getHandle(omop_symbol)
   result <- .ohdsiFilterPublicInventory(.ohdsiFindResultTables(handle))
@@ -2424,6 +2466,7 @@ omopOhdsiTablesDS <- function(omop_symbol) {
 omopOhdsiResultsDS <- function(omop_symbol, table_name, columns = NULL,
                                 filters = NULL, order_by = NULL,
                                 limit = 5000L, tool_id = NULL) {
+  on.exit(.omopCoreValidateOutput("omopOhdsiResultsDS", returnValue(), environment()), add = TRUE)
   .dsomopRequireCommunityTool()
   handle <- .getHandle(omop_symbol)
   # One read snapshot for every source read of this release (R03).
@@ -2460,6 +2503,7 @@ omopOhdsiResultsDS <- function(omop_symbol, table_name, columns = NULL,
 #' @export
 omopOhdsiResultContractDS <- function(omop_symbol, table_name,
                                       tool_id = NULL) {
+  on.exit(.omopCoreValidateOutput("omopOhdsiResultContractDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   .ohdsiResultPoolingContract(handle, table_name, tool_id)
 }
@@ -2479,6 +2523,7 @@ omopOhdsiResultContractDS <- function(omop_symbol, table_name,
 #' }
 #' @export
 omopOhdsiSummaryDS <- function(omop_symbol, tool_id) {
+  on.exit(.omopCoreValidateOutput("omopOhdsiSummaryDS", returnValue(), environment()), add = TRUE)
   .dsomopRequireCommunityTool()
   handle <- .getHandle(omop_symbol)
   # One read snapshot for every source read of this release (R03).
@@ -2508,6 +2553,7 @@ omopOhdsiSummaryDS <- function(omop_symbol, tool_id) {
 #' @export
 omopQueryListDS <- function(omop_symbol, domain = NULL,
                                provider = "native") {
+  on.exit(.omopCoreValidateOutput("omopQueryListDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   .query_list(handle, domain, provider)
 }
@@ -2529,6 +2575,7 @@ omopQueryListDS <- function(omop_symbol, domain = NULL,
 #' }
 #' @export
 omopQueryGetDS <- function(omop_symbol, query_id) {
+  on.exit(.omopCoreValidateOutput("omopQueryGetDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   .validateIdentifier(query_id, "query_id")
   .query_get(handle, query_id)
@@ -2565,6 +2612,7 @@ omopQueryGetDS <- function(omop_symbol, query_id) {
 omopQueryExecDS <- function(omop_symbol, query_id,
                                inputs = list(),
                                mode = "aggregate") {
+  on.exit(.omopCoreValidateOutput("omopQueryExecDS", returnValue(), environment()), add = TRUE)
   .dsomopRequireCommunityTool()
   handle <- .getHandle(omop_symbol)
   .validateIdentifier(query_id, "query_id")
@@ -2605,6 +2653,7 @@ omopQueryExecDS <- function(omop_symbol, query_id,
 #' }
 #' @export
 omopAnalysisListDS <- function(omop_symbol, domain = NULL) {
+  on.exit(.omopCoreValidateOutput("omopAnalysisListDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   .omopAnalysisList(handle, domain)
 }
@@ -2630,6 +2679,7 @@ omopAnalysisListDS <- function(omop_symbol, domain = NULL) {
 #' }
 #' @export
 omopAnalysisGetDS <- function(omop_symbol, name, route_guidance = FALSE) {
+  on.exit(.omopCoreValidateOutput("omopAnalysisGetDS", returnValue(), environment()), add = TRUE)
   handle <- .getHandle(omop_symbol)
   name <- .ds_arg(name)
   if (is.list(name)) name <- name[[1]]
@@ -2816,6 +2866,7 @@ omopAnalysisGetDS <- function(omop_symbol, name, route_guidance = FALSE) {
 #' @export
 omopAnalysisRunDS <- function(omop_symbol, name, params = list(),
                               scope = NULL, combine = "union", ...) {
+  on.exit(.omopCoreValidateOutput("omopAnalysisRunDS", returnValue(), environment()), add = TRUE)
   .dsomopRequireCommunityTool()
   handle <- .getHandle(omop_symbol)
   name <- .ds_arg(name)
@@ -2940,7 +2991,7 @@ omopAnalysisRunAssignDS <- function(omop_symbol, name, params = list(),
 }
 
 .omopConceptLevelAssessment <- function(df, col, person_col = NULL) {
-  .omopDateRelease(df[[col]], (attr(df, "dsomop_date_grains") %||% list())[[col]])
+  .omopDateRelease(df[[col]], .omopFrameDateGrain(df, col))
   ids <- .conceptIdText(df[[col]])
   .omopConceptDiscovery(ids, .densityObservations(df, ids))
 }
@@ -2974,7 +3025,7 @@ omopAnalysisRunAssignDS <- function(omop_symbol, name, params = list(),
 # observations (rows, a person's repeated value once).
 .factorLevelsInUse <- function(df, col) {
   f <- df[[col]]
-  .omopDateRelease(f, (attr(df, "dsomop_date_grains") %||% list())[[col]])
+  .omopDateRelease(f, .omopFrameDateGrain(df, col))
   used <- levels(f)[levels(f) %in% as.character(f[!is.na(f)])]
   c(.omopConceptDiscovery(used, .densityObservations(df, f)), list(used = used))
 }
@@ -3180,6 +3231,7 @@ omopAnalysisRunAssignDS <- function(omop_symbol, name, params = list(),
 #' @seealso \code{\link{omopAsFactorColumnsDS}}, \code{\link{.assertSafeLevels}}
 #' @export
 omopFactorLevelsDS <- function(df, occurring = NULL, fingerprint = NULL, list_records = NULL) {
+  on.exit(.omopCoreValidateOutput("omopFactorLevelsDS", returnValue(), environment()), add = TRUE)
   if (!is.null(occurring)) return(.factorOccurrenceReport(df, .ds_arg(occurring)$columns))
   fingerprint <- isTRUE(.ds_arg(fingerprint)) || !is.null(list_records)
   staged <- inherits(df, "FlowerDatasetDescriptor") && !is.null(df$metadata$concept_presentation)

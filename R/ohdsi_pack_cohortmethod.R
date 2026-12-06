@@ -339,7 +339,7 @@
     co$outcomes[!.omopCmOutcomeSupported(co$outcome_persons)] <- NA_real_
 
     out <- rbind(ta, co)
-    out$outcome_persons <- NULL
+    names(out)[names(out) == "outcome_persons"] <- ".outcome_persons"
     rownames(out) <- NULL
     out
   }
@@ -492,7 +492,9 @@
       unit          = "record",
       count_cols    = c("persons", "outcomes", "person_days"),
       person_id_col = "persons",
-      independent_counts = "Recurrent event totals and person-time are not subsets of persons; each event population has its own support gate."),
+      partitions = list(c("persons", ".outcome_persons")),
+      private_cols = ".outcome_persons",
+      independent_counts = "Recurrent event totals and person-time have different units; the outcome-person subset and its non-case complement are checked per arm."),
     scope = .omopAnalysisScope(accepts_cohort = TRUE, accepts_tables = TRUE,
                                max_tables = 2L, requires_cohort = FALSE),
     mode  = "aggregate",

@@ -240,6 +240,7 @@
                       "Reference data describe local vocabulary/structural metadata; counts are not additive across sites."))
       )
       entry$disclosure$class <- if (id == "CS01") "structural_metadata" else "public_vocabulary"
+      entry$disclosure$key_cols <- unlist(spec$output_fields, use.names = FALSE)
       entry$disclosure$release_rule <- if (id == "CS01") "structural_count_whole_table_nfilter" else "closed_vocabulary_tables"
       entry$disclosure$rationale <- if (id == "CS01") {
         "Counts care sites by public place-of-service concept; no person/event table is read. Structural counts are suppressed and released."

@@ -561,6 +561,23 @@
 #' @return Transformed data frame
 #' @keywords internal
 .applyDateHandling <- function(df, date_handling, index_date_col = NULL) {
+  policy <- .normalizeDateHandling(date_handling)
+  dates <- unique(c(grep("_date$|_datetime$", names(df), value = TRUE),
+    names(df)[vapply(df, function(x) inherits(x, c("Date", "POSIXt")), logical(1))],
+    intersect(index_date_col %||% character(), names(df))))
+  out <- .applyDateHandlingValues(df, policy, index_date_col)
+  grains <- attr(out, "dsomop_date_grains", exact = TRUE) %||% list()
+  transformed <- policy$date_columns %||% dates
+  for (col in intersect(dates, names(out))) {
+    grains[[col]] <- if (!col %in% transformed) "day" else switch(policy$mode %||% "absolute",
+      binned = policy$bin_width, relative = "duration", "day")
+  }
+  grains <- grains[intersect(names(grains), names(out))]
+  attr(out, "dsomop_date_grains") <- if (length(grains)) grains else NULL
+  out
+}
+
+.applyDateHandlingValues <- function(df, date_handling, index_date_col = NULL) {
   date_handling <- .normalizeDateHandling(date_handling)
   if (is.null(date_handling)) return(df)
 
