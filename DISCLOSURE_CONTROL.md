@@ -170,5 +170,6 @@ thresholds or admission; every resulting table still passes the same controls.
 
 As with dsBase, supported results from separate overlapping cohorts, concepts or
 relative-time requests can be differenced. These controls address disclosure
-within one released result; they are not a cross-query privacy budget. Relative
-one-day or one-week duration bins do not claim to prevent that residual.
+within one released result and do not track cumulative disclosure across
+requests. Relative one-day or one-week duration bins do not claim to prevent that
+residual.

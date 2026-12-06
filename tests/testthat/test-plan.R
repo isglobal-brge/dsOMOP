@@ -1401,7 +1401,7 @@ test_that("staged temporal outputs preserve descriptors and personRef", {
   withr::with_options(list(nfilter.subset = 3), {
     omopPlanExecuteDS(
       handle_symbol, plan, stats::setNames("unused", "tc"),
-      output_mode = "staged"
+      output_mode = "staged", concept_protocol = 1L
     )
   })
 

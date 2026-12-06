@@ -48,6 +48,13 @@ test_that("categorical kinds survive every applicable native output and file pat
           symbol <- result$status$published[[root]][[component]]$symbol
           descriptor <- get(symbol, run$ctx$target_env)
           if (is.null(descriptor$metadata$concept_presentation)) next
+          if (any(c("weekday", "date_iso_week", "date_cdc_week", "date_epi_week") %in%
+                  names(.conceptStageData(descriptor)$contracts))) {
+            # Private staged values retain their types, but fine calendar labels
+            # cannot enter the aggregate level report used for reconciliation.
+            expect_error(omopFactorLevelsDS(descriptor), "calendar month")
+            next
+          }
           report <- omopFactorLevelsDS(descriptor)
           if (length(report$unsafe)) {
             # Tiny event fixtures can fail the distinct-person level gate.
@@ -132,7 +139,8 @@ test_that("v1 baseline and features publish categorical domains", {
       outputs = list(baseline = list(type = "baseline", columns = "gender_concept_id", derived = "age_at_index", age_breaks = c(0L,18L,65L)),
         features = list(type = "person_level", tables = list(person = "gender_concept_id"),
           derived_columns = list(list(kind = "sex_mf", name = "sex")))))
-    O_exec <- omopPlanExecuteDS("ores", p, list(baseline = "B", features = "F"), output_mode = mode)
+    O_exec <- omopPlanExecuteDS("ores", p, list(baseline = "B", features = "F"),
+      output_mode = mode, concept_protocol = 1L)
     expect_identical(omopPlanStatusDS("O_exec")$status, "ok")
     read <- function(x) {
       if (!inherits(x, "FlowerDatasetDescriptor")) return(x)

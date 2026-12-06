@@ -1657,7 +1657,7 @@ test_that("failed cohort preflight cannot leave an old output looking fresh", {
   withr::with_options(list(dsomop.query_strict = FALSE), {
     expect_error(
       omopPlanExecuteDS(
-        handle_symbol, plan, out = list(old = "old_output")
+        handle_symbol, plan, out = list(old = "old_output"), concept_protocol = 1L
       ),
       "requires a cohort"
     )

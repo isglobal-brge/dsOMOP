@@ -597,6 +597,13 @@ test_that("safe-class v1 plans reproduce their 2.10.2 results on the default fix
       attr(frame, "omop_concepts") <- NULL
       got$demo <- frame
     }
+    if (identical(pin$id, "r024")) {
+      # 2.11.1 adds private precision provenance to the absolute-date output.
+      # Assert that contract before comparing every historical value and type.
+      expect_identical(attr(got$conditions, "dsomop_date_grains"),
+        list(condition_start_date = "day", condition_end_date = "day"), info = info)
+      attr(got$conditions, "dsomop_date_grains") <- NULL
+    }
     got <- .b10_value(.b10_attach_staged(got))
     expect_identical(got$volatile$raw_token_sha256, pin$volatile$raw_token_sha256,
                      info = paste(info, "raw person tokens"))

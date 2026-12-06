@@ -28,8 +28,10 @@
          declared = labels,
          resolved = list(ids = labels, labels = labels, levels = labels,
                          vocabulary = labels, kind = "date", calendar = calendar,
-                         decisions = list())), info = info)
+                         decisions = list()), date_grain = "duration"), info = info)
   frame$age_group <- values
+  expect_identical(attr(frame, "dsomop_date_grains"), list(age_group = "duration"), info = info)
+  attr(frame, "dsomop_date_grains") <- NULL
   contracts$age_group <- NULL
   attr(frame, "omop_concepts") <- if (length(contracts)) contracts else NULL
   frame

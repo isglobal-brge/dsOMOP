@@ -360,7 +360,7 @@ test_that("scope via omop.table frame narrows every population (end-to-end)", {
   expect_error(
     omopPlanExecuteDS(
       "omop", plan, c(study = "unused_scope_gap"),
-      scope_table_2 = frame_a
+      scope_table_2 = frame_a, concept_protocol = 1L
     ),
     "contiguous"
   )
