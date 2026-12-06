@@ -36,5 +36,5 @@ refused before evaluation, including predicate references and aliases,
 even when the administrator permits sensitive-column projection. Class-2
 sources remain available. The result is
 published through the standalone publication boundary (its distinct-person
-support must reach \code{nfilter.subset}) and carries no DP provenance.
+support must reach \code{nfilter.subset}).
 }

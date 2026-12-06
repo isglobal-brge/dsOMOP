@@ -15,14 +15,14 @@ the scalar only behind a safe person/record basis:
 \describe{
   \item{\code{rare_outcome}}{Outcome proportion = cases / persons-observed;
     the rare-disease assumption holds when this is small. Reconciled as a
-    proportion of banded counts.}
+    proportion of released counts.}
   \item{\code{event_dependent_observation}}{Pre-exposure rate-ratio = events
     in the \code{pre_window} days BEFORE first exposure vs an equal-length
     baseline window further back; ~1 supports the no-event-dependent-
-    observation assumption. Reconciled as a ratio of banded event counts.}
+    observation assumption. Reconciled as a ratio of released event counts.}
   \item{\code{time_trend}}{Calendar time-trend = outcome events in the LATER
     half of the observed span vs the EARLIER half; ~1 supports time
-    stability. Reconciled as a ratio of banded event counts.}
+    stability. Reconciled as a ratio of released event counts.}
 }
 }
 \keyword{internal}

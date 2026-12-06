@@ -23,7 +23,7 @@
 \item{assign_date_handling}{Date-handling policy.}
 
 \item{scope_present}{Logical; whether any cohort or workspace scope affected
-the loader. QueryLibrary output is DP-sealed only when this is false.}
+the loader. This flag records whether a scope was supplied.}
 
 \item{effective_params}{Named list of the validated, rendered parameter
 values actually used by the loader.}

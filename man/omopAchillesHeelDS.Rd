@@ -2,7 +2,7 @@
 % Please edit documentation in R/interface.R
 \name{omopAchillesHeelDS}
 \alias{omopAchillesHeelDS}
-\title{Get Achilles Heel data-quality warnings (controller-only helper)}
+\title{Refuse Achilles Heel data-quality warnings}
 \usage{
 omopAchillesHeelDS(omop_symbol)
 }
@@ -10,14 +10,13 @@ omopAchillesHeelDS(omop_symbol)
 \item{omop_symbol}{Character; the OMOP handle symbol}
 }
 \value{
-Data frame with analysis_id, achilles_heel_warning, rule_id,
-  record_count
+No value; always raises a disclosure refusal.
 }
 \description{
 Achilles Heel counts records rather than distinct people and does not provide
 enough information to enforce a person-level contribution contract. This
-helper remains available to a data controller inside the server process, but
-it is deliberately not exported or registered as a DataSHIELD aggregate.
+helper refuses unconditionally and is not registered as a DataSHIELD
+aggregate. No server setting can enable it.
 }
 \examples{
 \dontrun{

@@ -30,7 +30,7 @@
 
 \item{window}{List with start/end dates (NULL)}
 
-\item{rounding}{Integer; decimal places for rounding}
+\item{rounding}{Retained for call compatibility; dsBase quantiles are unrounded.}
 
 \item{concept_id}{Integer or NULL; restrict to rows of this concept}
 
@@ -38,7 +38,7 @@
 within-person mean; \code{"record"} is allowed only for a 1:1 relation.}
 }
 \value{
-Data frame with probability and value
+Data frame with probability, value and released person count
 }
 \description{
 Compute quantiles at specified probabilities

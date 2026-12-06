@@ -27,12 +27,12 @@ binary kernel (\code{\link{.omopCovariatePrevalence}}): one row per
 >= 1 record of the concept INSIDE the window, \code{average} =
 \code{sum_value / cohort_size}. The window predicate is index-relative
 (\code{\link{.ohdsiCohortDxWindowPredicate}}). Concepts translated to names.
-\code{unit="person"}: \code{average} is RECONCILED in-fn from the banded
-numerator over the banded cohort denominator
+\code{unit="person"}: \code{average} is RECONCILED in-fn from the released
+numerator over the released cohort denominator
 (\code{\link{.omopAnalysisReconcileRatio}}) so the released proportion rests on
-banded counts (a raw ratio would re-derive the un-banded numerator); the gate
-then small-cell-suppresses + bands \code{sum_value} (idempotent on the already-
-banded value) and couples \code{average} away wherever \code{sum_value} is
+released counts (a raw ratio would re-derive the un-released numerator); the gate
+then small-cell-applies small-cell suppression to \code{sum_value} (idempotent on the already-
+released value) and couples \code{average} away wherever \code{sum_value} is
 suppressed/zero.
 }
 \keyword{internal}

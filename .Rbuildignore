@@ -3,4 +3,7 @@
 ^LICENSE\.md$
 ^DATASHIELD$
 ^\.github$
-^\.dp-
+^\.git$
+
+^DISCLOSURE_CONTROL\.md$
+(^|/)__pycache__($|/)

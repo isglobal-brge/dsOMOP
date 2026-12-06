@@ -15,8 +15,8 @@
 An order spec (list of \code{list(col, desc)}) or NULL.
 }
 \description{
-Rows ordered by a count before banding would reveal the order of counts
-that banding makes equal. QueryLibrary templates declare their order in SQL;
+Rows ordered by a count before small-cell suppression would reveal the order of counts
+that small-cell suppression makes equal. QueryLibrary templates declare their order in SQL;
 live Achilles frames are ordered by \code{count_value} when it does not
 increase. The released order is rebuilt from released values afterwards.
 }

@@ -2,7 +2,7 @@
 % Please edit documentation in R/analysis_catalog.R
 \name{.omopTwoArmCovariateSmd}
 \alias{.omopTwoArmCovariateSmd}
-\title{Per-covariate two-arm prevalence + SMD over banded counts (shared kernel)}
+\title{Release counts under the DataSHIELD small-cell rule}
 \usage{
 .omopTwoArmCovariateSmd(
   handle,
@@ -34,15 +34,6 @@ Data frame (covariate_id, covariate_name, <a>_sum_value,
   <b>_sum_value, <a>_average, <b>_average, <smd_col>).
 }
 \description{
-The compute kernel shared by \code{char.risk_factor_smd} and
-\code{cm.covariate_balance}: for each concept in the chosen domain it counts
-distinct persons in arm A and arm B of the scoped cohort pair, BANDS each arm
-count + each arm size, recomputes each arm's prevalence from the banded
-numerator / banded arm size, and computes the SMD from those banded
-prevalences. Both arm counts are returned (and declared as the entry's
-\code{count_cols}) so the ONE gate drops any covariate where EITHER arm is
-below threshold (require both group N >= nfilter) and its idempotent band pass
-is consistent with the in-fn banding; the SMD is already NA wherever an arm is
-suppressed. Concepts are translated to names (translation default ON).
+Release counts under the DataSHIELD small-cell rule
 }
 \keyword{internal}

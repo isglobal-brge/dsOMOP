@@ -20,7 +20,6 @@ The released, labelled data frame.
 }
 \description{
 Protected histograms and partitions are released by their contract
-(tools_release.R) and never reach this function. Standard summaries,
 standard partitions and the standard fallback of auto mode go through the
 unified gate.
 }

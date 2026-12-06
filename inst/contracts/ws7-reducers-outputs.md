@@ -17,7 +17,7 @@ are not active adapter entry points.
 A-25 owned cohort references are integrated through that v1 adapter path.
 Their registry ownership is checked before queries, membership is local to
 the declared population, and borrowed tables survive success and refusal.
-They do not supply an index anchor or establish DP locality.
+They do not supply an index anchor or establish an index anchor.
 
 The compiler uses a private child of the execution context. Its temporary
 tables are registered for cleanup. WS-7 reducer/output realizations are

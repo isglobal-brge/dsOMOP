@@ -24,6 +24,6 @@ The hexadecimal encoding of E built in SQL and hashed by
 \code{.sqlSha256Hex(input = "hex")}; equal byte for byte to
 \code{.matchHash()} (tested on every family that has it). NULL where the
 family has no SQL SHA-256 or no encoder here: the R order is
-authoritative and is what the sampler uses.
+authoritative and is what the matching routine uses.
 }
 \keyword{internal}

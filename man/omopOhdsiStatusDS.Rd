@@ -15,7 +15,7 @@ Named list with per-tool availability
 \description{
 Scans the database for pre-computed result tables from OHDSI tools
 (CohortDiagnostics, CohortIncidence, Characterization, and others) and
-returns per-tool availability status.
+returns availability and reviewed schema metadata for admitted tables.
 }
 \examples{
 \dontrun{

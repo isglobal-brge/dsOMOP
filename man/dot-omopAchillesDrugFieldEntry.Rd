@@ -16,7 +16,7 @@ An \code{omop_analysis_entry}.
 }
 \description{
 Shared builder for every ACH-H entry: unit="dist", count_cols="count_value",
-min_max=TRUE (so the gate strips min/max and masks stats below nfilter_dist),
+min_max=TRUE (so the gate strips min/max and masks stats below nfilter_tab),
 cohort-OPTIONAL (accepts_cohort/accepts_tables TRUE, max_tables 1L,
 requires_cohort FALSE so an un-scoped run computes cohort-wide preserving
 whole-DB Achilles semantics), kind="r", and

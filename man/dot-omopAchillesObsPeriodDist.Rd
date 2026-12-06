@@ -30,6 +30,6 @@ summarise each split into a dist row. Strata:
     binned with \code{\link{.computeAgeGroups}} (107).}
 }
 Returns an AGGREGATE-ONLY frame (no person key); the gate applies all
-suppression/masking/banding. Empty (gate-safe) frame when no persons qualify.
+suppression/masking/small-cell suppression. Empty (gate-safe) frame when no persons qualify.
 }
 \keyword{internal}

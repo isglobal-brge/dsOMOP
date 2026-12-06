@@ -30,7 +30,7 @@ Data frame of dist rows (one per covariate).
 Pulls one numeric value per (covariate, unit, person) into R and summarises
 each covariate x unit into a dist row: \code{count_value} (persons
 contributing), min/max (stripped by the gate), avg/sd, and
-p10/p25/median/p75/p90 (masked by the gate below nfilter_dist). snake_case
+p10/p25/median/p75/p90 (masked by the gate below nfilter_tab). snake_case
 column names so the gate's dist branch handles them. \code{value_kind}
 selects the value: \code{"value"} (measurement \code{value_as_number},
 requires a measurement/observation domain; values of one concept in

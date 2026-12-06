@@ -19,7 +19,7 @@ List with validation and per-output projection metadata, including
 Validates and projects the resolvable parts of an extraction plan without
 materializing cohorts or executing filters. Reported columns are source or
 feature projections and are final only when \code{columns_complete} is true.
-Any reported person count is a disclosure-banded source-table count for an
+Any reported person count is a disclosure-released source-table count for an
 unrestricted output, not an estimated row count for the executed result.
 Cohort-dependent outputs with no executable cohort declaration are rejected.
 }

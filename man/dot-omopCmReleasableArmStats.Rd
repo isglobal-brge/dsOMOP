@@ -2,7 +2,7 @@
 % Please edit documentation in R/ohdsi_pack_cohortmethod.R
 \name{.omopCmReleasableArmStats}
 \alias{.omopCmReleasableArmStats}
-\title{The released statistics of one CohortMethod arm (standard route)}
+\title{Release counts under the DataSHIELD small-cell rule}
 \usage{
 .omopCmReleasableArmStats(arm)
 }
@@ -15,15 +15,6 @@ List: \code{releasable} (logical) and the released \code{persons},
   \code{person_days} and \code{outcomes} (\code{NA} when not releasable).
 }
 \description{
-One arm's persons, person-time and outcome count as the final gate releases
-them, or unavailable. The arm is releasable only when EACH of its own bases
-passes separately: its person population (\code{nfilter.subset} and
-\code{nfilter.tab}), its distinct outcome-contributing persons
-(\code{nfilter.tab}), its outcome count and its person-time (the gate's
-\code{nfilter.tab} count floor). A supported total over both arms is not
-enough: one arm with 13 outcome persons cannot carry another with 2. Every
-released value is banded with the gate's \code{nfilter.band}; derived study
-statistics (the MDRR) are computed from these values only. A later protected
-route substitutes its released protected arm components here.
+Release counts under the DataSHIELD small-cell rule
 }
 \keyword{internal}

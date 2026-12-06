@@ -13,7 +13,7 @@
   count_expr,
   count_mode,
   t,
-  band_margins,
+  include_margins,
   bp,
   table,
   person_cell_support = FALSE

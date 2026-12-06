@@ -17,7 +17,7 @@ omopAnalysisGetDS(omop_symbol, name, route_guidance = FALSE)
 \value{
 Named list with entry metadata, optionally its public
   \code{route_guidance} declaration. No SQL, compute functions, support or
-  private DP state is returned.
+  private state is returned.
 }
 \description{
 Returns full metadata for a single catalog entry: its parameter specs,

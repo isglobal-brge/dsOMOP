@@ -33,8 +33,8 @@
 \item{concept_col}{Character or NULL; concept column for that scope.}
 }
 \value{
-Data frame with period, banded n_records and, for person-bearing
-  tables, banded n_persons. Unsafe periods are omitted.
+Data frame with period, released n_records and, for person-bearing
+  tables, released n_persons. Unsafe periods are omitted.
 }
 \description{
 Count records by time bin (year, quarter, month)

@@ -34,10 +34,9 @@ Data frame with disclosure control applied
 }
 \description{
 Reads only columns covered by a reviewed per-table release contract and
-applies server-controlled person and small-cell thresholds. Sensitive or
-uncontracted columns fail closed in strict mode. If an administrator disables
-strict mode, the compatibility result is explicitly marked as a development
-output and must not be treated as disclosure-safe.
+applies person and small-cell thresholds to the complete table before
+projection or limits. Sensitive or uncontracted columns refuse
+unconditionally; settings cannot disable these controls.
 }
 \examples{
 \dontrun{

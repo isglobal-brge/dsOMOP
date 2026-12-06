@@ -25,6 +25,6 @@ in the scoped cohort with >= 1 record of that concept, \code{average} =
 person count, so the gate's binary-prevalence coupling NAs \code{average}
 wherever \code{sum_value} is suppressed). Concepts are translated to their
 names (translation default ON). \code{unit="person"}: the returned count IS a
-distinct-person count, so small-cell suppression + banding fully gate it.
+distinct-person count, so small-cell suppression + small-cell suppression fully gate it.
 }
 \keyword{internal}

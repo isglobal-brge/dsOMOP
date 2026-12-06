@@ -21,7 +21,7 @@ within each stratum (columns \code{stratum_id}, \code{stratum_name},
 \code{.omopCovariateContinuous}: \code{concept_id}/\code{concept_name} label
 the stratum, \code{count_value} = number of persons, \code{min_value}/
 \code{max_value} (stripped by the gate), \code{avg_value}/\code{stdev_value}
-and \code{p10..p90_value} (masked by the gate below nfilter_dist). Quantiles
+and \code{p10..p90_value} (masked by the gate below nfilter_tab). Quantiles
 are p10/p25/median/p75/p90 ONLY (never native 0%/100%, which are min/max).
 Returns AGGREGATE-ONLY and UN-GATED (no person key, no pre-suppression).
 }

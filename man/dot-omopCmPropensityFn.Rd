@@ -14,8 +14,8 @@ Over the scoped target+comparator pair: pick the top-K prevalent covariates,
 LOAD the per-subject binary design matrix + arm label into R, FIT the propensity
 glm IN-SESSION, transform each score to a preference score, and bin onto a FIXED
 [0,1] grid. Emit per (arm, ps_bin) the distinct-person count (UN-gated: declared
-as the record-unit person basis so the ONE gate suppresses + bands it), plus the
-study-level equipoise fraction (reconciled from BANDED bin counts) and the AUC
+as the record-unit person basis so the ONE gate applies small-cell suppression to it), plus the
+study-level equipoise fraction (reconciled from RELEASED bin counts) and the AUC
 scalar (NA when either arm < nfilter.subset). Both arms are self-gated by
 \code{\link{.omopTwoPopCohorts}} before any rows are pulled. The score vector and
 glm coefficients are discarded — never released.

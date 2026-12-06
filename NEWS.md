@@ -1,3 +1,40 @@
+# dsOMOP 2.11.0
+
+- Aggregate releases use the dsBase/DataSHIELD contract: exact counts under
+  `nfilter.tab`, whole-table or whole-stratum suppression for nonzero small
+  cells, and distinct-person support for record counts. Zero cells pass.
+- Means, sample SDs and fixed type-7 quantiles follow dsBase. Histograms use
+  dsBase's smallCellsRule, deterministic or probabilistic method, standard
+  options and `datashield.seed`. Numeric ranges use `rangeDS` anonymisation;
+  exact numeric extrema and extreme dates are unavailable.
+- Closed Achilles analyses: 0, 118, 207, 225, 325, 409, 425, 509, 525, 609,
+  625, 709, 725, 809, 825, 908, 1008, 1307, 1325, 1425, 1809, 1825, 1900, 2125.
+  Achilles Heel and stored cohort-definition retrieval are also closed.
+- Closed QueryLibrary templates: CE11, CE12, CO02, CO06, CO12, CO13, CO16, CO20, COC07, COC08, DER01, DER02, DER04, DER10, DER11, DER14, DER16, DER23, DEX17, DEX26, DEX27, DEX30, DEX32, DEX38, DEX41, DEX43, OP09, OP11, OP13, PP02, PE08, PE10.
+  The full item inventory in dsOMOP's `inst/disclosure-inventory.csv` includes
+  every catalogue entry, physical OHDSI/HADES table and pinned DQD check,
+  its dsBase equivalent and the reason for each permanent closure.
+  Server settings cannot reopen closed items; client calls refuse clearly.
+- DQD releases each pinned check as a two-cell table. Its counts, percentage
+  and decision are withheld together when either nonzero cell lacks support.
+  Clean table/field checks pass; absent and small concept strata remain
+  indistinguishable. `dsomop.dqd = FALSE` is a restrict-only institutional choice.
+- Split, combined and both views use centre releases only. Incomplete pools
+  are unavailable or identify the contributing and suppressed centres.
+  Quantile pooling uses the dsBase weighted approximation. DQD adds a network
+  view with pass/fail/suppressed/not-served centres and labelled partial shares.
+- Standard CDM_SOURCE fields remain institutional metadata; free text is
+  capped by `nfilter.string`. Extra fields are excluded.
+- dsOMOP is pure R. Package load removes the obsolete secret file if present,
+  preserves the pseudonymisation key and never creates that obsolete file.
+- Migration: upgrade both packages together and regenerate the DataSHIELD
+  profile. Prepare private tables with `recipe_execute()` or
+  `ds.omop.plan.execute()` and summarise them with `omop_summary()` and
+  `ds.omop.table.summary()`. QueryLibrary summaries use
+  `omop_querylibrary_summary()` and `ds.omop.querylibrary.summary()`.
+  Recompute Achilles distributions from the CDM to obtain dsBase statistics.
+- Options removed in this release no longer exist.
+
 # dsOMOP 2.10.15
 
 ## Installation

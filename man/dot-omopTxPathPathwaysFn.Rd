@@ -21,6 +21,6 @@ Pulls each cohort member's ordered treatment events, collapses them into a
 treatment path in R, and routes the per-person paths through the bespoke
 hierarchical node/edge gate (\code{\link{.omopTxPathHierarchicalGate}}).
 Returns the already-hierarchically-consistent node/edge frame (aggregate-only;
-\code{person_count} the gate then re-suppresses + re-bands idempotently).
+\code{person_count} retains its exact value after the shared support gate).
 }
 \keyword{internal}

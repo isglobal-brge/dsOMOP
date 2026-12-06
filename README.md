@@ -1,8 +1,8 @@
 # dsOMOP
 
 `dsOMOP` is the server package for working with the
-[OMOP Common Data Model](https://www.ohdsi.org/data-standardization/) through
-[DataSHIELD](https://www.datashield.org/). It executes typed plans, recipes,
+[OMOP Common Data Model](https://ohdsi.github.io/CommonDataModel/) through
+[DataSHIELD](https://datashield.org/). It executes typed plans, recipes,
 cohort operations and reviewed analyses beside the database, keeping individual
 records on the server. Analysts use the companion
 [dsOMOPClient](https://github.com/isglobal-brge/dsOMOPClient) to explore metadata,
@@ -12,8 +12,8 @@ prepare study tables and request protected summaries.
 
 | Role | Install | Release pair |
 | --- | --- | --- |
-| Analyst | dsOMOPClient on your computer | dsOMOPClient **2.10.14** |
-| DataSHIELD administrator | dsOMOP in the server's R environment | dsOMOP **2.10.15** |
+| Analyst | dsOMOPClient on your computer | dsOMOPClient **2.11.0** |
+| DataSHIELD administrator | dsOMOP in the server's R environment | dsOMOP **2.11.0** |
 
 Use matching client and server versions at every participating site. See
 [NEWS](NEWS.md) and [GitHub releases](https://github.com/isglobal-brge/dsOMOP/releases)
@@ -26,14 +26,14 @@ the DSI driver used by the Opal example below.
 
 ```r
 install.packages(c("remotes", "DSOpal"))
-remotes::install_github("isglobal-brge/dsOMOPClient", ref = "2.10.14")
+remotes::install_github("isglobal-brge/dsOMOPClient", ref = "2.11.0")
 ```
 
 ## DataSHIELD administrators
 
 Install dsOMOP in the R environment used by the selected DataSHIELD profile.
 In **Opal → Administration → DataSHIELD → Packages → Add Package**, choose
-GitHub, organization `isglobal-brge`, package `dsOMOP`, reference `2.10.15`.
+GitHub, organization `isglobal-brge`, package `dsOMOP`, reference `2.11.0`.
 If package management is disabled, enable **Allow R packages management** in
 Opal's general configuration. Then **Publish** the package's methods and
 options into the profile, including after an upgrade.
@@ -47,7 +47,7 @@ o <- opalr::opal.login(url = Sys.getenv("OPAL_URL"),
                        token = Sys.getenv("OPAL_ADMIN_TOKEN"))
 profile <- "default"  # Replace with the profile used by your analysts.
 opalr::dsadmin.install_github_package(
-  o, pkg = "dsOMOP", username = "isglobal-brge", ref = "2.10.15",
+  o, pkg = "dsOMOP", username = "isglobal-brge", ref = "2.11.0",
   profile = profile
 )
 opalr::dsadmin.publish_package(o, pkg = "dsOMOP", profile = profile)
@@ -101,11 +101,7 @@ and [client reference](https://isglobal-brge.github.io/dsOMOPClient/reference/in
 
 ## Privacy and further reading
 
-Disclosure control depends on the effective server method allowlist, options,
-database privileges and downstream analysis methods. Core operations use
-DataSHIELD controls; protected community-tool results have route-specific
-guarantees and limits. Read [DISCLOSURE_CONTROL](DISCLOSURE_CONTROL.md) and the
-[detailed protected-release guide](inst/doc/protected-releases.md) before deployment.
+All OHDSI tools use the same nfilter controls as the core. See [OHDSI summaries](inst/doc/ohdsi-summaries.md).
 
 - [Tutorials and package site](https://isglobal-brge.github.io/dsOMOPClient/)
 - [Resource setup, database capabilities and staged outputs](inst/doc/administration.md)

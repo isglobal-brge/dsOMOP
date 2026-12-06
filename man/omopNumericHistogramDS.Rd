@@ -8,13 +8,17 @@ omopNumericHistogramDS(
   omop_symbol,
   table,
   value_col,
-  bins = 20L,
+  bins = 10L,
   cohort_table = NULL,
   window = NULL,
   breaks = NULL,
   concept_id = NULL,
   concept_col = NULL,
-  cohort = NULL
+  cohort = NULL,
+  method = "smallCellsRule",
+  k = 3L,
+  noise = 0.25,
+  shared_range = NULL
 )
 }
 \arguments{
@@ -42,6 +46,15 @@ concept, using the table's domain concept column}
 
 \item{cohort}{Cohort scope: a cohort temp table name, a cohort_definition_id,
 or NULL. Takes precedence over \code{cohort_table}.}
+
+\item{method}{dsBase histogram method: smallCellsRule (default), deterministic,
+or probabilistic.}
+
+\item{k}{Neighbour count for deterministic anonymisation (default 3).}
+
+\item{noise}{Noise variance multiplier for probabilistic anonymisation (default 0.25).}
+
+\item{shared_range}{Common lower/upper bounds released by histogramDS1.}
 }
 \value{
 Data frame with bin_start, bin_end, count, suppressed

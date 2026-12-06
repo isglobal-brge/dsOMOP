@@ -12,8 +12,7 @@
 \item{pkgname}{Package name.}
 }
 \description{
-Registers the resource resolver. Loading never runs checks that can fail:
-R test-loads every package while installing it, so a failing load hook makes
-the package impossible to install.
+Removes an obsolete state file when present, preserving the pseudonym key,
+then registers the resource resolver. No secret is created at package load.
 }
 \keyword{internal}

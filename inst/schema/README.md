@@ -15,7 +15,7 @@ The package ships these versioned schema contracts:
   tests of the unnormalised instances;
 - `normalized/`, `normalized-vectors.json` — the normal form (amendment A-11) of
   examples A/B and the acceptance plans with their normalised-document hashes
-  and semantic digests: the digests the federation signature and the DP capsule
+  and semantic digests: the digests the federation signature and the semantic contract
   bind; produced by `tests/fixtures/contracts/normalize_reference.py`, reproduced by the
   vendored `R/plan_normalize_v2.R`;
 - `SHA256SUMS` — checksums; `dsOMOPClient/inst/schema/` vendors byte-identical

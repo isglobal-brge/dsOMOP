@@ -24,7 +24,7 @@ population is self-gated with \code{.omopDiagAssertPersons} over
 \code{drug_exposure} BEFORE any rows are read; the per-person values are then
 summarised into one dist row per concept via
 \code{.omopAchillesDrugFieldSummarise} (so \code{count_value} is a
-DISTINCT-PERSON count the gate's nfilter_dist mask + band actually protect).
+DISTINCT-PERSON count the gate checks against nfilter.tab).
 Returns AGGREGATE-ONLY and UN-GATED.
 }
 \keyword{internal}

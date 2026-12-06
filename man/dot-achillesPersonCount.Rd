@@ -39,6 +39,6 @@ ON); \code{year_of_birth} is a coarse, non-disclosive integer and is returned
 without a concept join. Self-gates the scoped population with
 \code{.omopDiagAssertPersons} BEFORE materialising. Returns an aggregate-only
 frame with a \code{count_value} person-count column (un-gated; the single gate
-suppresses + bands it).
+applies small-cell suppression to it).
 }
 \keyword{internal}

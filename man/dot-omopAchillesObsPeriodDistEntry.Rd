@@ -22,8 +22,8 @@ A \code{omop_analysis_entry}.
 Shared entry constructor for analyses 103-107: a kind="r" entry whose
 \code{compute$fn} calls \code{\link{.omopAchillesObsPeriodDist}} and whose
 disclosure declares \code{unit="dist"} / \code{count_cols="count_value"} so the
-ONE gate strips min/max, masks summary stats below nfilter_dist, drops
-small-count rows, and bands \code{count_value}. Scope is LIVE (cohort + single
+ONE gate strips min/max, masks summary stats below nfilter_tab, drops
+small-count rows, and releases \code{count_value}. Scope is LIVE (cohort + single
 table, \code{max_tables=1}); \code{requires_cohort} stays FALSE so an un-scoped
 run computes cohort-wide (Achilles whole-database semantics) rather than
 erroring. The stable id \code{dsomop:achilles.<aid>} is preserved.

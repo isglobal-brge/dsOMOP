@@ -30,15 +30,14 @@ omopSafeCutpointsDS(
 \code{value_as_concept_id})}
 }
 \value{
-List with public breaks, banded counts, a resource-session contract,
+List with public breaks, released counts, a resource-session contract,
   and public clipping/grid metadata
 }
 \description{
 Returns a data-independent public grid configured by the data controller.
 The complete grid is released only when every bin contains enough distinct
 persons after a one-value-per-person reduction. Values outside the declared
-range are winsorized only for that internal support check. Counts are banded;
-this mechanism does not claim differential privacy.
+range are winsorized only for that internal support check. Counts are released;
 }
 \examples{
 \dontrun{

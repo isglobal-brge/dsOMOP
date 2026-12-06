@@ -18,8 +18,7 @@ direct option -> \code{default.*} prefix -> hardcoded fallback.
 
 \describe{
   \item{\code{nfilter_tab} (default 3)}{Minimum cell count for tabular
-    outputs. Rows with any count column below this are dropped entirely
-    (not replaced with NA) to prevent suppression-pattern inference.}
+    outputs. Any nonzero small cell suppresses the complete table or stratum.}
   \item{\code{nfilter_subset} (default 3)}{Minimum number of distinct
     persons required before any operation proceeds. Prevents cohort
     fingerprinting by blocking queries on very small populations.}
@@ -33,17 +32,8 @@ direct option -> \code{default.*} prefix -> hardcoded fallback.
     user-supplied parameters. Limits SQL injection surface.}
   \item{\code{nfilter_stringShort} (default 20)}{Short string limit for
     identifiers and labels.}
-  \item{\code{nfilter_noise} (default 0.25)}{DataSHIELD minimum Gaussian
-    plot-noise variance fraction used by selected plotting methods. dsOMOP
-    reports this server-owned value, but does not reinterpret it as
-    epsilon/delta, a generic DP budget, replay-stable noise, or permission to
-    add noise to arbitrary query results.}
-  \item{\code{formal_dp_enabled}, \code{sticky_noise_enabled},
-    \code{privacy_ledger_enabled}}{Explicit capability flags. They are
-    always \code{FALSE}: these settings describe the core, whose
-    suppression/banding and \code{nfilter.noise} plot-noise variance floor
-    are not a formal DP accountant. The community tools report their own
-    DP status.}
+  \item{\code{nfilter_noise} (default 0.25)}{Minimum dsBase probabilistic histogram noise.}
+  \item{\code{nfilter_kNN} (default 3)}{Minimum dsBase deterministic histogram neighbour count.}
 }
 }
 
@@ -58,21 +48,7 @@ direct option -> \code{default.*} prefix -> hardcoded fallback.
     declared, and the column is refused unless its levels are declared or
     grouped. 0 turns this off.}
   \item{\code{query_strict} (default TRUE)}{When TRUE, only pre-approved
-    queries on the allowlist can execute. When FALSE, queries are
-    classified on-the-fly (less safe, for development only). Server
-    option only - cannot be overridden by client.}
-  \item{\code{nfilter_dist} (default 10)}{Minimum sample size for safe
-    percentile/quantile estimation. With fewer values, even clamped
-    percentiles (p05/p95) can approximate min/max, leaking extreme
-    individual values.}
-  \item{\code{nfilter_band} (default 5)}{Band width for count banding. Every
-    person/record count returned to the client is floored to a multiple of
-    this width (after the small-cell suppression gate) so that an exact
-    supra-threshold count is never released. This reduces one-person
-    differencing resolution (e.g. a 49 -> 47 funnel delta reports 45 for
-    both), but crossing a band boundary can still change the release;
-    banding does not provide cumulative privacy guarantees. See
-    \code{\link{.bandCount}}.}
+    queries on the immutable allowlist can execute. This cannot be disabled.}
   \item{\code{nfilter_age_range} (default 5)}{Minimum inclusive width, in
     years, for aggregate age-grid policy. Declared for compatibility and
     inert on assignment predicates. Controlled by

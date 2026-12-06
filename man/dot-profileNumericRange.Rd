@@ -2,7 +2,7 @@
 % Please edit documentation in R/profiling.R
 \name{.profileNumericRange}
 \alias{.profileNumericRange}
-\title{Get the numeric range (p05/p95) for a column}
+\title{Get a dsBase anonymised numeric range}
 \usage{
 .profileNumericRange(
   handle,
@@ -12,7 +12,11 @@
   window = NULL,
   concept_id = NULL,
   concept_col = NULL,
-  unit = "person"
+  unit = "person",
+  histogram = FALSE,
+  method = "smallCellsRule",
+  k = 3L,
+  noise = 0.25
 )
 }
 \arguments{
@@ -32,12 +36,16 @@
 
 \item{unit}{Distribution unit. \code{"person"} (default) contributes one
 within-person mean; \code{"record"} is allowed only for a 1:1 relation.}
+
+\item{histogram}{Use histogramDS1 rather than rangeDS.}
+
+\item{method, k, noise}{The dsBase histogram method and options.}
 }
 \value{
-List with p05, p95, n_total
+List with lower, upper and n_total
 }
 \description{
-Returns the 5th and 95th percentile approximations and total count.
-Used as pass 1 of two-pass histogram pooling.
+Uses rangeDS for a standalone range, or histogramDS1 for the first pass
+of histogram pooling. Both use the dsBase methods and datashield.seed.
 }
 \keyword{internal}

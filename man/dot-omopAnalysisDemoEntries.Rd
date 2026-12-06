@@ -28,6 +28,6 @@ joins \code{ctx$scoped_cohort} on \code{subject_id} when non-NULL, calls
 \code{\link{.assertMinPersons}} on the scoped+filtered population BEFORE
 materialising, and returns an aggregate-only frame (no person key). Gender is
 translated to its concept name (translation default ON). \code{unit="person"}
-so the gate small-cell-suppresses and bands the returned counts.
+so the gate small-cell-suppresses and releases the returned counts.
 }
 \keyword{internal}

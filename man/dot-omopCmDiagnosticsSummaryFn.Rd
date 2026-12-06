@@ -21,14 +21,14 @@ and their outputs reduced to scalars:
     exactly as \code{\link{.omopCmResultFn}} does (descendant-expanded outcome
     set, TAR window), then passed to \code{\link{.omopCmReleasedMdrr}}
     VERBATIM — NA unless EACH arm is separately supported, and otherwise
-    computed from the released (banded) arm statistics only.
+    computed from the released (released) arm statistics only.
   \item \strong{max_sdm}: \code{max(abs(SMD))} over
     \code{\link{.omopTwoArmCovariateSmd}} (each SMD is already NA when either
     arm is suppressed, so the max is over disclosure-safe SMDs only; NA when no
     SMD survives).
   \item \strong{attrition_fraction}: final-step persons / baseline persons
     (per-arm endpoints from \code{\link{.omopCmAttritionEndpoints}}, summed
-    across arms), reconciled from BANDED counts via
+    across arms), reconciled from RELEASED counts via
     \code{\link{.omopAnalysisReconcileRatio}} (NA when either endpoint is
     suppressed).
   \item \strong{shared_balance_pass} (the "ease" / shared-balance flag): the
@@ -40,7 +40,7 @@ and their outputs reduced to scalars:
 }
 The row carries BOTH arms' distinct-person counts (n_persons_target /
 n_persons_comparator) and their MIN (n_persons_min, the person_id_col), all
-declared as count_cols so the ONE gate bands them and DROPS the row unless BOTH
-arms meet nfilter.subset. No scalar rests on an un-banded count.
+declared as count_cols so the shared gate withholds the row unless BOTH
+arms meet nfilter.subset. No scalar rests on an un-released count.
 }
 \keyword{internal}

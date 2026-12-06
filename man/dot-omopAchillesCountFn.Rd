@@ -21,6 +21,6 @@ BEFORE materialising, then runs ONE domain-spec-driven query:
 cause; or death month). Concept-keyed strata LEFT JOIN \code{concept} and
 return \code{concept_name} (translation default ON). It NEVER selects a
 \code{*_source_value} column and returns an AGGREGATE-ONLY frame (no person
-key) UN-GATED — the single gate suppresses + bands \code{count_value}.
+key) UN-GATED — the single gate applies small-cell suppression to \code{count_value}.
 }
 \keyword{internal}

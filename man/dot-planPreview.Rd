@@ -14,7 +14,7 @@
 \value{
 Validation plus per-output source/projection metadata. Column names
   are final only when \code{columns_complete} is true. Person counts, when
-  available, are disclosure-banded source-table counts, never row-count
+  available, are disclosure-released source-table counts, never row-count
   estimates for the executed output.
 }
 \description{

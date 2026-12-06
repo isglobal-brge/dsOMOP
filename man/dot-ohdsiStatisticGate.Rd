@@ -15,8 +15,8 @@
 \code{result} with unsupported statistic families masked.
 }
 \description{
-Applied to RAW (unbanded) rows, after small-cell suppression and before the
-person gate bands the counts. For each row, every person basis and person
+Applied to RAW (unreleased) rows, after small-cell suppression and before the
+person-support gate releases exact counts. For each row, every person basis and person
 complement must reach \code{max(nfilter.subset, nfilter.tab)} (a private
 basis column bypasses the public small-cell suppression, so it must meet the
 tabular floor itself), every event basis and event complement

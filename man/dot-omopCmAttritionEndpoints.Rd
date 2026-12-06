@@ -16,7 +16,7 @@ accepts).}
 }
 \value{
 list(initial = <baseline persons>, final = <persons after last step>),
-  raw (un-banded) numerics.
+  raw (un-released) numerics.
 }
 \description{
 The attrition fraction needs only the two ENDPOINTS of an arm's inclusion
@@ -26,7 +26,7 @@ the SAME ordered predicates as \code{\link{.omopCmAttritionSteps}} and the SAME
 cumulative-WHERE / birth-date-splice idiom as \code{\link{.omopCmAttritionFn}},
 but materialise only the first and last counts (the intermediate steps are not
 needed for the ratio). Both counts are RAW distinct-person counts; the caller
-bands them (the ratio is reconciled via
+checks their support (the ratio is reconciled via
 \code{\link{.omopAnalysisReconcileRatio}}). The arm population is self-gated
 before any count is materialised.
 }

@@ -30,7 +30,7 @@ omopNumericQuantilesDS(
 
 \item{window}{List with start/end dates for filtering (NULL)}
 
-\item{rounding}{Integer; decimal places for rounding}
+\item{rounding}{Retained for call compatibility; quantiles are unrounded.}
 
 \item{concept_id}{Integer; optional; restrict the summary to rows of this
 concept, using the table's domain concept column}
@@ -47,9 +47,9 @@ or NULL. Takes precedence over \code{cohort_table}.}
 Data frame with probability and value
 }
 \description{
-Computes quantiles at specified probabilities using SQL-based approximation.
-Results are rounded to the specified number of decimal places to limit
-precision and reduce re-identification risk.
+Calls dsBase quantileMeanDS at its fixed probabilities, without rounding.
+The released person count supports ds.quantileMean's weighted approximation
+across centres.
 }
 \examples{
 \dontrun{

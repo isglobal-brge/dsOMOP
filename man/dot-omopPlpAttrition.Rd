@@ -36,6 +36,6 @@ correlated EXISTS over the outcome table within the TAR window), and the outer
 query emits one row per step via conditional \code{COUNT(DISTINCT ...)}. The
 result is AGGREGATE-ONLY (per-step counts; no person key). The fn self-gates
 the scoped population BEFORE materialising and returns the raw frame UN-gated
-(the single .omopAnalysisGate suppresses/bands/couples it).
+(the single .omopAnalysisGate checks support and reconciles rates).
 }
 \keyword{internal}

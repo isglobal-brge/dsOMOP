@@ -2,7 +2,7 @@
 % Please edit documentation in R/analysis_catalog.R
 \name{.omopAnalysisReconcileRatio}
 \alias{.omopAnalysisReconcileRatio}
-\title{Reconcile a derived rate/percentage against its BANDED numerator+denominator}
+\title{Release counts under the DataSHIELD small-cell rule}
 \usage{
 .omopAnalysisReconcileRatio(
   df,
@@ -25,26 +25,9 @@
 proportion, 100 for a percentage). Default 1.}
 }
 \value{
-\code{df} with banded counts and a reconciled (or NA) ratio column.
+\code{df} with released counts and a reconciled (or NA) ratio column.
 }
 \description{
-A record-unit aggregate that returns a derived ratio (a rate, percentage, or
-proportion = numerator / denominator) must NEVER release the raw ratio: a
-high-precision ratio over banded counts re-derives the un-banded numerator
-(raw_num = ratio * denominator), defeating the banding defence. This helper
-is the single place a record-unit \code{compute$fn} routes such a column
-through BEFORE returning its frame to \code{\link{.omopAnalysisGate}}:
-\itemize{
-  \item it bands BOTH the numerator and denominator with
-    \code{\link{.bandCount}} (the same \code{nfilter_band} the gate uses);
-  \item it RECOMPUTES the ratio from those banded counts (optionally scaled,
-    e.g. \code{scale = 100} for a percentage);
-  \item it NAs the ratio (and leaves the banded counts) whenever EITHER count
-    is suppressed (below \code{nfilter_tab}, or NA, or a zero denominator),
-    so a surviving ratio always rests on two released, banded counts.
-}
-The numerator/denominator columns are overwritten with their banded values so
-the frame the gate then sees is already internally consistent (the gate's
-own band pass is idempotent over them).
+Release counts under the DataSHIELD small-cell rule
 }
 \keyword{internal}

@@ -10,13 +10,7 @@
 Named list of question specs.
 }
 \description{
-One record per template id. \code{kind} is "histogram" (one value per
-person over fixed public bins; DP in auto/dp mode, the original summary in
-standard mode), "partition" (persons counted in a complete public domain of
-cells; DP in auto/dp mode) or "summary" (record-weighted statistics in the
-original summary schema: capped record-weighted moments on public scales in
-auto/dp mode, see tools_release_records.R; the original summary in
-standard mode).
-\code{person.load} stays blocked: it is not an aggregate question.
+Each template uses its original summary or partition schema and the
+shared catalogue gate. Person-row loads remain private assignments.
 }
 \keyword{internal}

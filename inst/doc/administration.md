@@ -2,7 +2,7 @@
 
 This guide covers OMOP resources, database capabilities and server-local outputs.
 Start with the [tagged installation and profile publication instructions](https://github.com/isglobal-brge/dsOMOP#datashield-administrators).
-Use dsOMOP 2.10.15 with dsOMOPClient 2.10.14. Historical migration notes are in
+Use dsOMOP 2.11.0 with dsOMOPClient 2.11.0. Historical migration notes are in
 [NEWS](https://github.com/isglobal-brge/dsOMOP/blob/main/NEWS.md); the [disclosure-control contract](https://github.com/isglobal-brge/dsOMOP/blob/main/DISCLOSURE_CONTROL.md)
 defines the privacy boundary.
 
@@ -11,7 +11,7 @@ defines the privacy boundary.
 On first use, dsOMOP automatically creates private state under the R service
 user's `~/.dsomop`: directories use mode `0700` and secret files mode `0600`.
 The pseudonym root is generated only when an actual OMOP handle first needs it;
-the DP noise root is generated on first protected use. Installation and package
+Installation and package
 loading do not create or embed secrets. Concurrent workers converge on the same
 durable root, and subsequent calls and service restarts reuse it automatically.
 No administrator provisioning or key rotation is required for ordinary use.

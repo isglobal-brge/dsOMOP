@@ -8,13 +8,17 @@
   handle,
   table,
   value_col,
-  bins = 20L,
+  bins = 10L,
   cohort_table = NULL,
   window = NULL,
   breaks = NULL,
   concept_id = NULL,
   concept_col = NULL,
-  unit = "person"
+  unit = "person",
+  method = "smallCellsRule",
+  k = 3L,
+  noise = 0.25,
+  shared_range = NULL
 )
 }
 \arguments{
@@ -34,6 +38,15 @@
 
 \item{unit}{Distribution unit. \code{"person"} (default) contributes one
 within-person mean; \code{"record"} is allowed only for a 1:1 relation.}
+
+\item{method}{dsBase histogram method: smallCellsRule (default), deterministic,
+or probabilistic.}
+
+\item{k}{Neighbour count for deterministic anonymisation (default 3).}
+
+\item{noise}{Noise variance multiplier for probabilistic anonymisation (default 0.25).}
+
+\item{shared_range}{Optional common lower/upper bounds from histogramDS1.}
 }
 \value{
 Data frame with bin_start, bin_end, count, suppressed

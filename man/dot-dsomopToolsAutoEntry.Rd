@@ -4,7 +4,7 @@
 \alias{.dsomopToolsAutoEntry}
 \title{Build the catalog entry of one reviewed QueryLibrary question}
 \usage{
-.dsomopToolsAutoEntry(qid, q, spec, mode)
+.dsomopToolsAutoEntry(qid, q, spec)
 }
 \arguments{
 \item{qid}{Template id.}
@@ -12,8 +12,6 @@
 \item{q}{Parsed template.}
 
 \item{spec}{Reviewed spec from \code{.dsomopToolsReviewedQueries()}.}
-
-\item{mode}{Effective tools mode.}
 }
 \value{
 An \code{omop_analysis_entry} with adapter "tools_auto".

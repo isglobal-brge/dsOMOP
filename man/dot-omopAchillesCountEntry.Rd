@@ -18,7 +18,7 @@ A single \code{omop_analysis_entry}.
 Assembles the \code{omop_analysis_entry} for one ACH-D analysis: the live
 compute fn (\code{\link{.omopAchillesCountFn}}), the disclosure spec
 (\code{unit="person"}, \code{count_cols="count_value"}) so the gate's person
-branch small-cell-suppresses + bands the distinct-person count with no
+branch small-cell-applies small-cell suppression to the distinct-person count with no
 companion, and the LIVE scope (cohort + single-table, \code{requires_cohort=FALSE}
 to preserve whole-DB characterization when un-scoped). \code{meta$adapter} is
 \code{"achilles"} with the integer \code{analysis_id} carried as a label only.

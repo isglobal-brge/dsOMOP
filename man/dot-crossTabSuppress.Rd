@@ -2,9 +2,9 @@
 % Please edit documentation in R/profiling.R
 \name{.crossTabSuppress}
 \alias{.crossTabSuppress}
-\title{Apply primary + complementary suppression to a dense count matrix}
+\title{Release counts under the DataSHIELD small-cell rule}
 \usage{
-.crossTabSuppress(M, t, band_margins = FALSE, band_width = 5L, support = NULL)
+.crossTabSuppress(M, t, include_margins = FALSE, support = NULL)
 }
 \arguments{
 \item{M}{Integer matrix of true counts (rows = row_col levels, cols =
@@ -12,29 +12,16 @@ col_col levels), missing combos already filled with 0.}
 
 \item{t}{Numeric; \code{nfilter_tab} threshold.}
 
-\item{band_margins}{Logical; when TRUE, attach banded margins.}
-
-\item{band_width}{Integer; band granularity for margins (default 5).}
+\item{include_margins}{Logical; attach margins only for a fully released table.}
 
 \item{support}{Optional matrix of distinct-person support for record counts.}
 }
 \value{
 Named list with \code{matrix} (numeric, NA-masked) and optionally
-  \code{row_margins}/\code{col_margins}/\code{grand_total} (banded) when
-  \code{band_margins = TRUE}.
+  \code{row_margins}/\code{col_margins}/\code{grand_total} (released) when
+  \code{include_margins = TRUE}.
 }
 \description{
-Implements the disclosure algorithm for a 2-way contingency table operating
-entirely on a dense matrix (never row-dropping, which would itself leak the
-table's structure). Steps:
-\enumerate{
-  \item Primary: cells with \code{0 < M < t} are suppressed.
-  \item Complementary: \code{\link{.complementarySuppress}} runs to a fixpoint.
-  \item Render: suppressed cells and structural zeros both become \code{NA};
-    visible cells keep their value. This avoids a zero-versus-small hint.
-  \item Margins: OMITTED by default. If \code{band_margins = TRUE}, row/col/
-    grand totals are returned banded down via \code{\link{.bandCount}} only -
-    exact margins are never returned.
-}
+Release counts under the DataSHIELD small-cell rule
 }
 \keyword{internal}

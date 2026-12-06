@@ -2,7 +2,7 @@
 % Please edit documentation in R/interface.R
 \name{omopNumericRangeDS}
 \alias{omopNumericRangeDS}
-\title{Get numeric range (p05/p95) for two-pass histogram pooling (Aggregate)}
+\title{Get a dsBase anonymised numeric range (Aggregate)}
 \usage{
 omopNumericRangeDS(
   omop_symbol,
@@ -12,7 +12,11 @@ omopNumericRangeDS(
   window = NULL,
   concept_id = NULL,
   concept_col = NULL,
-  cohort = NULL
+  cohort = NULL,
+  histogram = FALSE,
+  method = "smallCellsRule",
+  k = 3L,
+  noise = 0.25
 )
 }
 \arguments{
@@ -36,14 +40,18 @@ concept, using the table's domain concept column}
 
 \item{cohort}{Cohort scope: a cohort temp table name, a cohort_definition_id,
 or NULL. Takes precedence over \code{cohort_table}.}
+
+\item{histogram}{Logical; select histogramDS1 for histogram pooling.}
+
+\item{method, k, noise}{The dsBase histogram method and options.}
 }
 \value{
-List with p05, p95, n_total
+List with lower, upper and n_total
 }
 \description{
-Returns the 5th and 95th percentile approximations and total count for a
-numeric column. Used as pass 1 of two-pass histogram pooling to compute
-shared bin edges across federated sites.
+Returns rangeDS's anonymised bounds. For histogram pooling, histogram=TRUE
+selects histogramDS1 with the same method, k, noise and datashield.seed used
+for the second pass at each centre.
 }
 \examples{
 \dontrun{

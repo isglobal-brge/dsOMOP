@@ -25,7 +25,7 @@ live per-window continuous distribution: pulls one numeric value per
 each covariate into a dist row with the SAME column conventions as the
 continuous kernel (\code{\link{.omopCovariateContinuous}}): \code{count_value}
 (persons contributing), min/max (stripped by the gate), avg/sd, and
-p10/p25/median/p75/p90 (masked by the gate below nfilter_dist). Quantiles are
+p10/p25/median/p75/p90 (masked by the gate below nfilter_tab). Quantiles are
 emitted as p10..p90 ONLY (never native 0%/100% = min/max). \code{value_kind}
 selects the value: \code{"value"} (measurement/observation
 \code{value_as_number}) or \code{"count"} (per-person record count).

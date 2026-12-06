@@ -10,11 +10,12 @@ omopOhdsiTablesDS(omop_symbol)
 \item{omop_symbol}{Character; the OMOP handle symbol}
 }
 \value{
-Data frame with table_name, tool_id, tool_name, qualified_name, n_rows
+Data frame with public table names, tool identifiers and schema status.
 }
 \description{
 Returns a data frame of all OHDSI result tables found in the database,
-including tool identification, qualified names, and row counts.
+including tool identification and reviewed schema metadata. Closed tables
+are omitted; physical schema names and row counts are not released.
 }
 \examples{
 \dontrun{

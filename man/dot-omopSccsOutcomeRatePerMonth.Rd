@@ -13,7 +13,7 @@ population, the distinct-person companion, and the descriptive monthly rate
 (events per person-day). This is NOT the fitted conditional-Poisson incidence
 rate ratio (the IRR + CI need the fitted model and are out of scope). The
 month key matches \code{\link{.achillesCompanionPersonCounts}}
-(achilles_gating.R:134) storage. The rate is reconciled from the BANDED
+(achilles_gating.R:134) storage. The rate is reconciled from the RELEASED
 events + person-days via \code{\link{.omopAnalysisReconcileRatio}} before
 return.
 }

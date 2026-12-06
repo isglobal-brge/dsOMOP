@@ -15,8 +15,8 @@ omopCohortGetDefinitionDS(omop_symbol, cohort_definition_id)
 Named list with definition details
 }
 \description{
-Retrieves the full definition for a specific cohort, including the cohort
-specification DSL, name, description, and subject count.
+Always refuses: stored definition text and SQL have no dsBase-equivalent
+release contract. Use the supported cohort listing or analyst-authored criteria.
 }
 \examples{
 \dontrun{

@@ -14,8 +14,7 @@
 \item{params}{Sanitized parameters.}
 }
 \value{
-Data frame of the route's shape, with attribute
-  \code{dsomop_tools_protection} ("standard_fallback" or "standard").
+Data frame of the reviewed summary shape.
 }
 \description{
 Compute one run of a reviewed question

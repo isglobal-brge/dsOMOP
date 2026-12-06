@@ -2,7 +2,7 @@
 % Please edit documentation in R/queries.R
 \name{.qlStripRawTopN}
 \alias{.qlStripRawTopN}
-\title{Remove caller-controlled raw top-N clauses from aggregate templates}
+\title{Release counts under the DataSHIELD small-cell rule}
 \usage{
 .qlStripRawTopN(sql)
 }
@@ -13,9 +13,6 @@
 List with rewritten `sql` and logical `post_gate_top_n`.
 }
 \description{
-QueryLibrary templates historically applied `TOP/LIMIT @top_n` before the
-disclosure gate. Varying that value exposes exact within-band rank. Execute
-the complete grouped query instead; the unified analysis path applies top-N
-only after suppression and banding.
+Release counts under the DataSHIELD small-cell rule
 }
 \keyword{internal}

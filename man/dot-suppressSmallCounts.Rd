@@ -2,7 +2,7 @@
 % Please edit documentation in R/disclosure.R
 \name{.suppressSmallCounts}
 \alias{.suppressSmallCounts}
-\title{Suppress small cell counts by dropping rows}
+\title{Suppress a complete table when a nonzero cell is small}
 \usage{
 .suppressSmallCounts(df, count_cols = "n")
 }
@@ -12,11 +12,10 @@
 \item{count_cols}{Character vector; names of count columns to check}
 }
 \value{
-Data frame with disclosive rows removed
+The complete input or an empty frame with its columns preserved
 }
 \description{
-Rows with any count column below the disclosure threshold are removed
-entirely. This prevents leaking suppression patterns that could be used
-to reverse-engineer individual-level data.
+Every count column must contain finite nonnegative counts. Zero passes;
+any other value below \code{nfilter.tab} withholds all rows.
 }
 \keyword{internal}

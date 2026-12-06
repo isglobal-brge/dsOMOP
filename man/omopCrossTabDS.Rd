@@ -14,7 +14,7 @@ omopCrossTabDS(
   col_concept_ids = NULL,
   cohort_table = NULL,
   stratify_by = NULL,
-  band_margins = FALSE,
+  include_margins = FALSE,
   cohort = NULL
 )
 }
@@ -38,7 +38,7 @@ omopCrossTabDS(
 \item{stratify_by}{Character; optional 3rd categorical column for stratified
 (chained 2-way) tables}
 
-\item{band_margins}{Logical; when TRUE, attach banded (never exact) margins}
+\item{include_margins}{Logical; when TRUE, attach released (never exact) margins}
 
 \item{cohort}{Cohort scope: a cohort temp table name, a cohort_definition_id,
 or NULL. Takes precedence over \code{cohort_table}.}
@@ -52,8 +52,8 @@ For a plain call: a named list with the NA-masked \code{counts}
 Cross-tabulates two categorical columns of an OMOP table, counting distinct
 persons (default) or records, and returns a contingency table protected by
 primary small-cell suppression PLUS iterative complementary suppression to a
-fixpoint. Exact margins are NEVER returned (omitted by default, or banded via
-\code{band_margins = TRUE}). Both axes must pass the dimension gate and the
+fixpoint. Exact margins are NEVER returned (omitted by default, or released via
+\code{include_margins = TRUE}). Both axes must pass the dimension gate and the
 scoped population must pass the minimum-persons gate.
 
 Cross-tab is descriptive only. For true multivariable association (>= 3

@@ -10,7 +10,7 @@
 \item{handle}{CDM handle}
 }
 \value{
-data.frame with table_name, tool_id, tool_name, qualified_name, n_rows
+Data frame with table names, tool identifiers and schema metadata.
 }
 \description{
 Scans results_schema (or cdm_schema for SQLite) for tables matching

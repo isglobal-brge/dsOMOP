@@ -14,7 +14,7 @@
   col_concept_ids = NULL,
   cohort_table = NULL,
   stratify_by = NULL,
-  band_margins = FALSE
+  include_margins = FALSE
 )
 }
 \arguments{
@@ -36,7 +36,7 @@ the levels of the row/column axes.}
 \item{stratify_by}{Character; optional 3rd categorical column for stratified
 chained 2-way tables.}
 
-\item{band_margins}{Logical; attach banded (never exact) margins.}
+\item{include_margins}{Logical; attach exact margins only for a fully released table.}
 }
 \value{
 For a plain call: a named list \code{{row_col, col_col, count_mode,
@@ -47,9 +47,9 @@ For a plain call: a named list \code{{row_col, col_col, count_mode,
 \description{
 Server-side engine for \code{\link{omopCrossTabDS}}. Cross-tabulates two
 categorical columns of an OMOP table, counting either distinct persons
-(default) or records, then applies primary + iterative complementary
-small-cell suppression on the dense matrix (see \code{\link{.crossTabSuppress}}).
-Exact margins are never returned. When \code{stratify_by} is supplied, an
+(default) or records, then suppresses the complete matrix if any nonzero
+cell is below nfilter.tab (see \code{\link{.crossTabSuppress}}).
+Margins are available only when the complete table passes. When \code{stratify_by} is supplied, an
 INDEPENDENT protected 2-way table is produced for each stratum level (see
 section 7 of the disclosure spec); the unstratified total is never returned.
 }

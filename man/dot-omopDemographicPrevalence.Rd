@@ -17,7 +17,7 @@ Data frame (characteristic, level, sum_value, average).
 \description{
 The binary demographic block shared by Table 1 / prevalence: one row per
 demographic level, \code{sum_value} = distinct persons in the scoped cohort at
-that level, \code{average} = proportion of the cohort. Age-group is banded into
+that level, \code{average} = proportion of the cohort. Age-group is released into
 decades from \code{year_of_birth} relative to the cohort index date. Gender /
 race / ethnicity are translated to concept names. \code{unit="person"}.
 }

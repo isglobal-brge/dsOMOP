@@ -2,7 +2,7 @@
 % Please edit documentation in R/ohdsi_pack_cohortmethod.R
 \name{.omopCmMdrr}
 \alias{.omopCmMdrr}
-\title{Minimum Detectable Relative Risk from gated comparative aggregates}
+\title{Release counts under the DataSHIELD small-cell rule}
 \usage{
 .omopCmMdrr(
   outcomes,
@@ -28,31 +28,6 @@
 Numeric scalar MDRR, or \code{NA_real_} when any input is suppressed.
 }
 \description{
-The descriptive substrate of a comparative cohort result is honestly
-computable as an aggregate (persons, person-time and outcomes per arm); the
-FITTED effect estimate (RR / HR / CI) is not — it needs a regression over
-patient-level survival data — so this port returns the substrate plus the
-Minimum Detectable Relative Risk (MDRR): the smallest relative risk the study
-is powered to detect given its event count and exposure split.
-}
-\details{
-For a two-arm survival/Poisson comparison the log-RR standard error is
-\code{sqrt(1 / (D * p * (1 - p)))} where \code{D} is the total number of
-outcomes and \code{p} is the fraction of person-time in the target arm, so
-\code{MDRR = exp((z_alpha + z_beta) * se_logRR)} with \code{z_alpha} the
-(two-sided by default) type-I-error quantile and \code{z_beta} the power
-quantile. CRITICALLY, \code{D}, the target person-time and the comparator
-person-time are BANDED FIRST (the same \code{nfilter_band} the gate uses) and
-\code{p} + the MDRR are computed from those banded values; the MDRR is NA
-whenever any input is suppressed (below \code{nfilter_tab}, NA, or a zero
-person-time) — mirroring \code{\link{.omopAnalysisReconcileRatio}} so the
-released MDRR never rests on un-banded counts.
-
-Callers pass the RELEASED arm statistics of
-\code{\link{.omopCmReleasableArmStats}} (via
-\code{\link{.omopCmReleasedMdrr}}): \code{D} is
-\code{band(target outcomes) + band(comparator outcomes)}, never the band of
-the raw total, whose carry bit would reveal hidden arm information. Banding
-is idempotent, so re-banding released values here changes nothing.
+Release counts under the DataSHIELD small-cell rule
 }
 \keyword{internal}

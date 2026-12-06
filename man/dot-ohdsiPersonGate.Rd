@@ -13,7 +13,7 @@
 )
 }
 \arguments{
-\item{result}{Data frame already returned + cell-suppressed by
+\item{result}{Data frame already count-gated by
 \code{.ohdsiGetResults}.}
 
 \item{tool_id}{Character; resolved tool id (registry key).}
@@ -26,7 +26,7 @@ person-basis contract.}
 \item{contract}{Optional already-resolved table contract.}
 }
 \value{
-\code{result} with disclosive rows removed (or emptied, fail-closed).
+The complete supported table, or its empty schema.
 }
 \description{
 Pre-computed OHDSI result tables hold no \code{person_id}, so the
@@ -40,20 +40,8 @@ counts are large, exactly the gap \code{.suppressSmallCounts} (a small-CELL
 control) leaves open.
 }
 \details{
-Behaviour, mirroring the "no hints" fail-closed policy:
-\itemize{
-  \item rows whose person count is below
-    \code{max(nfilter.subset, nfilter.tab)} (or NA) are DROPPED — the same
-    threshold and row-drop semantics as the raw-CDM gate;
-  \item if the result carries count columns but NONE of the tool's person
-    columns (a person-less count basis, e.g. record/event/outcome counts with
-    no person denominator), it is rejected (emptied) when
-    \code{query_strict} is TRUE, and passed through (cell-suppressed only)
-    when strict mode is off;
-  \item a result with no count/person basis at all — including definition or
-    configuration metadata — is rejected in strict mode. Arbitrary names,
-    JSON, SQL, and fitted-model configuration are not assumed public merely
-    because they contain no patient count.
-}
+Every nonzero person basis must meet both standard thresholds. If any row
+lacks support, the complete table is withheld. A missing person basis also
+withholds the table; settings cannot disable these checks.
 }
 \keyword{internal}

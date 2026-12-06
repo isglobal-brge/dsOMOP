@@ -20,6 +20,6 @@ the SAME GROUP BY, restricted to \code{ctx$scoped_cohort} (INNER JOIN on
 subject_id) or cohort-wide when un-scoped. The population is self-gated with
 \code{.omopDiagAssertPersons} over the domain table BEFORE any rows are
 materialised. The frame is returned UN-GATED (declared, not pre-gated): the
-single \code{.omopAnalysisGate} suppresses+bands from the disclosure spec.
+single \code{.omopAnalysisGate} suppresses from the disclosure spec.
 }
 \keyword{internal}

@@ -18,7 +18,7 @@ single population (\code{max_tables = 1L}; the run path folds any multi-source
 scope into ONE cohort), un-scoped falling back to the whole CDM as a baseline.
 The population is self-gated BEFORE materialising. The frame is returned
 UN-GATED (declared, not pre-gated): the single \code{.omopAnalysisGate}
-suppresses persons (the companion) then suppresses + bands persons and
+suppresses persons (the companion) then applies small-cell suppression to persons and
 exposures.
 }
 \keyword{internal}

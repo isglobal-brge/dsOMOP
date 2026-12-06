@@ -21,7 +21,7 @@ A \code{omop_analysis_entry}.
 \description{
 Shared entry constructor for the count sub-group: a kind="r" entry whose
 disclosure declares \code{unit="person"} / \code{count_cols="count_value"} so
-the ONE gate small-cell-suppresses + bands the distinct-person count. Scope is
+the ONE gate small-cell-applies small-cell suppression to the distinct-person count. Scope is
 LIVE (cohort + single table, \code{max_tables=1}); \code{requires_cohort} stays
 FALSE so an un-scoped run computes cohort-wide (Achilles whole-database
 semantics). The stable id \code{dsomop:achilles.<aid>} is preserved;

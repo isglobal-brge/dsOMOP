@@ -2,7 +2,7 @@
 % Please edit documentation in R/analysis_catalog.R
 \name{omopAnalysisReconcileRatio}
 \alias{omopAnalysisReconcileRatio}
-\title{Reconcile a derived ratio over banded counts (for pack analysis entries)}
+\title{Reconcile a derived ratio over released counts (for pack analysis entries)}
 \usage{
 omopAnalysisReconcileRatio(
   df,
@@ -25,11 +25,11 @@ omopAnalysisReconcileRatio(
 proportion, 100 for a percentage). Default 1.}
 }
 \value{
-\code{df} with banded counts and a reconciled (or NA) ratio column.
+\code{df} with released counts and a reconciled (or NA) ratio column.
 }
 \description{
 Public re-export of \code{\link{.omopAnalysisReconcileRatio}} for record-unit
 pack \code{compute$fn}s that return a rate/percentage: recomputes it from the
-BANDED numerator+denominator (or NAs it when either is suppressed) so a raw
-ratio over banded counts is never released.
+RELEASED numerator+denominator (or NAs it when either is suppressed) so a raw
+ratio over released counts is never released.
 }

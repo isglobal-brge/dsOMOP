@@ -24,9 +24,9 @@ treatment path has that drug at that layer, with \code{cohort_size} = distinct
 persons in the scoped cohort as the denominator and a derived
 \code{pct_treated}. The path is collapsed in R (consecutive-duplicate eras
 removed, capped at \code{max_path_length}). \code{unit="person"}: the gate
-small-cell-suppresses + bands \code{n_treated} and \code{cohort_size}; the
+small-cell-applies small-cell suppression to \code{n_treated} and \code{cohort_size}; the
 percentage is the ONE sanctioned ratio exception, reconciled here against the
-banded counts via \code{\link{.omopAnalysisReconcileRatio}} (scale 100) so a
+released counts via \code{\link{.omopAnalysisReconcileRatio}} (scale 100) so a
 surviving percentage never re-derives a sub-threshold count.
 }
 \keyword{internal}

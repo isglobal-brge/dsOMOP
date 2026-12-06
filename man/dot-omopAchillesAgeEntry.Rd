@@ -23,7 +23,7 @@ An \code{omop_analysis_entry}.
 \description{
 Shared builder for every ACH-G entry: unit="dist", count_cols="count_value",
 min_max=TRUE (so the gate strips min/max age and masks stats below
-nfilter_dist), cohort-OPTIONAL (accepts_cohort/accepts_tables TRUE,
+nfilter_tab), cohort-OPTIONAL (accepts_cohort/accepts_tables TRUE,
 max_tables 1L, requires_cohort FALSE so an un-scoped run computes cohort-wide
 preserving whole-DB Achilles semantics), kind="r", and
 meta=list(adapter="achilles_live", analysis_id=<id>) — the analysis_id is a

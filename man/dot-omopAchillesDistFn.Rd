@@ -22,6 +22,6 @@ are summarised in R into a single dist row exactly like
 \code{.omopCovariateContinuous}: \code{count_value} = number of persons,
 \code{min_value}/\code{max_value} (stripped by the gate),
 \code{avg_value}/\code{stdev_value} and \code{p10..p90_value} (masked by the
-gate below nfilter_dist). Returns AGGREGATE-ONLY and UN-GATED.
+gate below nfilter_tab). Returns AGGREGATE-ONLY and UN-GATED.
 }
 \keyword{internal}

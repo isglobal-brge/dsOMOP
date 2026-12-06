@@ -20,7 +20,7 @@ The generic OHDSI consumer is intentionally schema-closed. A table contract
 names every column that may leave the server, the dimensions that may be used
 for filtering/ordering, and the row-level person basis required before any
 statistic is released. Tables without a reviewed public contract remain
-available only when the server administrator disables strict query mode.
+unavailable under every server configuration.
 }
 \details{
 \code{statistic_basis} is the PRIVATE support contract of a coupled statistic

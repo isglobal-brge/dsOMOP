@@ -2,7 +2,7 @@
 % Please edit documentation in R/queries.R
 \name{.ql_effective_safety}
 \alias{.ql_effective_safety}
-\title{Require person-bounded sticky release for exact distribution statistics}
+\title{Require a reviewed nfilter summary for distribution SQL}
 \usage{
 .ql_effective_safety(query, safety)
 }
@@ -15,11 +15,7 @@
 Effective safety record.
 }
 \description{
-Small-cell suppression and count banding do not make an exact mean, standard
-deviation, quantile, minimum or maximum safe: for discrete values the exact
-statistic can reveal a count hidden inside its band, and recurrent records
-permit unbounded influence by one person. Such templates remain documented
-questions but are not executable through the legacy direct-SQL endpoint;
-callers use the typed, person-bounded sticky QueryLibrary redesign instead.
+Raw distribution SQL lacks a declared person-support contract. Reviewed
+catalogue replacements and typed table summaries supply that contract.
 }
 \keyword{internal}

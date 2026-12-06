@@ -21,7 +21,7 @@ omopAnalysisDisclosure(
 \item{person_id_col}{Character; person identifier column, or NULL.}
 
 \item{dist_count_col}{Character vector; for distribution outputs, every
-count-basis column that must clear \code{nfilter.dist}.}
+count-basis column that must clear \code{nfilter.tab}.}
 
 \item{min_max}{Logical; whether minimum/maximum outputs require protection.}
 

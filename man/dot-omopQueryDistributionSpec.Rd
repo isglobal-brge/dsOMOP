@@ -20,6 +20,6 @@ it also returns n_persons. Longitudinal OMOP rows are not independent people,
 so the disclosure basis includes both the number of contributing values or
 records and the distinct-person count whenever both are declared. A large
 number of repeated records from a few people must never satisfy
-\code{nfilter_dist} by itself.
+\code{nfilter_tab} by itself.
 }
 \keyword{internal}

@@ -15,7 +15,7 @@ count distinct persons, sum the time-at-risk (person-days within the TAR) and
 count outcome occurrences (descendant-expanded outcome concept set). Self-gate
 BOTH arms before materialising. Return UN-GATED arm rows (persons / person_days
 / outcomes declared as count_cols) PLUS one mdrr row whose value is derived
-from the BANDED aggregates (NA when any input is suppressed). The fitted
+from the RELEASED aggregates (NA when any input is suppressed). The fitted
 RR/HR/CI is never computed.
 }
 \keyword{internal}

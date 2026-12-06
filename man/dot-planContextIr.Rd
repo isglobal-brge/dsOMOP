@@ -18,9 +18,9 @@ The IR or the plan.
 \description{
 Validation runs before the context exists (design 4.5, WS-1): a language
 2.0 plan's context carries its validated, normalised IR, which the native
-publication and DP contracts read (\code{.dsomopDpIsV2()}); a v1 plan's
+publication contracts read (\code{.isPlanV2()}); a v1 plan's
 carries the execution plan, which its v1 executors and the legacy
-publication and DP contracts read in their own fields (the lowered IR is
+publication contracts read in their own fields (the lowered IR is
 \code{ctx$validation$ir}). A refused plan keeps the plan as it arrived:
 only its refusal is published.
 }

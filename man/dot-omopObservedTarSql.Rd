@@ -4,7 +4,7 @@
 \alias{.omopObservedTarSql}
 \title{Observed time-at-risk window of each person's canonical first episode}
 \usage{
-.omopObservedTarSql(handle, cohort, tar, horizon = NULL)
+.omopObservedTarSql(handle, cohort, tar)
 }
 \arguments{
 \item{handle}{CDM handle.}
@@ -13,12 +13,6 @@
 
 \item{tar}{List with \code{start}, \code{end} (integer day offsets) and
 \code{anchor_start}, \code{anchor_end} ("start" or "end").}
-
-\item{horizon}{Protected releases pass their public contribution horizon
-in days (\code{.DSOMOP_RELEASE_TIME_CAP}): the window becomes
-\code{[tar_lo, min(tar_hi, tar_lo + horizon))}, so event eligibility and
-person-time share the same bounded interval. \code{NULL} (internal
-in-session fits) keeps the whole observed window.}
 }
 \value{
 SQL for a derived table (subject_id, cohort_start_date,
@@ -33,8 +27,6 @@ intersected with the coalesced observation-period island that contains the
 canonical first cohort index; a person whose index lies in no observation
 period has no risk contribution, and a window that is empty after the
 intersection is omitted. Event eligibility and time must both use the
-returned \code{tar_lo}/\code{tar_hi}. Released person-time is additionally
-bounded by the public horizon (\code{.DSOMOP_RELEASE_TIME_CAP} days) in
-protected releases; internal fits may use the whole observed window.
+returned \code{tar_lo}/\code{tar_hi}.
 }
 \keyword{internal}
