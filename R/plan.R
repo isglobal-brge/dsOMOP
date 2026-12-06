@@ -739,8 +739,11 @@
     preview$outputs[[out_name]] <- out_preview
   }
 
+  # Listed table counts are compared with the CDM's persons, read privately
+  # when the plan does not list the person table.
   .omopCoreCheckRelations("omopPlanPreviewDS", preview,
-    .omopCoreCountContracts()$omopPlanPreviewDS)
+    .omopCoreCountContracts()$omopPlanPreviewDS,
+    private = function(tables) .omopPrivatePersonReferences(handle, tables))
   preview
 }
 

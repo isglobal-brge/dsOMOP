@@ -2303,17 +2303,19 @@ omopAchillesAnalysesDS <- function(omop_symbol, domain = NULL) {
 #' Get Achilles count results (Aggregate)
 #'
 #' @description
-#' Returns count-based Achilles results for the given analysis IDs with
-#' server-controlled disclosure thresholds. Arbitrary stratum filtering and
+#' Returns count-based Achilles results for one analysis ID with
+#' server-controlled disclosure thresholds. One analysis is read per request:
+#' person-unit analyses nest by definition, and two of them in one result
+#' would release their difference. Arbitrary stratum filtering and
 #' client-supplied min_cell_count are intentionally not supported to prevent
 #' probing attacks and threshold weakening.
 #'
 #' @param omop_symbol Character; the OMOP handle symbol
-#' @param analysis_ids Integer vector; analysis IDs to retrieve
+#' @param analysis_ids Integer; the one analysis ID to retrieve
 #' @return Data frame with analysis results
 #' @examples
 #' \dontrun{
-#' results <- omopAchillesResultsDS("omop", c(1L, 2L, 3L))
+#' results <- omopAchillesResultsDS("omop", 2L)
 #' }
 #' @export
 omopAchillesResultsDS <- function(omop_symbol, analysis_ids) {
@@ -2332,16 +2334,18 @@ omopAchillesResultsDS <- function(omop_symbol, analysis_ids) {
 #'
 #' @description
 #' Returns distribution statistics (average, standard deviation, median,
-#' percentiles) for the given Achilles analysis IDs. Extreme values (min/max)
-#' are never returned to prevent identification of outlier individuals.
-#' Arbitrary stratum filtering is not supported.
+#' percentiles) for one Achilles distribution analysis ID. One analysis is
+#' read per request, so distributions of nested populations are never
+#' released together. Extreme values (min/max) are never returned to prevent
+#' identification of outlier individuals. Arbitrary stratum filtering is not
+#' supported.
 #'
 #' @param omop_symbol Character; the OMOP handle symbol
-#' @param analysis_ids Integer vector; analysis IDs to retrieve
+#' @param analysis_ids Integer; the one distribution analysis ID to retrieve
 #' @return Data frame with distribution statistics (no min/max)
 #' @examples
 #' \dontrun{
-#' dists <- omopAchillesDistributionDS("omop", c(103L, 105L))
+#' dists <- omopAchillesDistributionDS("omop", 103L)
 #' }
 #' @export
 omopAchillesDistributionDS <- function(omop_symbol, analysis_ids) {

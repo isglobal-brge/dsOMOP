@@ -150,17 +150,39 @@
   # A verb over published sources: their factors are already presented.
   if (any(vapply(sources, function(s) !is.null(attr(s, "omop_concepts", exact = TRUE)), logical(1))))
     attr(result, "omop_republished") <- TRUE
+  # Each column keeps the finest date grain any source records for it (tag,
+  # calendar domain or column contract; typed dates are days): stacking or
+  # joining never coarsens a date. Merge suffixes map back to source names.
   grains <- list()
-  for (source in sources) {
-    sg <- attr(source, "dsomop_date_grains", exact = TRUE) %||% list()
-    for (col in names(result)) {
-      key <- sub("[.][xy]$", "", col)
-      grain <- sg[[key]]
-      if (inherits(source[[key]], c("Date", "POSIXct", "POSIXlt"))) grain <- "day"
-      if (!is.null(grain)) grains[[col]] <- if (is.null(grains[[col]]) || identical(grains[[col]], grain)) grain else "day"
-    }
+  for (col in names(result)) {
+    keys <- unique(c(col, sub("[.][xy]$", "", col)))
+    found <- unlist(lapply(sources, function(source) lapply(intersect(keys, names(source)),
+      function(key) c(.omopFrameDateGrain(source, key),
+        if (inherits(source[[key]], c("Date", "POSIXct", "POSIXlt"))) "day"))), use.names = FALSE)
+    grain <- .omopFinestDateGrain(found)
+    if (!is.null(grain)) grains[[col]] <- grain
   }
   attr(result, "dsomop_date_grains") <- if (length(grains)) grains else NULL
+  # A column contract or calendar domain kept by the base operation (row
+  # subsets and rbind keep the first source's) must describe every source;
+  # otherwise the result carries none and its date tags above are the record.
+  carried <- c("omop_column_contract", "omop_category_columns")
+  agree <- all(vapply(carried, function(which) {
+    kept <- attr(result, which, exact = TRUE)
+    if (is.null(kept)) return(TRUE)
+    columns <- intersect(names(kept), names(result))
+    all(vapply(sources, function(source) {
+      own <- attr(source, which, exact = TRUE) %||% list()
+      shared <- intersect(columns, names(source))
+      identical(own[shared], kept[shared])
+    }, logical(1)))
+  }, logical(1)))
+  for (which in carried) {
+    kept <- attr(result, which, exact = TRUE)
+    if (is.null(kept)) next
+    kept <- kept[intersect(names(kept), names(result))]
+    attr(result, which) <- if (agree && length(kept)) kept else NULL
+  }
   class(result) <- union("omop.table", class(result))
   result
 }

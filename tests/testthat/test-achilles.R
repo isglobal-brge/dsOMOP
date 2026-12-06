@@ -91,7 +91,9 @@ test_that("achillesGetResults retrieves correct analysis_ids", {
   .buildBlueprint(handle)
 
   withr::with_options(list(nfilter.tab = 1), {
-    result <- .achillesGetResults(handle, c(1L, 2L))
+    # One analysis per request (2.11.3); nested analyses never share a result.
+    expect_error(.achillesGetResults(handle, c(1L, 2L)), "One Achilles analysis")
+    result <- rbind(.achillesGetResults(handle, 1L), .achillesGetResults(handle, 2L))
     expect_true(is.data.frame(result))
     expect_true(nrow(result) > 0)
     expect_true(all(result$analysis_id %in% c(1, 2)))

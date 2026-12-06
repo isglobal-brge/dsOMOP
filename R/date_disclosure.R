@@ -46,12 +46,30 @@
   column
 }
 
+# Calendar grains from finest to coarsest. A duration from a private index is
+# not a calendar date and ranks last; an unknown grain ranks as the finest.
+.OMOP_DATE_GRAIN_ORDER <- c("day", "week", "iso_week", "month", "fiscal_month",
+  "quarter", "fiscal_quarter", "semester", "fiscal_semester", "year", "fiscal_year",
+  "duration")
+
+# The finest of several grains describing one column. A date column is never
+# coarsened: values of the finest source remain in the column.
+.omopFinestDateGrain <- function(grains) {
+  grains <- unique(as.character(unlist(grains, use.names = FALSE)))
+  grains <- grains[!is.na(grains) & nzchar(grains)]
+  if (!length(grains)) return(NULL)
+  rank <- match(grains, .OMOP_DATE_GRAIN_ORDER)
+  rank[is.na(rank)] <- 0L
+  grains[[which.min(rank)]]
+}
+
 .omopTagDateGrains <- function(frame, columns) {
   grains <- attr(frame, "dsomop_date_grains", exact = TRUE) %||% list()
   grains <- grains[intersect(names(grains), names(frame))]
   for (col in intersect(names(columns), names(frame))) {
     grain <- .omopCalendarGrain(columns[[col]])
-    if (!is.null(grain)) grains[[col]] <- grain
+    # A contract adds or refines a grain; it never coarsens an existing one.
+    if (!is.null(grain)) grains[[col]] <- .omopFinestDateGrain(c(grains[[col]], grain))
   }
   attr(frame, "dsomop_date_grains") <- if (length(grains)) grains else NULL
   frame
@@ -68,7 +86,8 @@
   for (col in names(contracts)) {
     physical <- if (col %in% names(mapping)) unname(mapping[[col]]) else col
     grain <- grains[[physical]]
-    if (!is.null(grain)) contracts[[col]]$date_grain <- grain
+    if (!is.null(grain))
+      contracts[[col]]$date_grain <- .omopFinestDateGrain(c(contracts[[col]]$date_grain, grain))
   }
   contracts
 }
@@ -84,11 +103,8 @@
   grain <- (attr(frame, "dsomop_date_grains", exact = TRUE) %||% list())[[column]]
   domain <- (attr(frame, "omop_category_columns", exact = TRUE) %||% list())[[column]]$calendar
   fragment <- (attr(frame, "omop_column_contract", exact = TRUE) %||% list())[[column]]
-  candidates <- c(grain, if (!is.null(domain)) .omopCalendarDomainGrain(domain),
-    if (!is.null(fragment)) .omopCalendarGrain(fragment))
-  fine <- setdiff(candidates, c("duration", "month", "quarter", "year", "semester",
-    "fiscal_month", "fiscal_quarter", "fiscal_year", "fiscal_semester"))
-  if (length(fine)) fine[[1L]] else if (length(candidates)) candidates[[1L]] else NULL
+  .omopFinestDateGrain(c(grain, if (!is.null(domain)) .omopCalendarDomainGrain(domain),
+    if (!is.null(fragment)) .omopCalendarGrain(fragment)))
 }
 
 .omopDateRelease <- function(value, grain = NULL, statistic = "category") {

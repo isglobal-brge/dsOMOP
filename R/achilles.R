@@ -285,9 +285,32 @@
   catalog
 }
 
+#' Admit exactly one Achilles analysis per release
+#'
+#' Achilles person-unit analyses nest by definition: the rows of a partition
+#' analysis sum to all persons or to persons with an observation period, 2002
+#' is a subset of 2000, each 200 row of 2003 and each 402 row of the 400 row of
+#' its concept. Two analyses in one result would release such a difference, so
+#' each request reads one analysis. Differences between separate requests are
+#' the ordinary dsBase residual of differencing across calls.
+#'
+#' @param analysis_ids Requested analysis IDs.
+#' @param reader Reader name used in the refusal.
+#' @return The single admitted analysis ID.
+#' @keywords internal
+.achillesSingleAnalysis <- function(analysis_ids, reader) {
+  ids <- .conceptIdList(analysis_ids)
+  if (length(ids) != 1L) {
+    .omopDisclosureRefuse(reader, paste0(
+      "One Achilles analysis is read per request; nested analyses in one ",
+      "result would release their difference. Request each analysis separately."))
+  }
+  ids
+}
+
 #' Get Achilles results (count-based analyses)
 #'
-#' Returns count-based Achilles results for the requested analysis IDs.
+#' Returns count-based Achilles results for one requested analysis ID.
 #'
 #' @section Probing Prevention:
 #' Achilles results are pre-computed aggregates (e.g., "n_persons by condition").
@@ -295,21 +318,25 @@
 #' IDs and stratum values to reverse-engineer individual-level data. To prevent
 #' this:
 #' \itemize{
-#'   \item \strong{No stratum filtering}: the function accepts only analysis IDs,
-#'     not arbitrary stratum conditions. All strata for requested analyses are
+#'   \item \strong{One analysis per request}: nested person populations of
+#'     different analyses are never released together (see
+#'     \code{\link{.achillesSingleAnalysis}}).
+#'   \item \strong{No stratum filtering}: the function accepts only an analysis
+#'     ID, not arbitrary stratum conditions. All strata of the analysis are
 #'     returned at once.
-#'   \item \strong{Row-dropping suppression}: rows with
-#'     \code{count_value < nfilter.tab} are dropped entirely (not returned as
-#'     NA). This prevents the attacker from inferring that a rare subgroup
-#'     exists but was suppressed.
+#'   \item \strong{Whole-table suppression}: if any nonzero count is below
+#'     \code{nfilter.tab} (person-unit rows also need \code{nfilter.subset},
+#'     record rows distinct-person support), the complete result is withheld,
+#'     as dsBase's \code{tableDS} does; nothing reveals which cell was small.
 #' }
 #'
 #' @param handle CDM handle
-#' @param analysis_ids Integer vector; which analysis IDs to retrieve
+#' @param analysis_ids One analysis ID to retrieve
 #' @return data.frame with analysis_id, stratum_1..5, count_value
 #' @keywords internal
 .achillesGetResults <- function(handle, analysis_ids) {
-  for (id in .conceptIdList(analysis_ids)) .omopAssertCatalogueRelease(paste0("dsomop:achilles.", id))
+  analysis_ids <- .achillesSingleAnalysis(analysis_ids, "Achilles results")
+  for (id in analysis_ids) .omopAssertCatalogueRelease(paste0("dsomop:achilles.", id))
   bp <- .buildBlueprint(handle)
   empty <- data.frame(analysis_id = integer(0), stratum_1 = character(0),
                       stratum_2 = character(0), stratum_3 = character(0),
@@ -396,13 +423,18 @@
 #'     approximate individual values.
 #' }
 #'
+#' One analysis is read per request (\code{\link{.achillesSingleAnalysis}}):
+#' distributions of nested populations, such as persons with an observation
+#' period and persons with a condition, are never released together.
+#'
 #' @param handle CDM handle
-#' @param analysis_ids Integer vector
-#' @return data.frame with analysis_id, stratum_1..5, count_value,
+#' @param analysis_ids One distribution analysis ID
+#' @return data.frame with analysis_id, the analysis' own strata keys
+#'   (for example concept_id or gender_concept_id), count_value,
 #'   avg/stdev/median/p10/p25/p75/p90 (no min/max)
 #' @keywords internal
 .achillesGetDistributions <- function(handle, analysis_ids) {
-  ids <- .conceptIdList(analysis_ids)
+  ids <- .achillesSingleAnalysis(analysis_ids, "Achilles distributions")
   upstream <- .omopAchillesUpstream()
   if (!length(ids) || any(!ids %in% upstream$analysis_id[upstream$distribution == 1L]))
     .omopDisclosureRefuse("Achilles distributions", "Only reviewed distribution analysis IDs are admitted.")

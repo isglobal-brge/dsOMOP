@@ -2352,13 +2352,27 @@
     }
   }
 
-  list(
+  out <- list(
     summary = summary_out,
     numeric_summary = numeric_summary,
     categorical_values = categorical_values,
     date_range = date_range,
     missingness = missingness
   )
+  # Each part released beside the summary describes a subset of the concept's
+  # people or records (calendar years, people with a numeric value, records
+  # with a categorical value). A part whose difference from the summary is
+  # unsupported is withheld whole, as tableDS withholds a table with one small
+  # cell; the actual-return check repeats the same declared relations.
+  contract <- .omopCoreCountContracts()$omopConceptDrilldownDS
+  frames <- .omopDrilldownPartFrames(out)
+  owner <- c(date_records = "date_range", date_persons = "date_range",
+             numeric = "numeric_summary", categorical = "categorical_values")
+  for (part in names(frames)) {
+    if (nrow(.omopCountRelations(frames[[part]], contract$part_relations[[part]])) !=
+        nrow(frames[[part]])) out[owner[[part]]] <- list(NULL)
+  }
+  out
 }
 
 #' Locate a concept across all CDM tables

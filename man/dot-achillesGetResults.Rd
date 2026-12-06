@@ -9,13 +9,13 @@
 \arguments{
 \item{handle}{CDM handle}
 
-\item{analysis_ids}{Integer vector; which analysis IDs to retrieve}
+\item{analysis_ids}{One analysis ID to retrieve}
 }
 \value{
 data.frame with analysis_id, stratum_1..5, count_value
 }
 \description{
-Returns count-based Achilles results for the requested analysis IDs.
+Returns count-based Achilles results for one requested analysis ID.
 }
 \section{Probing Prevention}{
 
@@ -24,13 +24,16 @@ A probing attack would repeatedly call this function with different analysis
 IDs and stratum values to reverse-engineer individual-level data. To prevent
 this:
 \itemize{
-  \item \strong{No stratum filtering}: the function accepts only analysis IDs,
-    not arbitrary stratum conditions. All strata for requested analyses are
+  \item \strong{One analysis per request}: nested person populations of
+    different analyses are never released together (see
+    \code{\link{.achillesSingleAnalysis}}).
+  \item \strong{No stratum filtering}: the function accepts only an analysis
+    ID, not arbitrary stratum conditions. All strata of the analysis are
     returned at once.
-  \item \strong{Row-dropping suppression}: rows with
-    \code{count_value < nfilter.tab} are dropped entirely (not returned as
-    NA). This prevents the attacker from inferring that a rare subgroup
-    exists but was suppressed.
+  \item \strong{Whole-table suppression}: if any nonzero count is below
+    \code{nfilter.tab} (person-unit rows also need \code{nfilter.subset},
+    record rows distinct-person support), the complete result is withheld,
+    as dsBase's \code{tableDS} does; nothing reveals which cell was small.
 }
 }
 

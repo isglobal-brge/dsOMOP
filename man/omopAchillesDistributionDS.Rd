@@ -9,19 +9,21 @@ omopAchillesDistributionDS(omop_symbol, analysis_ids)
 \arguments{
 \item{omop_symbol}{Character; the OMOP handle symbol}
 
-\item{analysis_ids}{Integer vector; analysis IDs to retrieve}
+\item{analysis_ids}{Integer; the one distribution analysis ID to retrieve}
 }
 \value{
 Data frame with distribution statistics (no min/max)
 }
 \description{
 Returns distribution statistics (average, standard deviation, median,
-percentiles) for the given Achilles analysis IDs. Extreme values (min/max)
-are never returned to prevent identification of outlier individuals.
-Arbitrary stratum filtering is not supported.
+percentiles) for one Achilles distribution analysis ID. One analysis is
+read per request, so distributions of nested populations are never
+released together. Extreme values (min/max) are never returned to prevent
+identification of outlier individuals. Arbitrary stratum filtering is not
+supported.
 }
 \examples{
 \dontrun{
-dists <- omopAchillesDistributionDS("omop", c(103L, 105L))
+dists <- omopAchillesDistributionDS("omop", 103L)
 }
 }

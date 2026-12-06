@@ -123,6 +123,24 @@
   invisible(TRUE)
 }
 
+# Person-keyed CDM tables derived from another table: their people are a
+# subset of the source table's people by construction (eras are built from
+# exposures and occurrences; visit details belong to visits).
+.omopCdmDerivedPersonTables <- function() {
+  c(condition_era = "condition_occurrence", drug_era = "drug_exposure",
+    dose_era = "drug_exposure", visit_detail = "visit_occurrence")
+}
+
+# Every person-keyed table count is a subset of the CDM's persons; a derived
+# table's count is also a subset of its source table's (when that is present).
+.omopCdmPersonReferences <- function() {
+  derived <- .omopCdmDerivedPersonTables()
+  c(list(list(key = "table_name", value = "person", col = "n_persons")),
+    lapply(unique(unname(derived)), function(source) list(key = "table_name", value = source,
+      col = "n_persons", optional = TRUE,
+      subset = list(key = "table_name", values = names(derived)[derived == source]))))
+}
+
 # Core methods have the same explicit contract as catalogue and physical readers.
 # Generic wrappers delegate to their named statistic/entry contracts.
 .omopCoreCountContracts <- function() {
@@ -130,7 +148,7 @@
     independent_counts = "Record totals and distinct-person support are different units; repeated records are not a person subset.")
   contracts <- list(
     omopDomainCoverageDS = .omopAnalysisDisclosure(count_cols = "n_persons",
-      references = list(list(key = "table_name", value = "person", col = "n_persons"))),
+      references = .omopCdmPersonReferences()),
     omopMissingnessDS = .omopAnalysisDisclosure(count_cols = c("n_total", "n_missing"),
       partitions = list(c("n_total", "n_missing")), ratio_cols = "missing_rate"),
     omopColumnStatsDS = .omopAnalysisDisclosure(count_cols = c("n_total", "n_persons", "n_missing"),
@@ -154,16 +172,41 @@
   contracts$omopConceptDrilldownDS$relation_component <- "summary"
   contracts$omopConceptDrilldownDS$derived_bases <- list(n_multi = list(
     total = "n_persons", ratio = "pct_persons_multi", scale = 100))
+  # The other parts released beside the summary are subsets of the concept's
+  # records or people (.omopDrilldownPartFrames builds their relation frames).
+  contracts$omopConceptDrilldownDS$part_relations <- list(
+    date_persons = .omopAnalysisDisclosure(count_cols = "n_persons",
+      references = list(list(key = "part", value = "concept", col = "n_persons"))),
+    date_records = .omopAnalysisDisclosure(count_cols = c("n_records", "n_records_parts"),
+      partitions = list(c("n_records", "n_records_parts"))),
+    numeric = .omopAnalysisDisclosure(count_cols = "n",
+      references = list(list(key = "part", value = "concept", col = "n"))),
+    categorical = .omopAnalysisDisclosure(count_cols = c("n_records", "n_records_parts"),
+      partitions = list(c("n_records", "n_records_parts"))))
   contracts$omopCohortListDS <- .omopAnalysisDisclosure(count_cols = "size",
     independent_counts = "Institution- or analyst-defined cohorts are independently selected populations; their possible nesting is the ordinary dsBase overlapping-subsets residual, not an asserted partition.")
+  # Every released table count is a subset of the CDM's persons, whether or not
+  # the plan lists the person table: the reference row is computed privately
+  # when it is not released (a conforming CDM gives every person an
+  # observation period, so it is also that table's population). Derived tables
+  # are compared with their source tables in the same way.
   contracts$omopPlanPreviewDS <- .omopAnalysisDisclosure(count_cols = "n_persons",
-    references = list(list(key = "table_name", value = "person", col = "n_persons", optional = TRUE)))
+    references = .omopCdmPersonReferences())
+  contracts$omopPlanPreviewDS$private_reference_tables <- c("person",
+    unique(unname(.omopCdmDerivedPersonTables())))
   catalog <- .achilles_catalog_static()
   contracts$omopAchillesResultsDS <- .omopAnalysisDisclosure(count_cols = "count_value",
     references = list(list(key = "analysis_id", value = 1L, col = "count_value", optional = TRUE,
       subset = list(key = "analysis_id", values = catalog$analysis_id[catalog$unit == "person"]))),
-    independent_counts = "Record-unit analyses are different units. Analysis 1 is the reference population for every person-unit subset returned in the same call.")
-  contracts$omopAchillesDistributionDS <- record(c("count_value", "n_persons"))
+    independent_counts = paste("One analysis is read per request: person-unit analyses nest by definition",
+      "(partitions of all persons or of persons with an observation period, 2002 within 2000, 200 within 2003,",
+      "402 within 400). Rows of one analysis are disjoint or overlapping strata, and record-unit analyses are",
+      "different units. Analysis 1 remains the reference for any person-unit row returned with it."))
+  contracts$omopAchillesDistributionDS <- .omopAnalysisDisclosure(count_cols = c("count_value", "n_persons"),
+    independent_counts = paste("One analysis is read per request, so distributions of nested populations",
+      "(persons with an observation period, with a condition, with one concept) are never released together.",
+      "Rows of one analysis are disjoint or overlapping strata; record totals and distinct-person support are",
+      "different units."))
   schemas <- .omopCoreOutputSchemas()
   for (name in names(schemas)) {
     if (is.null(contracts[[name]])) contracts[[name]] <- .omopAnalysisDisclosure()
@@ -171,13 +214,59 @@
   }
   contracts$omopTableSummaryDS.binary_rate$output_schema <- list(
     count = c("numerator", "denominator", "n_persons"), ratio = "rate")
-  for (name in names(contracts)) .omopValidateCountRelations(list(name = name,
-    core_method = TRUE, disclosure = contracts[[name]]))
+  for (name in names(contracts)) {
+    .omopValidateCountRelations(list(name = name, core_method = TRUE, disclosure = contracts[[name]]))
+    for (part in names(contracts[[name]]$part_relations))
+      .omopValidateCountRelations(list(name = paste(name, part, sep = "."), core_method = TRUE,
+        disclosure = contracts[[name]]$part_relations[[part]]))
+  }
   contracts
 }
 
 .omopCountRelationSpec <- function(disclosure) {
-  disclosure[intersect(c("count_cols", "person_id_col", "dist_count_col", "partitions",
+  spec <- disclosure[intersect(c("count_cols", "person_id_col", "dist_count_col", "partitions",
     "sequences", "references", "ratio_cols", "independent_counts", "private_cols",
-    "key_cols", "statistic_cols", "output_schema", "relation_component", "derived_bases"), names(disclosure))]
+    "key_cols", "statistic_cols", "output_schema", "relation_component", "derived_bases",
+    "private_reference_tables"), names(disclosure))]
+  if (length(disclosure$part_relations))
+    spec$part_relations <- lapply(disclosure$part_relations, .omopCountRelationSpec)
+  spec
+}
+
+# Relation frames for the parts a concept drilldown releases beside its
+# summary. Calendar years are subsets of the concept's people, and their
+# records sum to at most the concept's records (the rest have no date).
+# Quantile and histogram populations (people, or records for a table without
+# people) are subsets of the concept's. Records with a categorical value sum
+# to at most all records. A part that is absent or withheld has no frame.
+.omopDrilldownPartFrames <- function(value) {
+  scalar <- function(x) if (is.numeric(x) && length(x) == 1L) as.numeric(x) else NA_real_
+  records <- scalar(value$summary$n_records)
+  persons <- scalar(value$summary$n_persons)
+  frames <- list()
+  years <- value$date_range$date_counts
+  if (is.data.frame(years) && nrow(years)) {
+    year_records <- suppressWarnings(as.numeric(years$n_records))
+    frames$date_records <- data.frame(part = c("concept", paste0("period:", years$period)),
+      n_records = c(records, year_records), n_records_parts = c(sum(year_records), year_records),
+      stringsAsFactors = FALSE)
+    if ("n_persons" %in% names(years))
+      frames$date_persons <- data.frame(part = c("concept", paste0("period:", years$period)),
+        n_persons = c(persons, suppressWarnings(as.numeric(years$n_persons))), stringsAsFactors = FALSE)
+  }
+  numeric <- value$numeric_summary
+  parts <- c(
+    quantiles = if (is.data.frame(numeric$quantiles) && nrow(numeric$quantiles))
+      max(suppressWarnings(as.numeric(numeric$quantiles$count))) else NA_real_,
+    histogram = if (is.data.frame(numeric$histogram) && nrow(numeric$histogram))
+      sum(suppressWarnings(as.numeric(numeric$histogram$count))) else NA_real_)
+  parts <- parts[!is.na(parts)]
+  if (length(parts))
+    frames$numeric <- data.frame(part = c("concept", names(parts)),
+      n = c(if (is.na(persons)) records else persons, unname(parts)), stringsAsFactors = FALSE)
+  categories <- value$categorical_values
+  if (is.data.frame(categories) && nrow(categories))
+    frames$categorical <- data.frame(n_records = records,
+      n_records_parts = sum(suppressWarnings(as.numeric(categories$n))))
+  frames
 }

@@ -9,10 +9,11 @@
 \arguments{
 \item{handle}{CDM handle}
 
-\item{analysis_ids}{Integer vector}
+\item{analysis_ids}{One distribution analysis ID}
 }
 \value{
-data.frame with analysis_id, stratum_1..5, count_value,
+data.frame with analysis_id, the analysis' own strata keys
+  (for example concept_id or gender_concept_id), count_value,
   avg/stdev/median/p10/p25/p75/p90 (no min/max)
 }
 \description{
@@ -35,6 +36,10 @@ layers of disclosure control applied:
     NA. With very few observations, even p25/p75 — or a mean plus its SD —
     approximate individual values.
 }
+
+One analysis is read per request (\code{\link{.achillesSingleAnalysis}}):
+distributions of nested populations, such as persons with an observation
+period and persons with a condition, are never released together.
 }
 
 \keyword{internal}

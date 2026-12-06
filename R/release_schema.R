@@ -76,8 +76,7 @@
     omopDateCountsDS = schema(count = c("n_records", "n_persons")),
     omopConceptDrilldownDS = schema(count = c("summary/n_records", "summary/n_persons",
       "numeric_summary/quantiles/count", "numeric_summary/histogram/count", "categorical_values/n",
-      "date_range/month_counts/n_records", "date_range/month_counts/n_persons",
-      "date_range/year_counts/n_records", "date_range/year_counts/n_persons", "missingness/n_total", "missingness/n_missing"),
+      "date_range/date_counts/n_records", "date_range/date_counts/n_persons", "missingness/n_total", "missingness/n_missing"),
       ratio = c("summary/records_per_person_mean", "summary/pct_persons_multi", "missingness/missing_rate"),
       key = c("summary/concept_id", "categorical_values/value_as_concept_id"),
       statistic = c("numeric_summary/quantiles/probability", "numeric_summary/quantiles/value",
@@ -87,7 +86,8 @@
     omopAchillesAnalysesDS = meta(c("analysis_id", "distribution")),
     omopAchillesCatalogDS = meta(c("analysis_id", "distribution")),
     omopAchillesResultsDS = schema(count = "count_value", key = c("analysis_id", paste0("stratum_", 1:5))),
-    omopAchillesDistributionDS = schema(count = c("count_value", "n_persons"), key = c("analysis_id", paste0("stratum_", 1:5)),
+    omopAchillesDistributionDS = schema(count = c("count_value", "n_persons"),
+      key = c("analysis_id", paste0("stratum_", 1:5), "concept_id", "gender_concept_id"),
       statistic = c("avg_value", "stdev_value", "median_value", "p05_value", "p10_value", "p25_value", "p75_value", "p90_value", "p95_value")),
     omopOhdsiStatusDS = schema(metadata = "*/n_tables", withheld = "*/total_rows", no_patient_counts = "Tool/table availability; patient-derived row totals are always NA."),
     omopOhdsiTablesDS = meta(), omopOhdsiSummaryDS = meta(),
@@ -149,11 +149,27 @@
   for (path in names(leaves)[.omopReleasePathMatches(names(leaves), d$output_schema$withheld)])
     if (any(!is.na(leaves[[path]]))) stop("Closed core output: ", path, call. = FALSE)
   .omopValidateCountRelations(list(name = method, core_method = TRUE, disclosure = d))
-  .omopCoreCheckRelations(method, value, d)
+  private <- if (length(d$private_reference_tables) && is.environment(env) &&
+    exists("handle", envir = env, inherits = FALSE))
+    function(tables) .omopPrivatePersonReferences(get("handle", envir = env, inherits = FALSE), tables)
+  .omopCoreCheckRelations(method, value, d, private = private)
   invisible(TRUE)
 }
 
-.omopCoreCheckRelations <- function(method, value, disclosure) {
+# Private reference rows: distinct people of each named table, read from the
+# CDM but never released. NA when the table is absent, so that a mandatory
+# reference fails closed.
+.omopPrivatePersonReferences <- function(handle, tables) {
+  bp <- .buildBlueprint(handle)
+  data.frame(table_name = tables, n_persons = vapply(tables, function(table) {
+    row <- bp$tables[bp$tables$table_name == table & bp$tables$present_in_db, , drop = FALSE]
+    if (nrow(row) != 1L) return(NA_real_)
+    as.numeric(.executeQuery(handle, paste0("SELECT COUNT(DISTINCT person_id) AS n FROM ",
+      row$qualified_name[1L]))$n[1L])
+  }, numeric(1), USE.NAMES = FALSE), stringsAsFactors = FALSE)
+}
+
+.omopCoreCheckRelations <- function(method, value, disclosure, private = NULL) {
   if (method == "omopPlanPreviewDS") {
     rows <- list()
     add <- function(table, x) {
@@ -166,6 +182,14 @@
     }
     if (!length(rows)) return(invisible(TRUE))
     value <- unique(do.call(rbind, rows))
+    # A reference that is not released is read privately, only when a released
+    # row is compared with it; without a resolver (or without the table) a
+    # mandatory reference refuses.
+    hidden <- setdiff(disclosure$private_reference_tables, value$table_name)
+    hidden <- intersect(hidden, unlist(lapply(disclosure$references, function(reference)
+      if (is.null(reference$subset) || any(value[[reference$subset$key]] %in% reference$subset$values))
+        as.character(reference$value)), use.names = FALSE))
+    if (length(hidden) && is.function(private)) value <- rbind(value, private(hidden))
   }
   # Nested private bases must be reconstructible from the actual released
   # counts/ratios. Missing declared bases never silently disable a relation.
@@ -173,6 +197,12 @@
     if (method == "omopConceptDrilldownDS" && !is.null(value$missingness))
       .omopCoreCheckRelations("omopMissingnessDS", value$missingness,
         .omopCoreCountContracts()$omopMissingnessDS)
+    if (length(disclosure$part_relations)) {
+      frames <- .omopDrilldownPartFrames(value)
+      for (part in names(frames))
+        if (nrow(.omopCountRelations(frames[[part]], disclosure$part_relations[[part]])) != nrow(frames[[part]]))
+          stop("Disclosive: unsupported count relation in ", method, ".", call. = FALSE)
+    }
     value <- value[[disclosure$relation_component]]
   }
   for (name in names(disclosure$derived_bases)) {

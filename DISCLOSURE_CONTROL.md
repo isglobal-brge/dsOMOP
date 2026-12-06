@@ -1,4 +1,4 @@
-# Disclosure control in 2.11.2
+# Disclosure control in 2.11.3
 
 The analyst release standard is dsBase/DataSHIELD. Every community analysis,
 query template, imported result table and core aggregate has an explicit entry
@@ -43,23 +43,35 @@ records these declarations for catalogue, physical and core outputs.
 Every numeric field actually returned must have a reviewed count, ratio,
 statistic, key, metadata or private-basis role. An extra numeric field is refused
 regardless of its name or an existing independent-count exception.
-Refusal diagnostics omit undeclared output names. The catalogue
+Refusal diagnostics, including those of the external analysis-pack output
+contract, omit the result's own column names. The catalogue
 and physical gates enforce the schema; every registered core aggregate checks
 its actual return, including early returns. Package loading also checks that
 all registered core aggregates have a schema and a return guard.
 
 MDRR and its CM result aliases retain a private outcome-person basis for each
-arm, so even recurrent-event outputs check the non-case complement. Mixed
-Achilles reads compare all person-unit subsets with analysis 1 when present;
-legacy plan previews compare listed person-keyed tables with the person table
-when present. A small difference withholds the combined result. Cohort-list
-sizes refer to independently selected cohorts: no nesting is asserted, and
-cross-request overlapping subsets remain the ordinary dsBase residual.
+arm, so even recurrent-event outputs check the non-case complement. The Achilles
+results and distribution readers read one analysis per request: person-unit
+analyses nest by definition (partitions of all persons or of persons with an
+observation period, 2002 within 2000, 200 within 2003, 402 within 400), so they
+are never combined in one result. Legacy plan previews compare every listed
+person-keyed table with the CDM's persons, read privately when the plan does
+not list the person table. A concept drilldown releases each part beside its
+summary (calendar years, people with a numeric value, records with a categorical
+value) only when the part's people and records differ from the concept's by zero
+or at least `nfilter.tab`; otherwise that part is withheld. A small difference
+withholds the combined result. Cohort-list sizes refer to independently selected
+cohorts: no nesting is asserted, and cross-request overlapping subsets remain the
+ordinary dsBase residual.
 
 Assign loaders and derived entries record each date column's grain after date
 handling: absolute dates are day-grain, bins retain their calendar width, and
 relative values retain duration semantics. Legacy calendar-domain metadata is
-checked even on untyped columns. Legacy plans with weekly date bins now fail
+checked even on untyped columns. A date grain is never coarsened: table verbs
+(bind, merge, filter, select, mutate) record the finest grain of their inputs,
+including tags, calendar domains and column contracts, and keep a column contract
+or calendar domain only when every input agrees. A mutated column derived from a
+calendar column has day grain. Legacy plans with weekly date bins now fail
 at execution when their calendar levels would be published; weekly calendar
 categories cannot be used to bypass the monthly release floor.
 
@@ -157,7 +169,7 @@ metadata. Free text is capped by `nfilter.string`; there is no patient gate.
 
 ## Federation and migration
 
-Upgrade both packages together to 2.11.2 and regenerate the profile from
+Upgrade both packages together to 2.11.3 and regenerate the profile from
 DESCRIPTION. The package is pure R. Its first load removes the obsolete secret
 file from an existing state directory; it never creates that file. Keep the
 pseudonymisation key and the persistent state directory.

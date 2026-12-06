@@ -752,8 +752,15 @@ omopMutateDS <- function(x, exprs) {
   attributes(result) <- attributes(x)[c("names", "row.names", "class")]
   class(result) <- "data.frame"
   types <- vapply(result, .verbColumnType, "")
-  date_grains <- attr(x, "dsomop_date_grains", exact = TRUE) %||% list()
-  for (col in names(x)) if (inherits(x[[col]], c("Date", "POSIXct", "POSIXlt"))) date_grains[[col]] <- "day"
+  # Every grain the input records for a column (tag, calendar domain or column
+  # contract; typed dates are days) carries over: the attributes are dropped
+  # below, and a column derived from a calendar column is day-grain.
+  date_grains <- list()
+  for (col in names(x)) {
+    grain <- .omopFinestDateGrain(c(.omopFrameDateGrain(x, col),
+      if (inherits(x[[col]], c("Date", "POSIXct", "POSIXlt"))) "day"))
+    if (!is.null(grain)) date_grains[[col]] <- grain
+  }
   for (a in assigns) {
     refs <- unlist(a$expr, use.names = FALSE)
     calendar_columns <- names(Filter(function(grain) !identical(grain, "duration"), date_grains))

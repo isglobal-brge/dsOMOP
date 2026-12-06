@@ -463,7 +463,10 @@
     as.numeric(companion$n_persons[companion$stratum_1 == "202001"]), 5,
     info = paste(label, "420 supported month")
   )
-  res <- .achillesGetResults(handle, c(420L, 505L, 1818L, 2102L))
+  # One analysis per request (2.11.3); 420 holds the rare month cell above.
+  testthat::expect_error(.achillesGetResults(handle, c(420L, 505L, 1818L, 2102L)),
+                         "One Achilles analysis", info = paste(label, "one analysis per request"))
+  res <- .achillesGetResults(handle, 420L)
   testthat::expect_equal(nrow(res), 0L, info = paste(label, "one rare cell suppresses the complete requested table"))
   invisible(res)
 }

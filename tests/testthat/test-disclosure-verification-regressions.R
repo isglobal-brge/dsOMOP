@@ -63,8 +63,13 @@ test_that("disclosure regression V3: mixed Achilles analyses use the all-person 
     DBI::dbWriteTable(h$conn, "achilles_results", data.frame(analysis_id = c(1L,400L,400L),
       stratum_1 = c(NA,"201820","255573"), stratum_2 = NA_character_, stratum_3 = NA_character_,
       stratum_4 = NA_character_, stratum_5 = NA_character_, count_value = c(40,40-loss,20)), append = TRUE)
-    expect_equal(nrow(.achillesGetResults(h,c(1L,400L))), if(loss %in% 1:2) 0L else 3L)
+    # Since 2.11.3 one request reads one analysis; the reference remains a
+    # second guard for any person-unit row returned with analysis 1.
+    expect_error(.achillesGetResults(h,c(1L,400L)), "One Achilles analysis")
     expect_equal(nrow(.achillesGetResults(h,400L)), 2L)
+    rows <- DBI::dbGetQuery(h$conn, "SELECT analysis_id, stratum_1, stratum_2, stratum_3, stratum_4, stratum_5, count_value FROM achilles_results")
+    expect_equal(nrow(.omopCountRelations(rows, .omopCoreCountContracts()$omopAchillesResultsDS)),
+      if(loss %in% 1:2) 0L else 3L)
   }
 })
 

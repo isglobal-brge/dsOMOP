@@ -4012,6 +4012,8 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
          settings$max_output_columns, ".")
   }
 
+  # Refusals about the result's own columns never echo their names: a kernel
+  # that pivots observed categories into columns would otherwise reveal them.
   declared <- names(contract$columns)
   for (column in names(df)) {
     lower <- tolower(column)
@@ -4021,14 +4023,14 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     if (is_person_key &&
         !(assign && identical(column, "person_id") &&
           identical(semantic, "person_key"))) {
-      fail("person/subject identifier column '", column, "' is forbidden.")
+      fail("a person/subject identifier column is forbidden.")
     }
     if (lower %in% tolower(c(.identifierColumns(), .EPISODE_KEY_COLS())) &&
         !is_person_key) {
-      fail("raw identifier column '", column, "' is forbidden.")
+      fail("a raw identifier column is forbidden.")
     }
     if (.detectSensitiveColumns(column)) {
-      fail("sensitive/free-text column '", column, "' is forbidden.")
+      fail("a sensitive/free-text column is forbidden.")
     }
     values <- df[[column]]
     exact_date_name <- grepl(
@@ -4042,16 +4044,17 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
         as.character(values), perl = TRUE
       ), na.rm = TRUE)
     if (exact_date_name || exact_date_class || exact_date_value) {
-      fail("exact date/datetime column or value '", column, "' is forbidden.")
+      fail("an exact date/datetime column or value is forbidden.")
     }
   }
   extra <- setdiff(names(df), declared)
   missing <- setdiff(declared, names(df))
   if (length(extra) > 0L) {
-    fail("undeclared column(s): ", paste(extra, collapse = ", "), ".")
+    fail("the result has an undeclared column.")
   }
+  # Which declared columns a kernel omitted can depend on the data, too.
   if (length(missing) > 0L) {
-    fail("declared column(s) missing: ", paste(missing, collapse = ", "), ".")
+    fail("a declared column is missing.")
   }
   if (!identical(names(df), declared)) {
     fail("result column order does not match the declared contract.")

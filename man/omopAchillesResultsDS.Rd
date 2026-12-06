@@ -9,19 +9,21 @@ omopAchillesResultsDS(omop_symbol, analysis_ids)
 \arguments{
 \item{omop_symbol}{Character; the OMOP handle symbol}
 
-\item{analysis_ids}{Integer vector; analysis IDs to retrieve}
+\item{analysis_ids}{Integer; the one analysis ID to retrieve}
 }
 \value{
 Data frame with analysis results
 }
 \description{
-Returns count-based Achilles results for the given analysis IDs with
-server-controlled disclosure thresholds. Arbitrary stratum filtering and
+Returns count-based Achilles results for one analysis ID with
+server-controlled disclosure thresholds. One analysis is read per request:
+person-unit analyses nest by definition, and two of them in one result
+would release their difference. Arbitrary stratum filtering and
 client-supplied min_cell_count are intentionally not supported to prevent
 probing attacks and threshold weakening.
 }
 \examples{
 \dontrun{
-results <- omopAchillesResultsDS("omop", c(1L, 2L, 3L))
+results <- omopAchillesResultsDS("omop", 2L)
 }
 }
