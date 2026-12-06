@@ -591,6 +591,13 @@
   unique(tolower(as.character(info$column_name %||% character(0))))
 }
 
+# (total, part) person columns of physical result tables whose difference is the
+# second cell of a two-cell table (persons at risk with and without the outcome).
+.OHDSI_PERSON_PARTITIONS <- list(
+  c("persons_at_risk", "person_outcomes"),
+  c("persons_at_risk_pe", "person_outcomes_pe")
+)
+
 #' Fail-closed distinct-person gate for a pre-computed OHDSI result
 #'
 #' Pre-computed OHDSI result tables hold no \code{person_id}, so the
@@ -657,6 +664,14 @@
   }
   for (col in present_person) for (measure in intersect(count_cols, names(result)))
     keep <- keep & !(result[[col]] == 0 & result[[measure]] > 0)
+  # Persons at risk without the outcome are the second cell of the same table.
+  for (pair in .OHDSI_PERSON_PARTITIONS) {
+    if (all(pair %in% names(result))) {
+      remainder <- suppressWarnings(as.numeric(result[[pair[[1L]]]]) -
+                                      as.numeric(result[[pair[[2L]]]]))
+      keep <- keep & .omopNonzeroSupport(remainder, threshold)
+    }
+  }
   gated <- .omopWholeTable(result, keep)
   released_count_cols <- intersect(unique(c(count_cols, present_person)), names(gated))
 

@@ -187,10 +187,12 @@ omopAnalysisDisclosure <- function(unit = "person", count_cols = character(0),
 #' @return \code{df} with released counts and a reconciled (or NA) ratio column.
 #' @export
 omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
-                                       ratio_col, scale = 1) {
+                                       ratio_col, scale = 1,
+                                       complement = TRUE) {
   .omopAnalysisReconcileRatio(df = df, numerator_col = numerator_col,
                               denominator_col = denominator_col,
-                              ratio_col = ratio_col, scale = scale)
+                              ratio_col = ratio_col, scale = scale,
+                              complement = complement)
 }
 
 # --- Param typing ------------------------------------------------------------
@@ -1398,6 +1400,11 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
     settings <- .omopDisclosureSettings()
 
     thr <- settings$nfilter_tab
+    # Persons at risk without the outcome are the second cell of each stratum's
+    # two-cell table: an unsupported complement withholds the complete result.
+    non_cases <- suppressWarnings(as.numeric(df$persons_at_risk) -
+                                    as.numeric(df$person_outcomes))
+    if (any(!.omopNonzeroSupport(non_cases, thr))) return(df[FALSE, , drop = FALSE])
     suppress <- function(raw) {
       v <- as.numeric(as.numeric(raw))
       v[! .omopNonzeroSupport(as.numeric(raw), thr)] <- NA_real_
@@ -5042,14 +5049,29 @@ omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
 #' @param ratio_col Character; the derived rate/percentage column to recompute.
 #' @param scale Numeric; multiplier for the recomputed ratio (1 for a
 #'   proportion, 100 for a percentage). Default 1.
+#' @param complement Logical; \code{TRUE} (default) when the numerator is a
+#'   subset of the denominator (a share of persons or attempts). The
+#'   complement \code{denominator - numerator} is then the second cell of the
+#'   same two-cell table and must have nonzero support as well, as dsBase's
+#'   \code{tableDS} requires. Use \code{FALSE} only for rates whose numerator
+#'   is not part of the denominator (events per person or per person-time).
 #' @return \code{df} with released counts and a reconciled (or NA) ratio column.
 #' @keywords internal
 .omopAnalysisReconcileRatio <- function(df, numerator_col, denominator_col,
-                                        ratio_col, scale = 1) {
+                                        ratio_col, scale = 1,
+                                        complement = TRUE) {
   if (!is.data.frame(df) || nrow(df) == 0) return(df)
   needed <- c(numerator_col, denominator_col, ratio_col)
   if (!all(needed %in% names(df))) return(df)
 
+  if (isTRUE(complement)) {
+    remainder <- suppressWarnings(as.numeric(df[[denominator_col]]) -
+                                    as.numeric(df[[numerator_col]]))
+    threshold <- .omopDisclosureSettings()$nfilter_tab
+    if (any(!.omopNonzeroSupport(remainder, threshold))) {
+      return(df[FALSE, , drop = FALSE])
+    }
+  }
   df <- .suppressSmallCounts(df, c(numerator_col, denominator_col))
   if (!nrow(df)) return(df)
   num <- as.numeric(df[[numerator_col]])

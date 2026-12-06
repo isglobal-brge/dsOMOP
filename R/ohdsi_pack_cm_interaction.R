@@ -322,6 +322,9 @@
   df$events[is.na(df$events)] <- 0
   # The effect is unidentified without at least one event; bail to NA.
   if (sum(df$events) <= 0) return(na_fit)
+  # dsBase saturation rule on the final design (intercept + arm for Poisson; the
+  # arm coefficient for Cox, whose baseline is conditioned out).
+  if (!.omopModelWithinGlmLimit(if (use_cox) 1L else 2L, nrow(df))) return(na_fit)
 
   fit_res <- tryCatch({
     if (use_cox) {

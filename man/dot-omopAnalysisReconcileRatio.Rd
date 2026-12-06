@@ -9,7 +9,8 @@
   numerator_col,
   denominator_col,
   ratio_col,
-  scale = 1
+  scale = 1,
+  complement = TRUE
 )
 }
 \arguments{
@@ -23,6 +24,13 @@
 
 \item{scale}{Numeric; multiplier for the recomputed ratio (1 for a
 proportion, 100 for a percentage). Default 1.}
+
+\item{complement}{Logical; \code{TRUE} (default) when the numerator is a
+subset of the denominator (a share of persons or attempts). The
+complement \code{denominator - numerator} is then the second cell of the
+same two-cell table and must have nonzero support as well, as dsBase's
+\code{tableDS} requires. Use \code{FALSE} only for rates whose numerator
+is not part of the denominator (events per person or per person-time).}
 }
 \value{
 \code{df} with released counts and a reconciled (or NA) ratio column.

@@ -92,10 +92,6 @@
 #' These default to FALSE (locked). Only the server admin / data controller
 #' can enable them. Analysts cannot request bypass directly.
 #' \describe{
-#'   \item{\code{allow_absolute_dates} (default FALSE)}{Legacy setting retained
-#'     for configuration compatibility. Exact class-2 dates are permitted on
-#'     server-side assignment paths without this option (A-28). Aggregate
-#'     admission and disclosure checks remain unchanged.}
 #'   \item{\code{allow_sensitive_cols} (default FALSE)}{When FALSE, any
 #'     extraction request with \code{block_sensitive = FALSE} is rejected.
 #'     Sensitive columns include source_value fields, free text, provider
@@ -204,8 +200,6 @@
     week_start = "Monday",
     # --- Server-gated opt-out permissions ---
     # These default to FALSE (locked). Server admin must explicitly enable.
-    allow_absolute_dates = as.logical(getOption("dsomop.allow_absolute_dates",
-                                getOption("default.dsomop.allow_absolute_dates", FALSE))),
     allow_sensitive_cols  = as.logical(getOption("dsomop.allow_sensitive_columns",
                                 getOption("default.dsomop.allow_sensitive_columns", FALSE)))
   )
@@ -260,7 +254,7 @@
          "increasing integer lower bounds starting at 0, with every interval ",
          "at least nfilter_age_range years wide.", call. = FALSE)
   }
-  for (name in c("query_strict", "allow_absolute_dates", "allow_sensitive_cols")) {
+  for (name in c("query_strict", "allow_sensitive_cols")) {
     logical_scalar(name)
   }
   tz <- settings$datetime_timezone
@@ -317,6 +311,8 @@
     y <- as.integer(y_num)
     if (sum(y == 1L) < thr || sum(y == 0L) < thr) return(NULL)
   }
+  # Even an intercept-only model needs one parameter within nfilter.glm * n.
+  if (n > 0L && !.omopModelWithinGlmLimit(1L, n)) return(NULL)
   if (NCOL(X) == 0L || n == 0L) return(integer(0))
   X <- as.matrix(X)
   bad <- is.na(X) | !(X == 0 | X == 1)
@@ -340,6 +336,28 @@
   # Intercept plus predictors must stay within nfilter.glm * n.
   max_predictors <- max(floor(settings$nfilter_glm * n) - 1L, 0L)
   utils::head(admitted, max_predictors)
+}
+
+#' dsBase's saturation rule for a fitted model
+#'
+#' \code{glmDS1}/\code{glmDS2} refuse a model whose number of parameters exceeds
+#' \code{nfilter.glm} times its number of observations. Every model fitted in the
+#' server session applies the same rule to its final design before any fitted
+#' value is released: unconditional regressions count the intercept and every
+#' coefficient. A Cox baseline hazard and the case strata of a conditional
+#' (self-controlled) Poisson model are conditioned out rather than estimated as
+#' regression coefficients, as in DataSHIELD's survival models; callers state
+#' their count explicitly.
+#'
+#' @param n_params Number of estimated regression parameters.
+#' @param n_obs Number of observations (rows) of the fitted design.
+#' @return \code{TRUE} when the model may be released.
+#' @keywords internal
+.omopModelWithinGlmLimit <- function(n_params, n_obs) {
+  limit <- .omopDisclosureSettings()$nfilter_glm
+  length(n_params) == 1L && length(n_obs) == 1L &&
+    is.finite(n_params) && is.finite(n_obs) && n_obs > 0 &&
+    n_params <= limit * n_obs
 }
 
 # Fixed public release grids of the fitted-model parameters (2.10.3 P0 spec,

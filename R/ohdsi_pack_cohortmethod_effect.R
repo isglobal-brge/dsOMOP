@@ -167,6 +167,9 @@
   use_cox <- identical(model_type, "cox") &&
     requireNamespace("survival", quietly = TRUE)
   mt <- if (use_cox) "cox" else "poisson"
+  # dsBase saturation rule on the final design: Poisson estimates an intercept and
+  # the arm coefficient; Cox estimates the arm coefficient (baseline conditioned out).
+  if (!.omopModelWithinGlmLimit(if (use_cox) 1L else 2L, nrow(df))) return(na_out(mt))
 
   fit <- tryCatch({
     if (use_cox) {

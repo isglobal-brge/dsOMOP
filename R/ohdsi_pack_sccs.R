@@ -318,7 +318,8 @@
     # where either side is suppressed). The single sanctioned exception for ratios.
     out <- .omopAnalysisReconcileRatio(out, numerator_col = "outcome_events",
                                        denominator_col = "observed_persons",
-                                       ratio_col = "outcome_rate", scale = 1)
+                                       ratio_col = "outcome_rate", scale = 1,
+                                       complement = FALSE)
     rownames(out) <- NULL
     out
   }
@@ -641,11 +642,19 @@
       n_persons   = c(nz(a_num), nz(b_persons), nz(c_persons)),
       statistic   = NA_real_,
       stringsAsFactors = FALSE)
+    # Check A is a share of persons: the non-case persons are the second cell of
+    # its two-cell table and need the same support (dsBase tableDS rule).
+    if (!.omopNonzeroSupport(nz(a_den) - nz(a_num),
+                             .omopDisclosureSettings()$nfilter_tab)) {
+      return(out[FALSE, , drop = FALSE])
+    }
     # Each statistic is numerator/denominator reconciled from RELEASED counts (NA
-    # where either side is suppressed) — the sanctioned ratio exception.
+    # where either side is suppressed) — the sanctioned ratio exception. Checks B
+    # and C are event ratios, not shares, so no complement applies to them.
     out <- .omopAnalysisReconcileRatio(out, numerator_col = "numerator",
                                        denominator_col = "denominator",
-                                       ratio_col = "statistic", scale = 1)
+                                       ratio_col = "statistic", scale = 1,
+                                       complement = FALSE)
     rownames(out) <- NULL
     out
   }
@@ -858,6 +867,10 @@
   if (length(unique(df$exposed)) < 2L) return(na_out(mt))
   if (sum(df$events, na.rm = TRUE) <= 0) return(na_out(mt))
   if (length(unique(df$case_id)) < 2L) return(na_out(mt))
+  # dsBase saturation rule: one estimated regression coefficient (exposure); the
+  # case strata are conditioned out (gnm eliminate; the stratified fallback gives the
+  # identical conditional estimate) and never released.
+  if (!.omopModelWithinGlmLimit(1L, nrow(df))) return(na_out(mt))
   df$case_id <- factor(df$case_id)
 
   fit <- tryCatch({

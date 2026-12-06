@@ -189,6 +189,19 @@
   list(value = numeric, type = "number")
 }
 
+# Released time series use calendar months or coarser periods (the published
+# disclosure contract); exact days and finer instants stay closed. Every break
+# of a date or UTC datetime histogram must start a calendar month, so no cell can
+# be narrower than one month. No setting relaxes this.
+.omopSummaryMonthGrid <- function(on_grid) {
+  if (!all(on_grid)) {
+    stop("Closed: date and datetime histogram breaks must be the first day of a ",
+         "calendar month (00:00:00 UTC); daily or finer time bins are not released.",
+         call. = FALSE)
+  }
+  invisible(TRUE)
+}
+
 .omopSummaryBreaks <- function(value, type, policy) {
   value <- .omopSummarySpecAtomic(value, "breaks")
   if (type == "date") {
@@ -202,6 +215,7 @@
       stop("Date histogram breaks contain an invalid calendar date.",
            call. = FALSE)
     }
+    .omopSummaryMonthGrid(format(parsed, "%d") == "01")
     numeric <- as.numeric(parsed)
     public <- value
   } else if (type == "datetime_utc") {
@@ -217,6 +231,7 @@
       stop("Datetime histogram breaks contain an invalid instant.",
            call. = FALSE)
     }
+    .omopSummaryMonthGrid(format(parsed, "%d %H:%M:%S", tz = "UTC") == "01 00:00:00")
     numeric <- as.numeric(parsed)
     public <- value
   } else {
