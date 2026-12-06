@@ -115,6 +115,7 @@ core <- read.csv('tools/core-disclosure-contracts.csv', stringsAsFactors=FALSE)
 stopifnot(!anyDuplicated(core$item_id))
 desc <- read.dcf('DESCRIPTION')[1,]
 methods <- trimws(strsplit(desc[['AggregateMethods']],',')[[1]])
+assign_methods <- trimws(strsplit(desc[['AssignMethods']],',')[[1]])
 for(id in c(methods,'omopAchillesHeelDS','omopCohortGetDefinitionDS')) {
   files <- list.files('R',pattern='[.]R$',full.names=TRUE)
   found <- Filter(function(f)any(grepl(paste0(id,' <- function'),readLines(f),fixed=TRUE)),files)
@@ -127,6 +128,16 @@ for(id in c(methods,'omopAchillesHeelDS','omopCohortGetDefinitionDS')) {
   add('core',id,id,contract$returns,
     if(closed)'DISCLOSIVE' else 'SAFE',if(closed)'Free text and record totals do not establish person support.' else if(institutional)'Institutional metadata without patient gating; custom fields excluded.' else 'Reviewed core output contract; identifiers and individual values stay server-side.',
     if(closed)'CLOSE: unconditional server and client refusal' else 'RETAIN with the stated dsBase controls',ref,if(closed)'' else eq)
+}
+for(id in assign_methods) {
+  files <- list.files('R',pattern='[.]R$',full.names=TRUE)
+  found <- Filter(function(f)any(grepl(paste0(id,' <- function'),readLines(f),fixed=TRUE)),files)
+  stopifnot(length(found) >= 1L)
+  contract <- core[core$item_id==id, , drop=FALSE]
+  stopifnot(nrow(contract)==1L)
+  add('core',id,id,contract$returns,'SAFE',
+    'Private server-side assignment: nothing is returned to the analyst; subsets and cohorts need nfilter.subset persons, and any later release passes the aggregate gates.',
+    'RETAIN: private assignment only',line(found[1],paste0(id,' <- function')),contract$dsbase_equivalent)
 }
 result <- do.call(rbind,rows)
 stopifnot(!anyDuplicated(paste(result$tool,result[['item id']])),

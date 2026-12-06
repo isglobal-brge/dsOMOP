@@ -25,10 +25,10 @@ layers of disclosure control applied:
   \item \strong{Extreme value exclusion}: \code{min_value} and
     \code{max_value} are never selected from the database. These values
     identify outlier individuals (e.g., "maximum age = 115 years").
-  \item \strong{Row-dropping suppression}: Rows with
-    \code{count_value < nfilter.tab} are dropped entirely. The "no hints"
-    policy means suppressed rows are absent (not NA), preventing
-    subtraction attacks.
+  \item \strong{Whole-table suppression}: if any nonzero count is below
+    \code{nfilter.tab} (record counts also need that many distinct persons),
+    the complete result is withheld, as dsBase's \code{tableDS} does; nothing
+    reveals which cell was small.
   \item \strong{Small-sample summary-stat suppression}: When
     \code{count_value < nfilter_tab}, ALL summary-statistic columns
     (\code{avg_value}, \code{stdev_value} and every percentile) are set to

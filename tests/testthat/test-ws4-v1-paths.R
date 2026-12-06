@@ -62,8 +62,7 @@ test_that("F-25: assigned wide outputs return requested birth components; class 
     expect_false("birth_datetime" %in% names(res$p))
   })
   # ... and the controller's absolute-date policy releases it like any date
-  withr::with_options(list(nfilter.subset = 3, dsomop.default_date_handling = "absolute",
-                           dsomop.allow_absolute_dates = TRUE), {
+  withr::with_options(list(nfilter.subset = 3, dsomop.default_date_handling = "absolute"), {
     res <- .planExecute(h, plan(cols), list(p = "p_df"))
     expect_true(all(c("year_of_birth", "month_of_birth", "day_of_birth", "birth_datetime") %in%
                       names(res$p)))

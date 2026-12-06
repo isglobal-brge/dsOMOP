@@ -286,7 +286,6 @@ test_that("A-26 public memory and staged v1 membership preserve baseline parity 
 })
 
 test_that("A-26 labels preserve dates, empty behavior, warning provenance and native absence", {
-  withr::local_options(list(dsomop.allow_absolute_dates = TRUE))
   for (vendor in names(.ws7f_member_dbs)) local({
     h <- .ws7f_member_dbs[[vendor]]$handle
     supplied <- .ws7f_member_roster(h, TRUE)

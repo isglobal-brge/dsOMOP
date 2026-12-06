@@ -52,7 +52,7 @@ shc_handle <- function(n_persons = 40) {
   h
 }
 
-shc_opts <- function(dist = 10) {
+shc_opts <- function() {
   list(nfilter.subset = 3, nfilter.tab = 3)
 }
 
@@ -204,7 +204,7 @@ test_that("simplicity: bare-name + client mapping equals the full-id continuous 
   cl <- asNamespace("dsOMOPClient")
 
   h <- shc_handle(); on.exit(cleanup_handle(h))
-  withr::with_options(shc_opts(dist = 10), {
+  withr::with_options(shc_opts(), {
     ct <- shc_diabetes(h)
     full <- .omopAnalysisRun(h, "dsomop:fe.continuous",
                              params = list(metric = "measurement_value",

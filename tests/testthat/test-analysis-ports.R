@@ -45,8 +45,8 @@ DIAG_IDS <- c(
 
 # Strong disclosure options used throughout (note the CORRECT dsOMOP-namespaced
 # option name nfilter.tab; nfilter.tab alone is a no-op).
-ports_opts <- function(dist = 10) {
-  list(nfilter.subset = 3, nfilter.tab = 3)
+ports_opts <- function(tab = 3) {
+  list(nfilter.subset = 3, nfilter.tab = tab)
 }
 
 # A scoped diabetes cohort (condition source -> carries cohort_end_date).
@@ -103,7 +103,7 @@ test_that("(b) record/person diagnostics run on the diabetes cohort", {
     ct <- ports_diabetes_cohort(h)
 
     # index_event_breakdown: the index events are the diabetes diagnoses; one
-    # concept row (201820), exact subject/record counts (6 -> floor band 5).
+    # concept row (201820), exact subject/record counts (6).
     ieb <- .omopAnalysisRun(h, "dsomop:cohortdx.index_event_breakdown", scope = ct)
     expect_equal(nrow(ieb), 1L)
     expect_equal(ieb$concept_id, 201820)
@@ -133,7 +133,7 @@ test_that("(b) dist diagnostics return a single summarised row (>= nfilter_tab)"
     "SELECT person_id AS subject_id, '2020-01-01' AS cohort_start_date, ",
     "'2024-12-31' AS cohort_end_date FROM person"))
   register_test_temp(h, "dsomop_ports_dist")
-  withr::with_options(ports_opts(dist = 10), {
+  withr::with_options(ports_opts(), {
     td <- .omopAnalysisRun(h, "dsomop:cohortdx.time_distribution",
                            params = list(metric = "time_in_cohort"),
                            scope = "dsomop_ports_dist")
@@ -224,7 +224,7 @@ test_that("(c) incidence.rate suppresses a small-cell stratum but keeps a big on
   males <- g$person_id[g$gender_concept_id == 8507]
   females <- g$person_id[g$gender_concept_id == 8532]
   # >= 5 male outcome-persons (survives), exactly 2 female outcome-persons
-  # (numerator 2 -> floor band 0 -> stratum dropped).
+  # (numerator 2 < nfilter.tab -> the complete table is withheld).
   out_pids <- c(utils::head(males, 8), utils::head(females, 2))
   cid <- 2000L
   for (pid in out_pids) {
@@ -245,30 +245,35 @@ test_that("(c) incidence.rate suppresses a small-cell stratum but keeps a big on
   })
 })
 
-test_that("(c) dist diagnostics strip min/max and mask stats below nfilter_tab", {
+test_that("(c) dist diagnostics strip min/max; their statistics need nfilter.tab persons", {
   h <- ports_handle()
   on.exit(cleanup_handle(h))
   ct <- NULL
-  withr::with_options(ports_opts(dist = 10), {
-    ct <- ports_diabetes_cohort(h)   # 6 persons -> exact count_value 5 < 10
+  withr::with_options(ports_opts(tab = 3), {
+    ct <- ports_diabetes_cohort(h)   # 6 persons >= nfilter.tab 3: released
     td <- .omopAnalysisRun(h, "dsomop:cohortdx.time_distribution",
                            params = list(metric = "time_in_cohort"), scope = ct)
     # No min/max columns are ever released.
     expect_false(any(grepl("^min_value$|^max_value$|^minValue$|^maxValue$",
                            names(td))))
-    if (nrow(td) > 0) {
-      # count_value (6 -> band 5) < nfilter_tab (10) -> every summary stat NA.
-      expect_true(is.finite(td$median_value))
-      expect_true(is.finite(td$avg_value))
-      expect_true(is.finite(td$p90_value))
-    }
+    expect_gt(nrow(td), 0L)
+    expect_true(is.finite(td$median_value))
+    expect_true(is.finite(td$avg_value))
+    expect_true(is.finite(td$p90_value))
     fu <- .omopAnalysisRun(h, "dsomop:cm.followup_distribution", scope = ct)
     # Follow-up never even computes min/max (0%/100% ARE min/max).
     expect_false(any(grepl("min_value|max_value", names(fu))))
-    if (nrow(fu) > 0) {
-      expect_true(all(c("p10_value", "median_value", "p90_value") %in% names(fu)))
-      expect_true(is.finite(fu$median_value))
-    }
+    expect_gt(nrow(fu), 0L)
+    expect_true(all(c("p10_value", "median_value", "p90_value") %in% names(fu)))
+    expect_true(is.finite(fu$median_value))
+  })
+  # The same six persons are below nfilter.tab = 10: nothing is released.
+  withr::with_options(ports_opts(tab = 10), {
+    td10 <- .omopAnalysisRun(h, "dsomop:cohortdx.time_distribution",
+                             params = list(metric = "time_in_cohort"), scope = ct)
+    expect_equal(nrow(td10), 0L)
+    fu10 <- .omopAnalysisRun(h, "dsomop:cm.followup_distribution", scope = ct)
+    expect_equal(nrow(fu10), 0L)
   })
 })
 
@@ -287,7 +292,7 @@ test_that("(c) visit_context drops a sub-threshold visit-concept stratum", {
     "'1970-01-01', '2099-12-31')"))
   DBI::dbExecute(h$conn, "DELETE FROM visit_occurrence")
   # 20 persons with a common Inpatient (9201) visit ON index (survives); 2 with a
-  # rare ER (9203) visit (2 subjects -> floor band 0 -> dropped).
+  # rare ER (9203) visit (2 subjects < nfilter.tab -> withheld).
   vid <- 3000L
   for (pid in 1:20) {
     vid <- vid + 1L
@@ -442,7 +447,7 @@ test_that("TAR diagnostics use synthesized cohort ends for point events", {
   # keeps downstream episode handling uniform.
   h <- ports_handle()
   on.exit(cleanup_handle(h))
-  withr::with_options(ports_opts(dist = 10), {
+  withr::with_options(ports_opts(), {
     ctm <- .cohortCreate(h, list(type = "measurement", concept_set = c(3025315)),
                          mode = "temporary", cohort_id = 5)
     expect_true("cohort_end_date" %in% DBI::dbListFields(h$conn, ctm))

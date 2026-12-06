@@ -793,57 +793,6 @@
     result <- .executeQuery(handle, sql)
     return(result)
   }
-
-  # Aggregate mode: execute + apply SDC
-  result <- .executeQuery(handle, sql)
-
-  if (nrow(result) == 0) return(result)
-
-  # Apply disclosure controls
-  settings <- .omopDisclosureSettings()
-
-  # Determine sensitive fields
-  sensitive <- q$sensitive_fields
-  if (length(sensitive) == 0) {
-    # Auto-detect from classifier
-    cl <- .ql_classify(q$sql, q$mode)
-    sensitive <- cl$sensitive_fields_detected
-  }
-
-  # Suppress small counts by dropping rows with any sensitive column below threshold
-  sensitive_matched <- character(0)
-  for (field in sensitive) {
-    field_lower <- tolower(field)
-    matching_col <- intersect(field_lower, tolower(names(result)))
-    if (length(matching_col) > 0) {
-      col_idx <- which(tolower(names(result)) == matching_col[1])
-      sensitive_matched <- c(sensitive_matched, names(result)[col_idx[1]])
-    }
-  }
-  if (length(sensitive_matched) > 0) {
-    result <- .suppressSmallCounts(result, sensitive_matched)
-  }
-
-  # Every curated count query requires a person basis. A missing basis
-  # refuses; an unsupported nonzero count withholds the complete table.
-  person_cols <- grep("(^|_)(n_persons|num_persons|n_total|n_deaths|person_id)$",
-                      names(result), ignore.case = TRUE, value = TRUE)
-  if (length(person_cols) > 0) {
-    result <- .suppressSmallCounts(result, person_cols)
-  } else {
-    stop("Disclosive: query '", query_id, "' returns no identifiable ",
-         "person-count column to gate on (strict mode).", call. = FALSE)
-  }
-
-  # Cap rows to prevent long-tail disclosure
-  max_rows <- 5000L
-  if (nrow(result) > max_rows) {
-    result <- result[seq_len(max_rows), , drop = FALSE]
-    attr(result, "truncated") <- TRUE
-    attr(result, "total_rows") <- nrow(result)
-  }
-
-  result
 }
 
 # --- SDC Helpers -------------------------------------------------------------
@@ -944,16 +893,3 @@
   val_str
 }
 
-#' Suppress counts below threshold by dropping rows
-#'
-#' @param df Data frame
-#' @param sensitive_cols Character vector; column names to check
-#' @param threshold Numeric; minimum count threshold
-#' @return Data frame with disclosive rows removed
-#' @keywords internal
-.query_suppress_sensitive <- function(df, sensitive_cols, threshold = NULL) {
-  if (is.null(threshold)) {
-    threshold <- .omopDisclosureSettings()$nfilter_tab
-  }
-  .suppressSmallCounts(df, sensitive_cols)
-}

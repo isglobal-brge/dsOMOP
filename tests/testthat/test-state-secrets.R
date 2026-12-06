@@ -284,12 +284,15 @@ test_that("an injected root is validated but never copied to state", {
   withr::local_options(list(
     dsomop.pseudonym_root = NULL, dsomop.pseudonym_key = NULL))
 
-  expect_identical(.bootstrapDsomopSecrets(), "injected")
+  contract <- .resolvePersonKeyContract("omop:injected-root-test")
+  expect_identical(contract$provider, "injected")
+  expect_length(contract$key, 32L)
   expect_false(file.exists(file.path(state, "secrets", "pseudonym_root")))
 })
 
 test_that("per-resource-only injection does not require writable state", {
-  rid <- paste(rep("a", 32L), collapse = "")
+  identity <- "omop:scoped-key-test"
+  rid <- substr(as.character(openssl::sha256(charToRaw(identity))), 1L, 32L)
   scoped <- paste(rep("cd", 32L), collapse = "")
   environment <- c(scoped)
   names(environment) <- paste0("DSOMOP_PSEUDONYM_KEY_", rid)
@@ -300,7 +303,8 @@ test_that("per-resource-only injection does not require writable state", {
   withr::local_options(list(
     dsomop.pseudonym_root = NULL, dsomop.pseudonym_key = NULL))
 
-  expect_identical(.bootstrapDsomopSecrets(), "scoped_injected")
+  withr::local_envvar(c(DSOMOP_STATE_DIR = file.path(tempdir(), "dsomop-no-state", "missing")))
+  expect_identical(.resolvePersonKeyContract(identity)$provider, "scoped")
 })
 
 test_that("a legacy per-resource file remains authoritative", {

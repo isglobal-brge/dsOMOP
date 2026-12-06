@@ -383,10 +383,10 @@
 #'   \item \strong{Extreme value exclusion}: \code{min_value} and
 #'     \code{max_value} are never selected from the database. These values
 #'     identify outlier individuals (e.g., "maximum age = 115 years").
-#'   \item \strong{Row-dropping suppression}: Rows with
-#'     \code{count_value < nfilter.tab} are dropped entirely. The "no hints"
-#'     policy means suppressed rows are absent (not NA), preventing
-#'     subtraction attacks.
+#'   \item \strong{Whole-table suppression}: if any nonzero count is below
+#'     \code{nfilter.tab} (record counts also need that many distinct persons),
+#'     the complete result is withheld, as dsBase's \code{tableDS} does; nothing
+#'     reveals which cell was small.
 #'   \item \strong{Small-sample summary-stat suppression}: When
 #'     \code{count_value < nfilter_tab}, ALL summary-statistic columns
 #'     (\code{avg_value}, \code{stdev_value} and every percentile) are set to
@@ -465,69 +465,3 @@
   found
 }
 
-#' Query distinct analysis_ids from achilles_results
-#'
-#' Scans both achilles_results and achilles_results_dist tables to discover
-#' which analysis IDs have been populated.
-#'
-#' @param handle CDM handle object.
-#' @return Sorted integer vector of unique analysis IDs found in the database.
-#' @keywords internal
-.achillesDiscoverIds <- function(handle) {
-  bp <- .buildBlueprint(handle)
-  ids <- integer(0)
-  for (tbl in c("achilles_results", "achilles_results_dist")) {
-    if (tbl %in% bp$tables$table_name[bp$tables$present_in_db]) {
-      qualified <- .qualifyTable(handle, tbl,
-                                  .resolveResultsSchema(handle))
-      sql <- paste0("SELECT DISTINCT analysis_id FROM ", qualified)
-      res <- tryCatch(.executeQuery(handle, sql), error = function(e) NULL)
-      if (!is.null(res)) ids <- c(ids, as.integer(res$analysis_id))
-    }
-  }
-  sort(unique(ids))
-}
-
-#' Classify analysis domain from analysis_id range
-#'
-#' Maps Achilles analysis IDs to their OMOP CDM domain based on the standard
-#' numbering convention (e.g., 0-99 = person, 100-199 = observation_period).
-#'
-#' @param analysis_ids Integer vector of Achilles analysis IDs to classify.
-#' @return Character vector of domain names, one per input ID.
-#' @keywords internal
-.achillesAnalysisDomain <- function(analysis_ids) {
-  vapply(analysis_ids, function(id) {
-    if (id < 100) return("person")
-    if (id < 200) return("observation_period")
-    if (id < 300) return("visit")
-    if (id < 400) return("provider")
-    if (id < 500) return("condition")
-    if (id < 600) return("death")
-    if (id < 700) return("procedure")
-    if (id < 800) return("drug")
-    if (id < 900) return("observation")
-    if (id < 1000) return("location")
-    if (id < 1100) return("care_site")
-    if (id < 1800) return("other")
-    if (id < 1900) return("measurement")
-    if (id < 2000) return("cohort")
-    if (id < 2200) return("device")
-    "other"
-  }, character(1))
-}
-
-#' Determine result table from analysis_id
-#'
-#' Identifies whether each analysis ID stores results in achilles_results
-#' or achilles_results_dist based on the Achilles suffix convention.
-#'
-#' @param analysis_ids Integer vector of Achilles analysis IDs.
-#' @return Character vector of table names ("achilles_results" or
-#'   "achilles_results_dist").
-#' @keywords internal
-.achillesAnalysisResultTable <- function(analysis_ids) {
-  # Distribution analyses (by Achilles convention): xx03, xx04, xx07, xx08
-  dist_suffix <- analysis_ids %% 100
-  ifelse(dist_suffix %in% c(3L, 4L, 7L, 8L), "achilles_results_dist", "achilles_results")
-}

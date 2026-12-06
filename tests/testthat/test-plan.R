@@ -1462,8 +1462,7 @@ test_that("plan execute passes temporal and date_handling to extraction", {
   )
   class(plan) <- c("omop_plan", "list")
 
-  withr::with_options(list(nfilter.subset = 3,
-                           dsomop.allow_absolute_dates = TRUE), {
+  withr::with_options(list(nfilter.subset = 3), {
     result <- .planExecute(handle, plan, list(conditions = "cond_df"))
     expect_true(is.list(result))
     expect_true("conditions" %in% names(result))
@@ -1495,7 +1494,6 @@ test_that("A-28 plan assignment permits exact class-2 dates without an owner opt
   class(plan) <- c("omop_plan", "list")
 
   withr::with_options(list(nfilter.subset = 3,
-                           dsomop.allow_absolute_dates = FALSE,
                            dsomop.query_strict = TRUE), {
     result <- .planExecute(handle, plan, list(conditions = "cond_df"))$conditions
     expect_true(is.data.frame(result))

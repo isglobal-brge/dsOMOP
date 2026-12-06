@@ -159,7 +159,9 @@ test_that("the validator reports what fails, with instance pointers", {
   res <- dsOMOP:::.jsonSchemaValidate(plan, inst)
   expect_false(res$valid)
   expect_true(any(grepl("^/outputs/baseline: unknown property roster", res$errors)))
-  expect_error(dsOMOP:::.jsonSchemaAssert(inst, "plan-v2"), "Invalid plan")
+  # The live plan boundary rejects the same instance and names its pointer.
+  expect_error(dsOMOP:::.irValidateWire(inst),
+               "plan does not validate against plan-v2\\.json: .*/outputs/baseline: unknown property roster")
   expect_error(dsOMOP:::.jsonSchemaValidate(list(type = "string", patternProperties = list()), "x"), "Unsupported JSON Schema keyword")
   # RFC 6901 escape order: ~1 then ~0
   root <- list(`$defs` = list(`a/b` = list(type = "string"), `a~b` = list(type = "integer")))

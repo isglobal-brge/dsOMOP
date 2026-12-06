@@ -16,6 +16,13 @@ threshold suppresses the **whole requested table or stratum**, including its
 margins and derived ratios. Zero cells remain zero. A missing or unverifiable
 person basis cannot authorize a result. Limits, ranking and output projections
 are applied after these checks. Counts that pass are exact. Rates use admitted numerators and denominators.
+A share of persons (persons with an outcome among persons at risk, a percentage of
+a cohort, attempts that succeeded) is a two-cell table: the complement
+`denominator - numerator` needs the same support, otherwise the whole result is
+withheld, as `dsBase::tableDS` withholds a table with one small cell. Event rates
+per person or per person-time are not partitions and keep the count rules above.
+Time series use calendar months or coarser periods: date and UTC datetime histogram
+breaks must start a calendar month, so exact days and instants are never cells.
 
 Means and sample SDs require the dsBase minimum support. The item definition states its value unit and any within-person reducer;
 record-based statistics also require a distinct-person support basis. Quantiles call
@@ -40,8 +47,13 @@ rule and account for omitted values. Masked histograms are site-specific.
 Categorical outputs retain `nfilter.levels.max` (40),
 `nfilter.levels.density` (0.33), `nfilter.string` (80) and
 `nfilter.stringShort` (20). Native model outputs retain their input population,
-parameter-density (`nfilter.glm`, 0.33) and event-support checks. Imported model
-internals without those verifiable bases are closed.
+parameter-density (`nfilter.glm`, 0.33) and event-support checks. Every model fitted
+in the server session applies dsBase's saturation rule to its final design before any
+estimate leaves it: the number of estimated regression parameters (intercept
+included) may not exceed `nfilter.glm` times the number of observations. A Cox
+baseline hazard and the case strata of a self-controlled conditional Poisson model are
+conditioned out, as in DataSHIELD's survival models, and are not released. Imported
+model internals without those verifiable bases are closed.
 
 ## Rigid admission
 
@@ -73,7 +85,10 @@ checks each patient component against `nfilter.subset`, tokenises identifiers
 and commits complete families atomically. Staging and federation rollback retain
 their existing contract. Class-1 text and identifier protections remain in force.
 An assigned object is subsequently summarised only through an admitted aggregate
-or dsBase method. The pseudonymisation key, provider, epoch and existing tokens
+or dsBase method. `dsomop.allow_sensitive_columns` (default FALSE) only lets a
+custodian admit source values, free text, provider identifiers or geography into
+assigned tables, the same choice as exposing a variable in an Opal table; every
+release from them still passes the aggregate rules above. The pseudonymisation key, provider, epoch and existing tokens
 are unchanged; retain their persistent storage when upgrading.
 
 ## Data quality and institutional metadata

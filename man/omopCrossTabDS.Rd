@@ -50,9 +50,10 @@ For a plain call: a named list with the NA-masked \code{counts}
 }
 \description{
 Cross-tabulates two categorical columns of an OMOP table, counting distinct
-persons (default) or records, and returns a contingency table protected by
-primary small-cell suppression PLUS iterative complementary suppression to a
-fixpoint. Exact margins are NEVER returned (omitted by default, or released via
+persons (default) or records, and returns a contingency table under dsBase's
+whole-table rule: if any nonzero cell is below \code{nfilter.tab}, the complete
+table is withheld, so no margin can give a suppressed cell back. Exact margins are
+NEVER returned (omitted by default, or released via
 \code{include_margins = TRUE}). Both axes must pass the dimension gate and the
 scoped population must pass the minimum-persons gate.
 

@@ -401,7 +401,6 @@ test_that("membership, dictionary, joined and date handling", {
     .ws7_close(run)
   }
   # A-28: assignment permits exact class-2 dates without an owner option.
-  withr::local_options(list(dsomop.allow_absolute_dates = FALSE))
   for (mode in c("remove", "binned", "absolute")) {
     p <- .ws7_scenario_plan(vars["dd"], output = list(columns = list("dd"), options = list(
       date_handling = if (mode == "binned") list(mode = mode, bin_width = "year") else list(mode = mode))))

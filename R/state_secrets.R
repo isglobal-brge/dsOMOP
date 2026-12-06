@@ -706,37 +706,6 @@
   )
 }
 
-.bootstrapDsomopSecrets <- function() {
-  settings <- .dsomopPseudonymSettings()
-  if (identical(settings$provider, "injected")) {
-    .dsomopSecretSettingValue(settings$root)
-    return(invisible("injected"))
-  }
-  if (identical(settings$provider, "scoped")) {
-    return(invisible("scoped_injected"))
-  }
-
-  # Compatibility mode retains the historical resolution order. Explicit
-  # providers above are strict and reject mixed configurations.
-  if (identical(settings$provider, "auto")) {
-    if (settings$root$present) {
-      .dsomopSecretSettingValue(settings$root)
-      return(invisible("injected"))
-    }
-    if (settings$legacy$present) {
-      .dsomopSecretSettingValue(settings$legacy)
-      return(invisible("injected"))
-    }
-    if (length(settings$scoped) > 0L) {
-      return(invisible("scoped_injected"))
-    }
-  }
-
-  .ensureDsomopSecret(
-    "pseudonym_root", require_existing = settings$require_existing)
-  invisible("persistent_file")
-}
-
 # Upgrade migration: unlink the obsolete file without opening it or creating
 # its parent directory. Never recurse and never follow a directory symlink.
 .dsomopRemoveObsoleteState <- function() {

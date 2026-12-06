@@ -627,7 +627,7 @@ test_that("date handling fails closed for unsafe or incomplete specifications", 
     .normalizeDateHandling(list(mode = "binned", bin_width = "day")),
     "year, month, or week"
   )
-  withr::with_options(list(dsomop.allow_absolute_dates = FALSE), {
+  local({
     # A-28 corrects assignment: explicitly disjoint columns retain exact Dates.
     out <- .applyDateHandling(df,
       list(mode = "remove", date_columns = "condition_start_date"))

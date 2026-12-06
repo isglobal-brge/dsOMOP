@@ -334,39 +334,6 @@ test_that("blueprint discovers Achilles tables", {
   expect_true(isTRUE(handle$has_achilles))
 })
 
-test_that("achillesAnalysisDomain classifies by ID range", {
-  expect_equal(.achillesAnalysisDomain(1L), "person")
-  expect_equal(.achillesAnalysisDomain(101L), "observation_period")
-  expect_equal(.achillesAnalysisDomain(200L), "visit")
-  expect_equal(.achillesAnalysisDomain(400L), "condition")
-  expect_equal(.achillesAnalysisDomain(600L), "procedure")
-  expect_equal(.achillesAnalysisDomain(700L), "drug")
-  expect_equal(.achillesAnalysisDomain(800L), "observation")
-  expect_equal(.achillesAnalysisDomain(1800L), "measurement")
-  expect_equal(.achillesAnalysisDomain(2100L), "device")
-})
-
-test_that("achillesAnalysisResultTable classifies correctly", {
-  expect_equal(.achillesAnalysisResultTable(0L), "achilles_results")
-  expect_equal(.achillesAnalysisResultTable(1L), "achilles_results")
-  expect_equal(.achillesAnalysisResultTable(3L), "achilles_results_dist")
-  expect_equal(.achillesAnalysisResultTable(103L), "achilles_results_dist")
-  expect_equal(.achillesAnalysisResultTable(404L), "achilles_results_dist")
-  expect_equal(.achillesAnalysisResultTable(400L), "achilles_results")
-})
-
-test_that("achillesDiscoverIds returns analysis IDs from DB", {
-  handle <- create_test_handle()
-  on.exit(cleanup_handle(handle))
-  .buildBlueprint(handle)
-
-  ids <- .achillesDiscoverIds(handle)
-  expect_true(length(ids) > 0)
-  expect_true(1L %in% ids)
-  expect_true(400L %in% ids)
-  expect_true(103L %in% ids)  # from achilles_results_dist
-})
-
 test_that("achillesDiscoverCatalog returns catalog from achilles_analysis table", {
   handle <- create_test_handle()
   on.exit(cleanup_handle(handle))

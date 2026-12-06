@@ -714,13 +714,11 @@ test_that("A-28 cohort_membership assignment permits exact dates without an owne
   class(plan) <- c("omop_plan", "list")
 
   withr::with_options(list(nfilter.subset = 3,
-                           dsomop.allow_absolute_dates = FALSE,
                            dsomop.query_strict = TRUE), {
     result <- .planExecute(handle, plan, list(cm = "cm_df"))$cm
     expect_true(all(c("cohort_start_date", "cohort_end_date") %in% names(result)))
   })
   withr::with_options(list(nfilter.subset = 3,
-                           dsomop.allow_absolute_dates = TRUE,
                            dsomop.query_strict = TRUE), {
     result <- .planExecute(handle, plan, list(cm = "cm_df"))$cm
     expect_true(all(c("cohort_start_date", "cohort_end_date") %in%

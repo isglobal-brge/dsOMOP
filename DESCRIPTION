@@ -149,7 +149,6 @@ Options:
     dsomop.max_analysis_scope_tables=8,
     dsomop.max_temp_tables_per_handle=256,
     dsomop.datetime_timezone="UTC",
-    dsomop.allow_absolute_dates=FALSE,
     dsomop.allow_sensitive_columns=FALSE,
     dsomop.dqd=TRUE,
     dsomop.query_strict=TRUE,

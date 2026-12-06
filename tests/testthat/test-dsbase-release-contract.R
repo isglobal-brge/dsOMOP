@@ -2,7 +2,7 @@ test_that("every closed catalogue item refuses regardless of server policy metad
   withr::local_options(list(nfilter.tab = 0, nfilter.subset = 0,
     nfilter.levels.max = 1000000, nfilter.levels.density = 1,
     dsomop.query_strict = FALSE, default.dsomop.query_strict = FALSE,
-    dsomop.allow_sensitive_columns = TRUE, dsomop.allow_absolute_dates = TRUE))
+    dsomop.allow_sensitive_columns = TRUE))
   h <- create_test_handle(40)
   on.exit(cleanup_handle(h))
   registry <- suppressWarnings(.omopAnalysisRegistry(h))

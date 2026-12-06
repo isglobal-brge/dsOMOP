@@ -573,53 +573,6 @@ test_that("allowlist classes are explicit and blocked entries stay blocked", {
 
 # --- SDC Suppression ---------------------------------------------------------
 
-test_that(".query_suppress_sensitive: a small cell withholds the complete table", {
-  withr::with_options(list(nfilter.tab = 3), {
-    df <- data.frame(
-      concept = c("A", "B", "C", "D"),
-      n_persons = c(1, 2, 5, 10),
-      n_records = c(2, 1, 8, 15),
-      stringsAsFactors = FALSE
-    )
-
-    result <- dsOMOP:::.query_suppress_sensitive(
-      df, c("n_persons", "n_records"), threshold = 3
-    )
-
-    expect_equal(nrow(result), 0L)
-    supported <- df[3:4, ]
-    result <- dsOMOP:::.query_suppress_sensitive(
-      supported, c("n_persons", "n_records"), threshold = 3)
-    expect_equal(result$concept, c("C", "D"))
-    expect_equal(result$n_persons, c(5, 10))
-    expect_equal(result$n_records, c(8, 15))
-  })
-})
-
-test_that(".query_suppress_sensitive: handles missing columns gracefully", {
-  df <- data.frame(x = 1:3, y = 4:6, stringsAsFactors = FALSE)
-
-  result <- dsOMOP:::.query_suppress_sensitive(
-    df, c("nonexistent_col"), threshold = 3
-  )
-
-  expect_equal(result, df)
-})
-
-test_that(".query_suppress_sensitive: an unverifiable count withholds the complete table", {
-  df <- data.frame(
-    concept = c("A", "B"),
-    n_persons = c(NA_real_, 5),
-    stringsAsFactors = FALSE
-  )
-
-  result <- dsOMOP:::.query_suppress_sensitive(
-    df, "n_persons", threshold = 3
-  )
-
-  expect_equal(nrow(result), 0L)
-})
-
 # --- SQL Injection Prevention ------------------------------------------------
 
 test_that(".sanitizeQueryParam: accepts valid numeric values (no template)", {

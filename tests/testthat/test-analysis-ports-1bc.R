@@ -163,7 +163,7 @@ test_that("(b) fe.table1 runs on the diabetes cohort (mixed person/dist rows)", 
     expect_true(all(c("characteristic", "level", "unit", "sum_value") %in%
                     names(df)))
     expect_true(all(df$unit %in% c("person", "dist")))
-    # All gender persons are in one band; every released person count is released.
+    # Every gender stratum has supported persons, so every person count is released.
     expect_true(all(df$sum_value == floor(df$sum_value) | is.na(df$sum_value)))
     expect_false(any(grepl("_source_value$", names(df))))
     # No raw min/max ever leaves the dist rows.

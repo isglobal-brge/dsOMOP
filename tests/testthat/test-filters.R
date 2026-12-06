@@ -347,8 +347,7 @@ test_that("plan execute applies a per-variable filter + time_window together", {
   class(plan) <- c("omop_plan", "list")
 
   withr::with_options(
-    list(nfilter.subset = 3, dsomop.default_date_handling = "absolute",
-         dsomop.allow_absolute_dates = TRUE), {
+    list(nfilter.subset = 3, dsomop.default_date_handling = "absolute"), {
     plan$outputs$bw$filters$custom <- .test_value_bin_leaf(
       .test_issue_safe_bins(
         handle, c(0, 60, 1000), concept_id = 3025315L),
