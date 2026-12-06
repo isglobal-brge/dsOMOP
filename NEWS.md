@@ -1,5 +1,7 @@
-# dsOMOP 2.11.1
+# dsOMOP 2.11.2
 
+- Completes the 2.11.1 disclosure fixes with a structural check found by an
+  independent verification. Upgrade from 2.11.0 or 2.11.1.
 - Actual numeric return fields must match reviewed schemas across catalogue,
   native, physical and core aggregates. Every registered core method is checked
   at package load and at return; undeclared counts or ratios fail closed.
@@ -12,6 +14,8 @@
   now fail at execution when their calendar levels would be published.
 - Adds disclosure regression tests and mutation checks for these paths and for
   binary-rate, missingness, drilldown, subgroup complements and distinct-day counts.
+
+# dsOMOP 2.11.1
 
 - Disclosure regression fixes declare person-count partitions, step sequences
   and reference totals centrally. Unsupported differences withhold the whole

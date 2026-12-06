@@ -1,4 +1,4 @@
-# Disclosure control in 2.11.1
+# Disclosure control in 2.11.2
 
 The analyst release standard is dsBase/DataSHIELD. Every community analysis,
 query template, imported result table and core aggregate has an explicit entry
@@ -157,7 +157,7 @@ metadata. Free text is capped by `nfilter.string`; there is no patient gate.
 
 ## Federation and migration
 
-Upgrade both packages together to 2.11.1 and regenerate the profile from
+Upgrade both packages together to 2.11.2 and regenerate the profile from
 DESCRIPTION. The package is pure R. Its first load removes the obsolete secret
 file from an existing state directory; it never creates that file. Keep the
 pseudonymisation key and the persistent state directory.
