@@ -54,4 +54,3 @@ test_that("D41 survival date covariates and endpoints preserve relative times", 
   p$outputs$o<-list(rows="t",format="sparse",columns=list("age"),options=list(sources=list(list(event="dx")),analyses=list("binary")))
   expect_error(.ws7_scenario_run(h,p),"no roster date-variable slot")
 })
-

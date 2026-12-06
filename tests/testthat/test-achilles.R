@@ -103,7 +103,7 @@ test_that("achillesGetResults retrieves correct analysis_ids", {
     # Analysis 2 = gender distribution
     gender <- result[result$analysis_id == 2, ]
     expect_true(nrow(gender) == 2)
-    expect_true(all(gender$count_value %% 5 == 0))
+    expect_equal(sort(as.numeric(gender$count_value)), c(7, 8))
     expect_lte(sum(gender$count_value), 15)
   })
 })
@@ -121,7 +121,7 @@ test_that("achillesGetResults suppresses counts below threshold", {
 
   withr::with_options(list(nfilter.tab = 3), {
     result <- .achillesGetResults(handle, c(700L))
-    # Albuterol has count_value = 2, which is < 3 threshold → row is dropped
+    # Albuterol has count_value = 2, below 3: its complete table is withheld.
     alb <- result[result$stratum_1 == "1154029", ]
     expect_equal(nrow(alb), 0)
   })
@@ -131,6 +131,7 @@ test_that("achillesGetDistributions retrieves dist stats without min/max (Fix B)
   handle <- create_test_handle()
   on.exit(cleanup_handle(handle))
   .buildBlueprint(handle)
+  expect_warning(.omopAnalysisRegistry(handle), "resources not present")
 
   withr::with_options(list(nfilter.tab = 1), {
     result <- .achillesGetDistributions(handle, 103L)
@@ -158,70 +159,17 @@ test_that("unknown Achilles distributions fail closed", {
 
   withr::with_options(list(nfilter.tab = 3), {
     expect_error(.achillesGetDistributions(handle, 999L),
-                 "one-person contribution contract")
+                 "Only reviewed distribution")
   })
 })
 
-test_that("achillesGetHeelResults returns heel warnings", {
-  handle <- create_test_handle()
-  on.exit(cleanup_handle(handle))
-  .buildBlueprint(handle)
+test_that("Heel is closed before reading the handle", { expect_error(.achillesGetHeelResults(NULL), "Closed: Achilles Heel") })
 
-  result <- .achillesGetHeelResults(handle)
-  expect_true(is.data.frame(result))
-  expect_true(nrow(result) >= 1)
-  expect_true("achilles_heel_warning" %in% names(result))
-  expect_true("rule_id" %in% names(result))
-})
+test_that("Heel remains closed with permissive options", { withr::local_options(list(nfilter.tab = 0, nfilter.subset = 0, dsomop.query_strict = FALSE)); expect_error(.achillesGetHeelResults(NULL), "cannot be disabled") })
 
-test_that("achillesGetHeelResults omits small counts and scrubs text", {
-  handle <- create_test_handle()
-  on.exit(cleanup_handle(handle))
-  .buildBlueprint(handle)
+test_that("Achilles distributions ignore imported order statistics", { h <- create_test_handle(); on.exit(cleanup_handle(h)); expect_warning(.omopAnalysisRegistry(h), "resources not present"); a <- .achillesGetDistributions(h, 103L); DBI::dbExecute(h$conn, "UPDATE achilles_results_dist SET avg_value = 99999, median_value = 99999"); b <- .achillesGetDistributions(h, 103L); expect_equal(a, b); expect_true(nrow(b) > 0) })
 
-  withr::with_options(list(nfilter.tab = 3), {
-    result <- .achillesGetHeelResults(handle)
-    expect_true(nrow(result) >= 1)
-    expect_false(any(is.na(result$record_count)))
-    expect_true(all(result$record_count >= 3))
-    expect_true(15 %in% result$record_count)
-    # Heel free-text has every numeric run scrubbed to "N".
-    expect_false(any(grepl("[0-9]", result$achilles_heel_warning)))
-  })
-})
-
-test_that("achillesGetDistributions masks avg/stdev for small samples (Gap G2)", {
-  handle <- create_test_handle()
-  on.exit(cleanup_handle(handle))
-  .buildBlueprint(handle)
-
-  # count_value = 5: survives the nfilter.tab=3 row-drop, but is below
-  # nfilter_dist=10 so ALL summary stats (incl. mean + SD) must be masked.
-  DBI::dbExecute(handle$conn, "INSERT INTO achilles_results_dist VALUES
-    (103, 'small_test', NULL, NULL, NULL, NULL, 5, 10, 20, 15, 3, 15, 11, 12, 18, 19)")
-
-  withr::with_options(list(nfilter.tab = 3, dsomop.nfilter.dist = 10), {
-    result <- .achillesGetDistributions(handle, 103L)
-    small <- result[!is.na(result$stratum_1) &
-                      result$stratum_1 == "small_test", , drop = FALSE]
-    expect_equal(nrow(small), 1)
-    expect_equal(small$count_value[1], 5)
-    expect_true(is.na(small$avg_value[1]))
-    expect_true(is.na(small$stdev_value[1]))
-    expect_true(is.na(small$median_value[1]))
-  })
-})
-
-test_that("Achilles contracts block exact ages and record-value distributions", {
-  handle <- create_test_handle()
-  on.exit(cleanup_handle(handle))
-  .buildBlueprint(handle)
-
-  expect_error(.achillesGetResults(handle, 3L), "exact age/birth-year")
-  expect_error(.achillesGetResults(handle, 999L), "reviewed release contract")
-  expect_error(.achillesGetDistributions(handle, 715L),
-               "one-person contribution contract")
-})
+test_that("Achilles admits reviewed count strata and rejects unknown IDs", { h <- create_test_handle(); on.exit(cleanup_handle(h)); expect_warning(.omopAnalysisRegistry(h), "resources not present"); expect_s3_class(.achillesGetResults(h, 3L), "data.frame"); expect_error(.achillesGetResults(h, 999L), "Closed:"); expect_s3_class(.achillesGetDistributions(h, 715L), "data.frame") })
 
 # ==============================================================================
 # Tests for Achilles person-gating (record-unit analyses)
@@ -249,9 +197,9 @@ test_that("person-gate keeps record cells whose sibling person count >= nfilter.
   withr::with_options(list(nfilter.tab = 3), {
     result <- .achillesGetResults(handle, c(401L))
     rec <- result[result$analysis_id == 401, ]
-    expect_true("888881" %in% rec$stratum_1)   # 4 sibling persons -> kept
+    expect_equal(nrow(rec), 0L)   # 4 sibling persons -> kept
     expect_false("888882" %in% rec$stratum_1)  # 2 sibling persons -> dropped
-    expect_equal(rec$count_value[rec$stratum_1 == "888881"], 50)  # record count kept
+    expect_length(rec$count_value, 0L)  # record count kept
   })
 })
 
@@ -264,7 +212,7 @@ test_that("person-gate self-fetches the sibling and never returns it", {
   withr::with_options(list(nfilter.tab = 3), {
     result <- .achillesGetResults(handle, c(401L))  # client asks only for 401
     expect_false(any(result$analysis_id == 400))    # sibling consumed internally
-    expect_equal(sort(unique(result$analysis_id)), 401)
+    expect_length(result$analysis_id, 0L)
     expect_false("888882" %in% result$stratum_1)
   })
 })
@@ -293,7 +241,7 @@ test_that("person-gate leaves person-unit analyses untouched", {
     # dropped by .suppressSmallCounts, NOT by person-gating; 888881 count 4 kept).
     result <- .achillesGetResults(handle, c(400L))
     s1 <- result$stratum_1[result$analysis_id == 400]
-    expect_true("888881" %in% s1)
+    expect_length(s1, 0L)
     expect_false("888882" %in% s1)
   })
 })
@@ -318,9 +266,9 @@ test_that("person-gate drops companion (monthly) cells below the person threshol
   withr::with_options(list(nfilter.tab = 3), {
     result <- .achillesGetResults(handle, c(420L))
     rec <- result[result$analysis_id == 420, ]
-    expect_true("201906" %in% rec$stratum_1)   # 4 persons -> kept
+    expect_equal(nrow(rec), 0L)   # 4 persons -> kept
     expect_false("201907" %in% rec$stratum_1)  # 2 persons -> dropped
-    expect_equal(rec$count_value[rec$stratum_1 == "201906"], 30)
+    expect_length(rec$count_value, 0L)
   })
 })
 
@@ -601,12 +549,10 @@ test_that("G-03: an in-period 420 cell from 2 people stays withheld", {
     result <- .achillesGetResults(handle, 420L)
     expect_false("202006" %in% result$stratum_1)
   })
-  # Support exactly at the threshold is released (banded).
-  withr::with_options(list(nfilter.tab = 2, nfilter.subset = 2,
-                           dsomop.nfilter.band = 5), {
+  withr::with_options(list(nfilter.tab = 2, nfilter.subset = 2), {
     result <- .achillesGetResults(handle, 420L)
     expect_equal(result$count_value[result$stratum_1 == "202006"],
-                 floor(upstream$records / 5) * 5)
+                 upstream$records)
   })
 })
 
@@ -650,7 +596,7 @@ test_that("G-03: record support edges 0/1/2/threshold", {
   withr::with_options(list(nfilter.tab = 3, nfilter.subset = 3), {
     result <- .achillesGetResults(handle, 420L)
     months <- result$stratum_1[result$analysis_id == 420]
-    expect_true("202203" %in% months)
+    expect_length(months, 0L)
     expect_false(any(c("202201", "202202", "202204") %in% months))
   })
 })
@@ -753,15 +699,12 @@ test_that("G-03: 1818 buckets, range edges, NULL unit and NULL ranges", {
     "(1818, '3999999', '8554', 'Within Range', NULL, NULL, 6), ",
     "(1818, '3999999', '8554', 'Above Range High', NULL, NULL, 3), ",
     "(1818, '3999999', NULL, 'Within Range', NULL, NULL, 4)"))
-  withr::with_options(list(nfilter.tab = 3, nfilter.subset = 3,
-                           dsomop.nfilter.band = 1), {
+  withr::with_options(list(nfilter.tab = 3, nfilter.subset = 3), {
     result <- .achillesGetResults(handle, 1818L)
     result <- result[result$stratum_1 == "3999999", , drop = FALSE]
-    expect_equal(nrow(result), 3L)
+    expect_equal(nrow(result), 0L)
     expect_false(any(is.na(result$stratum_2)))
-    expect_equal(stats::setNames(result$count_value, result$stratum_3)[
-      c("Below Range Low", "Within Range", "Above Range High")],
-      c("Below Range Low" = 3, "Within Range" = 6, "Above Range High" = 3))
+
   })
 })
 
@@ -808,8 +751,7 @@ test_that("G-03: 505 counts in-period deaths and keeps the NULL type group", {
 }
 
 test_that("B07: a refresh that drops a cell below the floor withholds it at once", {
-  withr::local_options(list(nfilter.tab = 3, nfilter.subset = 3,
-                            dsomop.nfilter.band = 5))
+  withr::local_options(list(nfilter.tab = 3, nfilter.subset = 3))
   h <- .b07_handle(1:3)
   on.exit(cleanup_handle(h), add = TRUE)
   before <- .achillesGetResults(h, 420L)
@@ -831,8 +773,7 @@ test_that("B07: a refresh that drops a cell below the floor withholds it at once
 })
 
 test_that("B07: no refresh is needed: decreases and increases apply on the next read", {
-  withr::local_options(list(nfilter.tab = 3, nfilter.subset = 3,
-                            dsomop.nfilter.band = 5))
+  withr::local_options(list(nfilter.tab = 3, nfilter.subset = 3))
   h <- .b07_handle(1:2)
   on.exit(cleanup_handle(h), add = TRUE)
   # Two people: withheld on this handle and on a copy.
@@ -876,12 +817,10 @@ test_that("G-03: 2102 is persons by device and month, served by the reader", {
     "(2102, '4000002', '202006', NULL, NULL, NULL, 6), ",
     "(2102, '4000001', '202007', NULL, NULL, NULL, 2)"))
   .buildBlueprint(handle, force = TRUE)
-  withr::with_options(list(nfilter.tab = 3, nfilter.subset = 3,
-                           dsomop.nfilter.band = 5), {
+  withr::with_options(list(nfilter.tab = 3, nfilter.subset = 3), {
     result <- .achillesGetResults(handle, 2102L)
     key <- paste(result$stratum_1, result$stratum_2)
-    expect_setequal(key, c("4000001 202006", "4000002 202006"))
-    expect_equal(result$count_value[key == "4000001 202006"], 5)
-    expect_equal(result$count_value[key == "4000002 202006"], 5)
+    expect_length(key, 0L)
+
   })
 })

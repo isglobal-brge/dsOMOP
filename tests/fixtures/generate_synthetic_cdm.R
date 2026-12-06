@@ -91,8 +91,8 @@ generate_synthetic_cdm <- function(n_persons = 10000L, seed = 20261112L,
   v_end <- ifelse(v_type == 9201L, v_start + as.integer(round(stats::runif(nv, 1, 7))), v_start)
   k_cond <- rows_per(1.3); cp <- expand(k_cond); nc <- length(cp)
   c_start <- day_in_op(cp)
-  k_drug <- rows_per(1.0); dp <- expand(k_drug); nd <- length(dp)
-  d_start <- day_in_op(dp); d_supply <- sample(c(7L, 14L, 30L, 90L), nd, TRUE, c(0.1, 0.1, 0.6, 0.2))
+  k_drug <- rows_per(1.0); drug_person <- expand(k_drug); nd <- length(drug_person)
+  d_start <- day_in_op(drug_person); d_supply <- sample(c(7L, 14L, 30L, 90L), nd, TRUE, c(0.1, 0.1, 0.6, 0.2))
   d_end <- ifelse(stats::runif(nd) < 0.85, d_start + d_supply - 1L, NA_integer_)
   k_meas <- rows_per(1.7); mp <- expand(k_meas); nm <- length(mp)
   m_which <- sample(seq_along(meas_ids), nm, TRUE); m_start <- day_in_op(mp)
@@ -137,7 +137,7 @@ generate_synthetic_cdm <- function(n_persons = 10000L, seed = 20261112L,
     condition_concept_id = sample(cond_ids, nc, TRUE, c(0.08, 0.2, 0.25, 0.05, 0.1, 0.12, 0.1, 0.07, 0.03)),
     condition_start_date = fmt(c_start), condition_type_concept_id = rep(32817L, nc)))
   cdm$drug_exposure <- typed_frame("drug_exposure", list(
-    drug_exposure_id = seq_len(nd), person_id = dp,
+    drug_exposure_id = seq_len(nd), person_id = drug_person,
     drug_concept_id = sample(drug_ids, nd, TRUE, c(0.15, 0.25, 0.25, 0.2, 0.05, 0.1)),
     drug_exposure_start_date = fmt(d_start), drug_exposure_end_date = ifelse(is.na(d_end), NA_character_, fmt(d_end)),
     drug_type_concept_id = rep(38000177L, nd), days_supply = d_supply))
@@ -172,7 +172,7 @@ generate_synthetic_cdm <- function(n_persons = 10000L, seed = 20261112L,
     data.frame(person_id = tapply(p, grp, `[`, 1L), concept_id = tapply(cid, grp, `[`, 1L),
                start = tapply(s, grp, min), end = tapply(e, grp, max), n = tapply(s, grp, length))
   }
-  de <- era_of(dp, cdm$drug_exposure$drug_concept_id, d_start, d_end)
+  de <- era_of(drug_person, cdm$drug_exposure$drug_concept_id, d_start, d_end)
   cdm$drug_era <- typed_frame("drug_era", list(
     drug_era_id = seq_len(nrow(de)), person_id = as.integer(de$person_id), drug_concept_id = as.integer(de$concept_id),
     drug_era_start_date = fmt(de$start), drug_era_end_date = fmt(de$end),

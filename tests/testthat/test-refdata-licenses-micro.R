@@ -27,6 +27,6 @@ test_that("installed resources have complete reviewed permissive provenance", {
   text_paths<-checked$path[!grepl("\\.(png|jpg|rds|rda)$",checked$path,ignore.case=TRUE)]
   grants<-vapply(text_paths,function(path)any(grepl(
     "GNU (AFFERO |LESSER )?GENERAL PUBLIC LICENSE|SPDX-License-Identifier:.*\\b[AL]?GPL|licensed under.*\\b[AL]?GPL",
-    readLines(file.path(root,path),warn=FALSE),ignore.case=TRUE)),FALSE)
+    readLines(file.path(root,path),warn=FALSE),ignore.case=TRUE,useBytes=TRUE)),FALSE)
   expect_false(any(grants),info=paste(names(grants)[grants],collapse=", "))
 })

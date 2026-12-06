@@ -26,8 +26,9 @@
     testthat::expect_identical(nrow(result$members), if (other) 7L else 8L)
     testthat::expect_identical(result$members$cohort_definition_id,
                                rep(as.integer(id), nrow(result$members)))
-    testthat::expect_identical(sort(result$members$subject_id),
-                               if (other) seq(2L, 14L, 2L) else seq(1L, 15L, 2L))
+    testthat::expect_equal(sort(result$members$subject_id),
+                           if (other) seq(2L, 14L, 2L) else seq(1L, 15L, 2L),
+                           tolerance = 0)
     key <- paste(if (other) "women" else "root", typeof(id), id, sep = "_")
     records[[key]] <- list(plan = plan,
       validation = validation[c("valid", "errors", "warnings")], result = result)

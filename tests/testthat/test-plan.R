@@ -362,8 +362,7 @@ test_that("CSV fallback streams a readable file with the same descriptor schema"
   on.exit(cleanup_handle(handle), add = TRUE)
   base <- tempfile("dsstaging_csv_")
   withr::local_options(list(
-    dsstaging.base_dir = base,
-    dsomop.nfilter.band = 7
+    dsstaging.base_dir = base
   ))
   staging_dir <- .createStagingDir(.generateStagingToken())
   on.exit(unlink(base, recursive = TRUE), add = TRUE)
@@ -394,7 +393,7 @@ test_that("CSV fallback streams a readable file with the same descriptor schema"
   expect_identical(info$format, "csv")
   expect_match(info$file, "\\.csv$")
   expect_equal(nrow(landed), info$n_rows)
-  expect_identical(descriptor$metadata$n_rows, 14)
+  expect_identical(descriptor$metadata$n_rows, 15)
   expect_setequal(names(landed), info$columns)
   expect_identical(descriptor$metadata$column_types, info$column_types)
 
@@ -1551,9 +1550,9 @@ test_that("cohort temp table includes dates", {
   })
 })
 
-# --- Differencing-defence: preview count banding + audit logging ---
+# --- Differencing-defence: preview small-cell suppression + audit logging ---
 
-test_that("preview n_persons is banded down to a multiple of 5", {
+test_that("preview n_persons is exact after the standard gate", {
   handle <- create_test_handle(n_persons = 12)
   on.exit(cleanup_handle(handle))
   .buildBlueprint(handle)
@@ -1572,17 +1571,14 @@ test_that("preview n_persons is banded down to a multiple of 5", {
   withr::with_options(list(nfilter.subset = 3), {
     res <- .planPreview(handle, plan)
     info <- res$outputs$baseline$tables$person
-    # True count is 12; banded DOWN to nearest 5 => 10 (exact count never returned)
-    expect_equal(info$n_persons, 10)
-    expect_true(info$n_persons %% 5 == 0)
-    expect_true(info$n_persons_banded)
-    expect_equal(info$band_width, 5L)
-    expect_equal(res$band_width, 5L)
+    expect_equal(info$n_persons, 12)
+    expect_true(info$n_persons == floor(info$n_persons))
+    expect_true(info$n_persons_released)
     expect_false(info$disclosive)
   })
 })
 
-test_that("preview n_persons is NA below nfilter_subset and not banded", {
+test_that("preview n_persons is NA below nfilter_subset and unavailable", {
   handle <- create_test_handle(n_persons = 2)
   on.exit(cleanup_handle(handle))
   .buildBlueprint(handle)
@@ -1603,12 +1599,11 @@ test_that("preview n_persons is NA below nfilter_subset and not banded", {
     info <- res$outputs$baseline$tables$person
     expect_true(is.na(info$n_persons))
     expect_true(info$disclosive)
-    expect_false(info$n_persons_banded)
+    expect_false(info$n_persons_released)
   })
 })
 
-test_that("preview never returns an exact supra-threshold count", {
-  # 13 persons: exact differencing primitive would be 13; banded must be 10.
+test_that("preview releases exact supported counts", {
   handle <- create_test_handle(n_persons = 13)
   on.exit(cleanup_handle(handle))
   .buildBlueprint(handle)
@@ -1626,7 +1621,7 @@ test_that("preview never returns an exact supra-threshold count", {
 
   withr::with_options(list(nfilter.subset = 3), {
     res <- .planPreview(handle, plan)
-    expect_equal(res$outputs$baseline$tables$person$n_persons, 10)
+    expect_equal(res$outputs$baseline$tables$person$n_persons, 13)
   })
 })
 
@@ -1684,14 +1679,14 @@ test_that("preview never substitutes table-wide counts for restricted outputs", 
     filtered <- .planPreview(handle, filtered_plan)$outputs$events
     expect_false(filtered$n_persons_available)
     expect_true(is.na(filtered$n_persons))
-    expect_false(filtered$n_persons_banded)
+    expect_false(filtered$n_persons_released)
     expect_true(is.na(filtered$disclosive))
     expect_match(filtered$n_persons_unavailable_reason, "filters")
 
     scoped <- .planPreview(handle, scoped_plan)$outputs$person$tables$person
     expect_false(scoped$n_persons_available)
     expect_true(is.na(scoped$n_persons))
-    expect_false(scoped$n_persons_banded)
+    expect_false(scoped$n_persons_released)
     expect_true(is.na(scoped$disclosive))
     expect_match(scoped$n_persons_unavailable_reason, "cohort")
   })
@@ -1784,13 +1779,7 @@ test_that("automatic feature preview marks its dynamic schema incomplete", {
   expect_identical(info$missing_columns, character(0))
 })
 
-test_that(".bandCount floors to band width and preserves NA", {
-  expect_equal(.bandCount(50), 50)
-  expect_equal(.bandCount(47), 45)
-  expect_equal(.bandCount(12), 10)
-  expect_true(is.na(.bandCount(NA_real_)))
-  expect_true(is.na(.bandCount(NULL)))
-})
+
 
 test_that("omopPlanPreviewDS fires an audit-log record", {
   handle <- create_test_handle(n_persons = 12)

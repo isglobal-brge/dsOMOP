@@ -1,171 +1,26 @@
-# Tests for the disclosure-safe 2-way cross-tab (omopCrossTabDS / .profileCrossTab)
-#
-# Two layers:
-#   1. The suppression algorithm (.crossTabSuppress / .complementarySuppress)
-#      tested directly on dense matrices -- this is the load-bearing disclosure
-#      logic and the adversarial invariants in spec section 5 are encoded here.
-#   2. End-to-end DB-backed tests (arg decoding, persons-vs-records, gates,
-#      stratification) against a SQLite OMOP fixture.
-
-# ---------------------------------------------------------------------------
-# Invariant checker: given the true matrix M and the rendered (NA-masked)
-# matrix R, assert the released grid is not trivially solvable.
-# ---------------------------------------------------------------------------
-assert_safe_grid <- function(M, R, t) {
-  # (a) Floor: every visible cell clears the release threshold.
-  vis <- !is.na(R)
-  visible_vals <- R[vis]
-  expect_true(all(visible_vals >= t),
-              info = "no visible cell below nfilter_tab")
-
-  # (b) Single-suppression solvability: a line is recoverable only if it has a
-  # UNIQUE hidden non-zero cell AND at least one VISIBLE non-zero cell (then the
-  # hidden value = line-margin minus the visible non-zeros). If the line's only
-  # other entries are structural zeros, the lone hidden cell equals the OMITTED
-  # margin and is therefore not recoverable. Assert no line is in the recoverable
-  # configuration.
-  hidden_nz  <- is.na(R) & (M > 0)
-  visible_nz <- !is.na(R) & (R > 0)
-  for (i in seq_len(nrow(M))) {
-    recoverable <- sum(hidden_nz[i, ]) == 1L && any(visible_nz[i, ])
-    expect_false(recoverable,
-                 info = paste("row", i, "has a uniquely recoverable hidden cell"))
-  }
-  for (j in seq_len(ncol(M))) {
-    recoverable <- sum(hidden_nz[, j]) == 1L && any(visible_nz[, j])
-    expect_false(recoverable,
-                 info = paste("col", j, "has a uniquely recoverable hidden cell"))
-  }
-
-  # (c) Structural zeros and suppressed small cells have the same rendering,
-  # so the result does not reveal which kind of hidden cell exists.
-  expect_true(all(is.na(R[M == 0])),
-              info = "structural zeros are masked without a distinct hint")
-}
-
-# === Layer 1: suppression algorithm =========================================
-
-test_that("primary suppression hides cells in (0, t) and masks zeros", {
-  M <- matrix(c(10L, 2L,  # 2 is below t=3
-                0L,  20L),
-              nrow = 2, byrow = TRUE)
-  res <- .crossTabSuppress(M, t = 3)
-  R <- res$matrix
-  expect_true(is.na(R[2, 1]))
-  assert_safe_grid(M, R, 3)
-})
-
-test_that("adversarial 1: no row/col has a unique hidden non-zero cell", {
-  # A 3x3 with a single small cell would, under primary-only suppression, leave
-  # exactly one hidden non-zero in its row and column -> recoverable. The
-  # complementary pass must close that.
-  M <- matrix(c(10L,  2L, 30L,
-                40L, 50L, 60L,
-                70L, 80L, 90L),
-              nrow = 3, byrow = TRUE)
-  res <- .crossTabSuppress(M, t = 3)
-  assert_safe_grid(M, res$matrix, 3)
-  # The lone small cell (1,2) must be hidden AND at least one complementary cell.
-  expect_true(is.na(res$matrix[1, 2]))
-  expect_true(sum(is.na(res$matrix)) >= 2L)
-})
-
-test_that("adversarial 5: 2x2 with a true small cell cascades to >=3 NA", {
-  # Any 2x2 with a small cell cannot publish 3 visible cells + omitted margins
-  # without leaking the 4th; complementary suppression cascades.
-  M <- matrix(c(2L, 10L,
-                20L, 30L),
-              nrow = 2, byrow = TRUE)
-  res <- .crossTabSuppress(M, t = 3)
-  R <- res$matrix
-  assert_safe_grid(M, R, 3)
-  # The small cell's row-complement and column-complement are also suppressed.
-  expect_true(is.na(R[1, 1]))           # primary
-  expect_true(is.na(R[1, 2]))           # row complement
-  expect_true(is.na(R[2, 1]))           # column complement
-  # Spec: a 2x2 with a small cell cascades to >= 3 of 4 NA.
-  expect_true(sum(is.na(R)) >= 3L)
-})
-
-test_that("complementary suppression converges to a fixpoint (idempotent)", {
-  M <- matrix(c(1L, 2L, 50L,
-                60L, 70L, 80L,
-                90L, 1L, 100L),
-              nrow = 3, byrow = TRUE)
-  res <- .crossTabSuppress(M, t = 3)
-  S <- is.na(res$matrix)
-  # Re-running complementary on the already-masked set yields no new cells.
-  S2 <- .complementarySuppress(matrix(as.integer(M), 3, 3), S)
-  expect_equal(S2, S)
-  assert_safe_grid(M, res$matrix, 3)
-})
-
-test_that("adversarial 2 & 3: margins omitted by default, banded on opt-in", {
-  M <- matrix(c(7L, 2L, 9L,
-                4L, 5L, 6L,
-                8L, 11L, 13L),
-              nrow = 3, byrow = TRUE)
-  # Default: NO margins returned at all.
-  res <- .crossTabSuppress(M, t = 3, band_margins = FALSE)
-  expect_null(res$row_margins)
-  expect_null(res$col_margins)
-  expect_null(res$grand_total)
-
-  # Banded: every reported margin <= true and a multiple of band_width.
-  resb <- .crossTabSuppress(M, t = 3, band_margins = TRUE, band_width = 5L)
-  true_rows <- rowSums(M)
-  true_cols <- colSums(M)
-  expect_true(all(resb$row_margins <= true_rows))
-  expect_true(all(resb$col_margins <= true_cols))
-  expect_true(all(resb$row_margins %% 5 == 0))
-  expect_true(all(resb$col_margins %% 5 == 0))
-  expect_true(resb$grand_total <= sum(M) && resb$grand_total %% 5 == 0)
-
-  # Margin-subtraction: banded margin minus visible cells != any true hidden
-  # cell. (Banding destroys the exact arithmetic that would recover it.)
-  R <- resb$matrix
-  for (i in seq_len(nrow(M))) {
-    hidden <- which(is.na(R[i, ]) & M[i, ] > 0)
-    if (length(hidden) >= 1) {
-      visible_sum <- sum(R[i, !is.na(R[i, ])])
-      recovered <- resb$row_margins[i] - visible_sum
-      # The single banded residual must not equal a unique hidden true value.
-      if (length(hidden) == 1L) {
-        expect_false(isTRUE(recovered == M[i, hidden]))
-      }
-    }
+# Whole-table suppression never releases a recoverable partial matrix.
+test_that("a nonzero small cell suppresses all cells and margins", {
+  for (M in list(matrix(c(10, 2, 0, 20), 2), matrix(c(1,2,2,1),2))) {
+    out <- .crossTabSuppress(M, 3, include_margins = TRUE)
+    expect_length(out$matrix, 0L)
+    expect_null(out$row_margins)
+    expect_null(out$col_margins)
+    expect_null(out$grand_total)
   }
 })
-
-test_that("adversarial 6: differencing -- banded margins do not shift by 1", {
-  # Cohort A vs A-minus-1-person: a single person's removal changes one cell by
-  # 1 and its margins by 1; banding to width 5 hides that 1-unit delta.
-  MA <- matrix(c(47L, 8L, 12L,
-                 9L, 22L, 31L,
-                 14L, 18L, 25L),
-               nrow = 3, byrow = TRUE)
-  MB <- MA; MB[1, 1] <- MB[1, 1] - 1L  # drop one person from cell (1,1)
-  rA <- .crossTabSuppress(MA, t = 3, band_margins = TRUE, band_width = 5L)
-  rB <- .crossTabSuppress(MB, t = 3, band_margins = TRUE, band_width = 5L)
-  # Banded row-1 margin must NOT differ by exactly 1 (47->46 both band to 45).
-  expect_false(isTRUE(abs(rA$row_margins[1] - rB$row_margins[1]) == 1))
-  expect_equal(unname(rA$row_margins[1]), unname(rB$row_margins[1]))
+test_that("safe tables retain exact counts, zero cells and consistent margins", {
+  M <- matrix(c(0, 3, 7, 11), 2)
+  out <- .crossTabSuppress(M, 3, include_margins = TRUE)
+  expect_equal(out$matrix, M)
+  expect_equal(out$row_margins, rowSums(M))
+  expect_equal(out$col_margins, colSums(M))
+  expect_equal(out$grand_total, sum(M))
+  expect_null(.crossTabSuppress(M, 3)$grand_total)
 })
-
-test_that("all-suppressed grid has no separate suppression flag", {
-  M <- matrix(c(1L, 2L,
-                2L, 1L),
-              nrow = 2, byrow = TRUE)
-  res <- .crossTabSuppress(M, t = 3)
-  expect_true(all(is.na(res$matrix)))
-  expect_false("suppressed" %in% names(res))
-})
-
-test_that("empty population -> empty/all-NA grid, generic (no empty-vs-small leak)", {
-  M <- matrix(integer(0), nrow = 0, ncol = 0)
-  res <- .crossTabSuppress(M, t = 3)
-  expect_equal(length(res$matrix), 0L)
-  expect_false("suppressed" %in% names(res))
+test_that("record tables need person support and empty tables remain empty", {
+  M <- matrix(c(30, 30, 30, 30), 2)
+  expect_length(.crossTabSuppress(M, 3, support = matrix(c(3,3,1,3),2))$matrix, 0L)
+  expect_length(.crossTabSuppress(matrix(numeric(),0,0),3)$matrix, 0L)
 })
 
 # === Layer 2: DB-backed end-to-end =========================================
@@ -224,17 +79,14 @@ test_that("persons vs records counts differ when persons have many records", {
   on.exit(cleanup_handle(handle))
 
   withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3,
-                           dsomop.nfilter.band = 5,
                            nfilter.levels.max = 40, nfilter.levels.density = 1), {
     rp <- .profileCrossTab(handle, "person", "gender_concept_id",
                            "race_concept_id", count_mode = "persons")
     rr <- .profileCrossTab(handle, "person", "gender_concept_id",
                            "race_concept_id", count_mode = "records")
-    # person table is 1 row per person, so records == persons here; assert the
-    # code path runs, both return the same shape, and visible cells are banded.
     expect_equal(dim(rp$counts), dim(rr$counts))
     expect_equal(rp$counts, rr$counts)
-    expect_true(all(rp$counts[!is.na(rp$counts)] %% 5 == 0))
+    expect_true(all(rp$counts[!is.na(rp$counts)] == floor(rp$counts[!is.na(rp$counts)])))
     expect_lte(sum(rp$counts, na.rm = TRUE), 30)
   })
 })
@@ -280,16 +132,14 @@ test_that("dimension gate blocks too-many-levels axis via .assertSafeLevels", {
 
   withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3,
                            nfilter.levels.max = 5, nfilter.levels.density = 0.33), {
-    expect_error(
-      .profileCrossTab(handle, "person", "gender_concept_id", "race_concept_id"),
-      "Disclosive"
-    )
+    out <- .profileCrossTab(handle, "person", "gender_concept_id", "race_concept_id")
+    expect_length(out$counts, 0L)
   })
 })
 
 test_that("end-to-end grid satisfies the disclosure invariant", {
   # Construct a distribution with a deliberately small cell to exercise both
-  # primary and complementary suppression through the real query path.
+  # whole-table suppression through the real query path.
   df <- big_persons()
   # gender 8507 x race 8516 -> only 2 persons (small cell)
   df$gender_concept_id <- c(rep(8507L, 14L), rep(8532L, 16L))
@@ -352,7 +202,7 @@ test_that("record cross-tabs require distinct-person support in every cell", {
     row_label <- .crossTabLabels(handle, "condition_concept_id", 201820L)
     col_label <- .crossTabLabels(handle, "condition_type_concept_id", 44818518L)
     # Twenty records from one person are still a primary-suppressed cell.
-    expect_true(is.na(result$counts[row_label, col_label]))
+    expect_length(result$counts, 0L)
 
     rare <- condition[1, , drop = FALSE]
     rare$condition_occurrence_id <- max(condition$condition_occurrence_id) + 1L

@@ -741,18 +741,6 @@ create_test_omop_db_v53 <- function(path = ":memory:", n_persons = 15) {
 }
 
 .insert_test_cohorts <- function(conn) {
-  # --- Disclosure-audit cohorts of varying sizes -----------------------------
-  # Predefined cohorts used to adversarially test the cohort disclosure gate:
-  #   id 1  : Diabetes Cohort (6 members) -- pre-existing, kept.
-  #   id 2  : COPD Cohort     (4 members) -- pre-existing, kept.
-  #   id 10 : LARGE  -- 12 members, comfortably >= nfilter_subset.
-  #   id 20 : MEDIUM -- 6  members, >= nfilter_subset.
-  #   id 30 : SMALL  -- exactly 1 member, < nfilter_subset (must be invisible).
-  #   id 40 : CLEARING-BUT-SMALL -- 4 members: >= nfilter_subset (3) yet below a
-  #           band of 5, so it lists but its banded size floors to 0.
-  #   id 999: ABSENT -- deliberately NEVER inserted; the "absent" probe id.
-  # Cohort definitions (with a distinct SECRET syntax per audit cohort so a
-  # below-threshold metadata leak is detectable).
   DBI::dbWriteTable(conn, "cohort_definition", data.frame(
     cohort_definition_id = c(1L, 2L, 10L, 20L, 30L, 40L),
     cohort_definition_name = c(

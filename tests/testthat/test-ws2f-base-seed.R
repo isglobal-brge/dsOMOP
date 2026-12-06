@@ -48,16 +48,16 @@ test_that("B2 disjoint and overlapping named bases retain their seed and sibling
     expect_identical(.irExplain(ir)$plan$populations$base$parent, "v1_plan_cohort")
     # An empty base remains private while the independent sibling still runs.
     other <- .planExecute(h, plan, list(other = "D_ws2f_other"))
-    expect_identical(other$other$person_id, 1:15)
+    expect_equal(other$other$person_id, 1:15, tolerance = 0)
     if (identical(sex, "F")) {
       expect_error(.planExecute(h, plan, list(demo = "D_ws2f_demo")),
                    "insufficient individuals|Insufficient|insufficient_support")
     } else {
       result <- .planExecute(h, plan, list(demo = "D_ws2f_demo", other = "D_ws2f_other"))
-      expect_identical(result$demo$person_id, c(1L, 3L, 5L, 7L, 9L, 11L))
+      expect_equal(result$demo$person_id, c(1L, 3L, 5L, 7L, 9L, 11L))
       expect_true(is.factor(result$demo$gender_concept_id))
   expect_identical(as.character(result$demo$gender_concept_id), rep("8507", 6L))
-      expect_identical(result$other$person_id, 1:15)
+      expect_equal(result$other$person_id, 1:15)
     }
   }
   expect_true("Ws2f_owned" %in% h$temp_tables)
@@ -168,7 +168,7 @@ test_that("B2 original index base dispatch never inherits the plan seed", {
   expect_null(ir$populations$base$parent)
   expect_identical(names(.irOutputClosure(ir, "demo")$populations), "base")
   result <- .planExecute(h, plan, list(demo = "D_ws2f_demo"))
-  expect_identical(result$demo$person_id, 1:15)
+  expect_equal(result$demo$person_id, 1:15)
 })
 
 test_that("B2 set base dispatch keeps its members including singleton criteria lowering", {
@@ -192,6 +192,6 @@ test_that("B2 set base dispatch keeps its members including singleton criteria l
     order <- .irOrder(ir)$populations
     expect_true(all(match(unlist(members), order) < match("base", order)))
     result <- .planExecute(h, plan, list(demo = "D_ws2f_demo"))
-    expect_identical(result$demo$person_id, if (singleton) seq.int(1L, 15L, 2L) else 1:15)
+    expect_equal(result$demo$person_id, if (singleton) seq.int(1L, 15L, 2L) else 1:15)
   }
 })

@@ -17,23 +17,6 @@ test_that("DQD SQL reductions preserve all available pinned check denominators",
     "plausibleGenderUseDescendants", "measurePersonCompleteness") %in% checked))
 })
 
-test_that("disk-backed record releases preserve the contribution fingerprint protocol", {
-  .release_state()
-  policy <- .dsomopDpPolicy(); keys <- .dsomopReleaseKeys(policy)
-  owner <- .dsomopReleaseRecordOwner("stream-parity/v1", "synthetic parity", function(...) NULL)
-  sub <- data.frame(person_id = rep(1:60, each = 3), stratum = rep(c("a", "b", "b"), 60),
-    v = rep(c(-2, 0, 3.14, 7, 100, -500), 30))
-  sub$stratum_order <- match(sub$stratum, sort(unique(sub$stratum)))
-  expected <- .dsomopReleaseBuildRecordMoments(policy, "realised_sticky", owner, sub)
-  actual <- .dsomopPrivateSpool(function(conn) {
-    rows <- data.frame(token = .dsomopReleasePersonTokens(keys, policy, sub$person_id),
-      stratum = sub$stratum, bin = .dsomopReleaseBinIndex(sub$v, owner$value_grid))
-    # Input order and input chunk boundaries have no effect on fingerprints.
-    DBI::dbWriteTable(conn, "contributions", rows[rev(seq_len(nrow(rows))), ])
-    .dsomopReleaseRecordSql(conn, policy, "realised_sticky", owner)
-  })
-  expect_equal(actual, expected)
-})
 
 test_that("medicine streaming preserves overlapping intervals, missing doses and empty windows", {
   h <- create_test_handle(20); on.exit(cleanup_handle(h))
@@ -72,6 +55,11 @@ test_that("medicine streaming preserves overlapping intervals, missing doses and
       expect_equal(normalize(actual), normalize(expected))
     }
   }
+  # One patient with an additional treatment creates a rare complete path.
+  extra <- x[1L, , drop = FALSE]
+  extra$person_id <- 5L
+  DBI::dbAppendTable(h$conn, "drug_exposure", extra)
+  expect_equal(nrow(.derivedMappedStream(h, list(), list(), pathways = TRUE)), 0L)
 })
 
 test_that("CDM cursors fetch bounded chunks and close after failures", {
@@ -82,33 +70,4 @@ test_that("CDM cursors fetch bounded chunks and close after failures", {
   expect_lte(max(sizes), 2048L)
   expect_error(.dsomopStreamQuery(h, "SELECT person_id FROM person", function(x) stop("sentinel")), "sentinel")
   expect_equal(DBI::dbGetQuery(h$conn, "SELECT COUNT(*) AS n FROM person")$n, 5000)
-})
-
-test_that("Achilles finite eligibility and per-person caps survive cursor boundaries", {
-  .release_state()
-  h <- create_test_handle(5); on.exit(cleanup_handle(h))
-  x <- data.frame(person_id = c(rep(1L, 2060), rep(2L, 12), rep(3L, 12)),
-    value = c(rep(Inf, 2050), 1:10, 1:12, 1:12), event_date = seq_len(2084),
-    record_id = seq_len(2084), stratum_1 = "a", stratum_2 = NA_character_,
-    stratum_3 = NA_character_, stratum_4 = NA_character_, stratum_5 = NA_character_)
-  DBI::dbWriteTable(h$conn, "final_stream_probe", x)
-  row <- .omopAchillesUpstream(); row <- row[row$analysis_id == 1815, , drop = FALSE]
-  testthat::local_mocked_bindings(.omopAchillesSql = function(...) "SELECT * FROM final_stream_probe")
-  route <- list(policy = .dsomopDpPolicy(), protection = "realised_sticky")
-  actual <- .omopAchillesStreamRelease(h, list(), row, route)
-  eligible <- x[is.finite(x$value), ]
-  eligible <- eligible[ave(seq_len(nrow(eligible)), eligible$person_id, FUN = seq_along) <= 10, ]
-  expect_equal(as.vector(table(eligible$person_id)), rep(10L, 3))
-  strata <- vapply(seq_len(nrow(eligible)), function(i)
-    .dsomopFrame(as.character(eligible[i, paste0("stratum_", 1:5)])), "")
-  owner <- .dsomopReleaseRecordOwner(paste0("achilles/", row$analysis_id, "/release-1.7.2/records-v1"),
-    paste0(row$analysis_name, "; first 10 eligible records per person; signed 1-2-5 value histogram"),
-    function(...) NULL, record_order = c("event_date", "record_id"),
-    domain = list(kind = "reviewed Achilles strata"))
-  expected <- .dsomopReleaseBuildRecordMoments(route$policy, route$protection, owner,
-    data.frame(person_id = eligible$person_id, stratum = strata, stratum_order = 1, v = eligible$value))
-  # Function environments differ, but every released component and fingerprint
-  # must agree with the independently bounded in-memory reference.
-  actual$built[[1]]$owner$scale_of <- expected$owner$scale_of
-  expect_equal(actual$built[[1]], expected)
 })

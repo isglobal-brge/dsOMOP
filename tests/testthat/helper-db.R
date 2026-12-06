@@ -3,9 +3,9 @@
 
 library(dsOMOP)
 
-# Legacy endpoint fixtures deliberately exercise the custodial DP opt-out.
-# DP tests install their own policy; default-on tests clear this fallback.
-options(default.dsomop.dp.enabled = FALSE)
+# Model the study seed provided by a DataSHIELD deployment.
+if (is.null(getOption("datashield.seed"))) options(datashield.seed = 7231L)
+
 
 # Deterministic 32-byte material and its matching public contract for focused
 # tests of person-bearing outputs. Production code never receives this helper.
@@ -199,6 +199,13 @@ create_test_handle_mismatch <- function(n_persons = 15) {
 register_test_temp <- function(handle, names) {
   handle$temp_tables <- union(handle$temp_tables, as.character(names))
   handle$temp_connection <- handle$conn
+  # These complete fixture tables are their own approved source. Production
+  # tables continue to require the creation-time source certificate.
+  for (table in as.character(names)) {
+    values <- DBI::dbReadTable(handle$conn, table)
+    handle$sqlite_temp_kinds[[tolower(table)]] <- vapply(values, function(x)
+      if (inherits(x, "integer64")) "integer64" else if (is.integer(x)) "integer32" else if (is.numeric(x)) "numeric" else "text", "")
+  }
   invisible(names)
 }
 
@@ -209,3 +216,19 @@ cleanup_handle <- function(handle) {
     DBI::dbDisconnect(handle$conn)
   }
 }
+
+.release_add_condition <- local({
+  next_id <- 950000L
+  function(h, person_id, concept_id, date) {
+    for (p in person_id) {
+      next_id <<- next_id + 1L
+      DBI::dbExecute(h$conn, sprintf(paste0(
+        "INSERT INTO condition_occurrence (condition_occurrence_id, ",
+        "person_id, condition_concept_id, condition_start_date, ",
+        "condition_end_date, condition_type_concept_id) VALUES ",
+        "(%d, %d, %d, '%s', '%s', 44818518)"), next_id, as.integer(p),
+        as.integer(concept_id), date, date))
+    }
+    invisible(NULL)
+  }
+})

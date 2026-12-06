@@ -485,7 +485,7 @@
       .ws3_snapshot(function(f) .sqlLosslessKeyText(f, "e.event_id"))
     Output
       postgresql CAST(CAST(e.event_id AS BIGINT) AS VARCHAR(20))
-      sqlite     CAST(CAST(e.event_id AS BIGINT) AS VARCHAR(20))
+      sqlite     CASE WHEN typeof(CAST(e.event_id AS BIGINT)) IN ('integer', 'real') AND CAST(e.event_id AS BIGINT) BETWEEN -2147483647 AND 2147483647 AND CAST(e.event_id AS BIGINT) = CAST(CAST(e.event_id AS BIGINT) AS INTEGER) THEN CAST(CAST(CAST(e.event_id AS BIGINT) AS INTEGER) AS TEXT) WHEN typeof(CAST(e.event_id AS BIGINT)) = 'real' THEN printf('%!.26g', CAST(e.event_id AS BIGINT)) ELSE CAST(CAST(e.event_id AS BIGINT) AS TEXT) END
       duckdb     CAST(CAST(e.event_id AS BIGINT) AS VARCHAR(20))
       mysql      CAST(CAST(e.event_id AS SIGNED) AS CHAR(20))
       sqlserver  CAST(CAST(e.event_id AS BIGINT) AS VARCHAR(20))

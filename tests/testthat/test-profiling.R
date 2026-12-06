@@ -71,7 +71,9 @@ test_that("profileDomainCoverage returns coverage data", {
     expect_true(is.data.frame(result))
     expect_true("table_name" %in% names(result))
     expect_true("n_persons" %in% names(result))
-    expect_true("person" %in% result$table_name)
+    expect_gt(nrow(result), 0L)
+    expect_equal(result$n_persons[result$table_name == "person"], 15)
+    expect_true(any(result$n_persons == 0))
   })
 })
 
@@ -87,24 +89,23 @@ test_that("profileMissingness returns rates", {
   expect_true(all(result$missing_rate >= 0 & result$missing_rate <= 1))
 })
 
-test_that("profileMissingness releases the banded counts behind each rate", {
+test_that("profileMissingness releases the exact counts behind each rate", {
   handle <- create_test_handle()
   on.exit(cleanup_handle(handle))
   .buildBlueprint(handle)
 
   result <- .profileMissingness(handle, "person")
-  settings <- .omopDisclosureSettings()
-  band <- max(as.integer(settings$nfilter_band), 1L)
   expect_true(all(c("column_name", "missing_rate", "n_total", "n_missing") %in%
                     names(result)))
-  expect_true(all(result$n_total >= 0 & result$n_total %% band == 0))
-  # The missing count travels exactly when the rate does, banded the same way.
+  expect_true(all(result$n_total == 15))
   expect_identical(is.na(result$n_missing), is.na(result$missing_rate))
   released <- !is.na(result$missing_rate)
   expect_true(any(released))
-  expect_true(all(result$n_missing[released] %% band == 0))
+  rows <- DBI::dbReadTable(handle$conn, "person")
+  expected_missing <- vapply(result$column_name, function(n) sum(is.na(rows[[n]])), integer(1))
+  expect_equal(result$n_missing[released], unname(as.numeric(expected_missing[released])))
   expect_equal(result$missing_rate[released],
-               round(result$n_missing[released] / result$n_total[released], 2))
+               result$n_missing[released] / result$n_total[released])
 })
 
 test_that("profileMissingness excludes blocked columns", {
@@ -290,8 +291,7 @@ test_that("public Vocabulary tables remain explicitly profileable", {
     nfilter.subset = 1,
     nfilter.tab = 1,
     nfilter.levels.max = 100,
-    nfilter.levels.density = 1,
-    dsomop.nfilter.band = 1
+    nfilter.levels.density = 1
   ), {
     expect_true(!is.null(
       .profileTableStats(handle, "concept", stats = "rows")$rows
@@ -431,8 +431,7 @@ test_that("column mean SD and missingness gate distinct contributors", {
     value = c(seq_len(40L), rep(NA_real_, 4L)),
     date = rep("2020-01-15", 44L)
   )
-  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3,
-                           dsomop.nfilter.dist = 3), {
+  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3), {
     result <- .profileColumnStats(handle, "measurement", "value_as_number")
     expect_true(is.na(result$mean))
     expect_true(is.na(result$sd))
@@ -447,9 +446,8 @@ test_that("numeric-distribution profilers fail closed on < nfilter persons (many
                                            concept_id = 9990001L)
   on.exit(cleanup_handle(handle))
 
-  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3,
-                           dsomop.nfilter.dist = 10), {
-    # Sanity: the scenario really is 2 distinct persons with >= nfilter_dist records.
+  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3), {
+    # Sanity: the scenario really is 2 distinct persons with >= nfilter_tab records.
     chk <- DBI::dbGetQuery(handle$conn, paste0(
       "SELECT COUNT(DISTINCT person_id) np, COUNT(*) nr FROM measurement ",
       "WHERE measurement_concept_id = 9990001"))
@@ -482,13 +480,12 @@ test_that("numeric-distribution profilers fail closed on < nfilter persons (many
 })
 
 test_that("numeric-distribution profilers still return for >= nfilter persons", {
-  # 6 distinct persons, plenty of records: the gate must NOT block legitimate use.
-  handle <- .few_person_many_record_handle(n_persons = 6L, recs_per_person = 4L,
+  # Twelve distinct persons support two histogram bins under the standard density control.
+  handle <- .few_person_many_record_handle(n_persons = 12L, recs_per_person = 4L,
                                            concept_id = 9990002L)
   on.exit(cleanup_handle(handle))
 
   withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3,
-                           dsomop.nfilter.dist = 3,
                            dsomop.safe_numeric_grids = list(
                              .test_public_numeric_grid(
                                9990002L, c(0, 60, 100)
@@ -502,57 +499,51 @@ test_that("numeric-distribution profilers still return for >= nfilter persons", 
                                concept_id = 9990002L), "data.frame")
     expect_s3_class(
       .profileNumericHistogram(handle, "measurement", "value_as_number",
-                               concept_id = 9990002L), "data.frame")
+                               bins = 2L, concept_id = 9990002L), "data.frame")
     expect_type(
       .profileSafeCutpoints(handle, "measurement", "value_as_number",
                             concept_id = 9990002L, n_bins = 2L), "list")
   })
 })
 
-# --- Differencing defence: every returned person/record count is banded -------
-# Counts surviving the suppression gate are floored to a multiple of nfilter_band
-# (default 5) so an exact supra-threshold count is never returned. The gate must
-# still compare the TRUE distinct-person count to nfilter_subset, not the banded
-# value (banded reports, exact gates).
 
-test_that("profileTableStats bands surviving rows/persons to a multiple of 5", {
-  handle <- create_test_handle(n_persons = 13)  # 13 -> floors to 10
+test_that("profileTableStats releases exact supported rows and persons", {
+  handle <- create_test_handle(n_persons = 13)  # The released count retains all 13 persons.
   on.exit(cleanup_handle(handle))
   .buildBlueprint(handle)
 
   withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3), {
     res <- .profileTableStats(handle, "person", stats = c("rows", "persons"))
-    expect_equal(res$rows, 10)
-    expect_equal(res$persons, 10)
-    expect_equal(res$persons %% 5, 0)
+    expect_equal(res$rows, 13)
+    expect_equal(res$persons, 13)
+    expect_equal(res$persons, floor(res$persons))
     expect_null(res$persons_suppressed)
   })
 })
 
-test_that("profileColumnStats bands n_total / n_persons (not the mean)", {
+test_that("profileColumnStats releases exact supported total and person counts", {
   handle <- create_test_handle(n_persons = 13)
   on.exit(cleanup_handle(handle))
   .buildBlueprint(handle)
 
   withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3), {
     res <- .profileColumnStats(handle, "person", "gender_concept_id")
-    expect_equal(res$n_total %% 5, 0)
-    expect_equal(res$n_persons, 10)   # 13 distinct persons -> 10
+    expect_equal(res$n_total, 13)
+    expect_equal(res$n_persons, 13)   # All 13 distinct persons remain in the released count.
   })
 })
 
-test_that("count gate uses the EXACT count while the report is banded", {
+test_that("count gate uses the EXACT count while the report is released", {
   handle <- create_test_handle(n_persons = 13)
   on.exit(cleanup_handle(handle))
   .buildBlueprint(handle)
 
-  # Exact 13 >= subset 12 must PASS even though banded(13) = 10 < 12 ...
   withr::with_options(list(nfilter.subset = 12, nfilter.tab = 3), {
     res <- .profileTableStats(handle, "person", stats = c("persons"))
     expect_null(res$persons_suppressed)
-    expect_equal(res$persons, 10)     # reported value is banded, gate is exact
+    expect_equal(res$persons, 13)     # reported value is released, gate is exact
   })
-  # ... and exact 13 < subset 14 must BLOCK (proves the gate is not the band).
+  # The same exact 13 must fail a subset threshold of 14.
   withr::with_options(list(nfilter.subset = 14, nfilter.tab = 3), {
     expect_error(
       .profileColumnStats(handle, "person", "gender_concept_id"),
@@ -560,19 +551,19 @@ test_that("count gate uses the EXACT count while the report is banded", {
   })
 })
 
-test_that("profileConceptPrevalence bands n_persons / n_records", {
+test_that("profileConceptPrevalence releases exact supported person and record counts", {
   handle <- create_test_handle(n_persons = 13)
   on.exit(cleanup_handle(handle))
+  DBI::dbExecute(handle$conn,
+    "UPDATE condition_occurrence SET condition_concept_id=201820")
   .buildBlueprint(handle)
-
+  expected <- DBI::dbGetQuery(handle$conn,
+    "SELECT COUNT(DISTINCT person_id) AS persons, COUNT(*) AS records FROM condition_occurrence")
   withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3), {
-    res <- .profileConceptPrevalence(handle, "condition_occurrence",
-                                     metric = "persons")
-    skip_if(nrow(res) == 0, "no prevalence rows in fixture")
-    np <- res$n_persons[!is.na(res$n_persons)]
-    nr <- res$n_records[!is.na(res$n_records)]
-    expect_true(all(np %% 5 == 0))
-    expect_true(all(nr %% 5 == 0))
+    res <- .profileConceptPrevalence(handle, "condition_occurrence", metric = "persons")
+    expect_equal(nrow(res), 1L)
+    expect_equal(res$n_persons, as.numeric(expected$persons))
+    expect_equal(res$n_records, as.numeric(expected$records))
   })
 })
 
@@ -600,7 +591,7 @@ test_that("concept prevalence accepts only reviewed concept dimensions", {
   )
 })
 
-test_that("profileValueCounts bands the per-value n / n_persons", {
+test_that("profileValueCounts releases exact per-value counts", {
   handle <- create_test_handle(n_persons = 13)
   on.exit(cleanup_handle(handle))
   .buildBlueprint(handle)
@@ -609,14 +600,14 @@ test_that("profileValueCounts bands the per-value n / n_persons", {
                            nfilter.levels.density = 0.9), {
     res <- .profileValueCounts(handle, "person", "gender_concept_id")
     skip_if(nrow(res) == 0, "no value-count rows in fixture")
-    expect_true(all(res$n %% 5 == 0))
+    expect_true(all(res$n == floor(res$n)))
     if ("n_persons" %in% names(res)) {
-      expect_true(all(res$n_persons %% 5 == 0))
+      expect_true(all(res$n_persons == floor(res$n_persons)))
     }
   })
 })
 
-test_that("top value counts rank by released bands and public values", {
+test_that("top value counts gate the whole table before exact ranking", {
   handle <- create_test_handle(n_persons = 15)
   on.exit(cleanup_handle(handle), add = TRUE)
   person_id <- c(rep(1L, 20L), 2:9, 10:15)
@@ -635,25 +626,25 @@ test_that("top value counts rank by released bands and public values", {
 
   withr::with_options(list(
     nfilter.subset = 3, nfilter.tab = 3,
-    nfilter.levels.max = 10, nfilter.levels.density = 1,
-    dsomop.nfilter.band = 5
+    nfilter.levels.max = 10, nfilter.levels.density = 1
   ), {
-    # Value 300 has the largest record count (20) but only one person and must be
-    # removed before top_n. Safe values 200 (8) and 100 (6) share release band 5,
-    # so their tie is broken on the public value rather than the hidden count.
+    # A single person's repeated records withhold the complete table.
     first <- .profileValueCounts(
       handle, "measurement", "unit_concept_id", top_n = 1
     )
     both <- .profileValueCounts(
       handle, "measurement", "unit_concept_id", top_n = 2
     )
-    expect_equal(as.character(first$value), "100")
-    expect_equal(as.character(both$value), c("100", "200"))
-    expect_equal(both$n, c(5, 5))
+    expect_equal(nrow(first), 0L)
+    expect_equal(nrow(both), 0L)
+    DBI::dbExecute(handle$conn, "DELETE FROM measurement WHERE unit_concept_id = 300")
+    safe <- .profileValueCounts(handle, "measurement", "unit_concept_id", top_n=2)
+    expect_equal(as.character(safe$value), c("200", "100"))
+    expect_equal(safe$n, c(8, 6))
   })
 })
 
-test_that("prevalence pagination never ranks within a hidden count band", {
+test_that("prevalence pagination follows whole-table suppression", {
   handle <- create_test_handle(n_persons = 15)
   on.exit(cleanup_handle(handle), add = TRUE)
   DBI::dbExecute(handle$conn, "DELETE FROM condition_occurrence")
@@ -674,7 +665,7 @@ test_that("prevalence pagination never ranks within a hidden count band", {
   .buildBlueprint(handle)
 
   withr::with_options(list(
-    nfilter.subset = 3, nfilter.tab = 3, dsomop.nfilter.band = 5
+    nfilter.subset = 3, nfilter.tab = 3
   ), {
     first <- .profileConceptPrevalence(
       handle, "condition_occurrence", top_n = 1, offset = 0
@@ -685,14 +676,17 @@ test_that("prevalence pagination never ranks within a hidden count band", {
     records_first <- .profileConceptPrevalence(
       handle, "condition_occurrence", metric = "records", top_n = 1
     )
-    expect_equal(first$concept_id, 100L)
-    expect_equal(second$concept_id, 200L)
-    expect_equal(records_first$concept_id, 100L)
-    expect_equal(c(first$n_persons, second$n_persons), c(5, 5))
+    expect_equal(nrow(first), 0L)
+    expect_equal(nrow(second), 0L)
+    expect_equal(nrow(records_first), 0L)
+    DBI::dbExecute(handle$conn, "DELETE FROM condition_occurrence WHERE condition_concept_id = 300")
+    safe <- .profileConceptPrevalence(handle, "condition_occurrence", top_n=2)
+    expect_equal(safe$concept_id, c(200L,100L))
+    expect_equal(safe$n_persons, c(8,6))
   })
 })
 
-test_that("concept drilldown categorical order uses released bands", {
+test_that("concept drilldown suppresses a categorical table containing a rare cell", {
   handle <- create_test_handle(n_persons = 15)
   on.exit(cleanup_handle(handle), add = TRUE)
   person_id <- c(rep(1L, 20L), 2:9, 10:15)
@@ -711,14 +705,10 @@ test_that("concept drilldown categorical order uses released bands", {
 
   withr::with_options(list(
     nfilter.subset = 3, nfilter.tab = 3,
-    nfilter.levels.max = 10, nfilter.levels.density = 1,
-    dsomop.nfilter.band = 5
+    nfilter.levels.max = 10, nfilter.levels.density = 1
   ), {
     result <- .profileConceptDrilldown(handle, "measurement", 9990105L)
-    expect_equal(
-      result$categorical_values$value_as_concept_id, c(100L, 200L)
-    )
-    expect_equal(result$categorical_values$n, c(5, 5))
+    expect_null(result$categorical_values)
   })
 })
 
@@ -786,7 +776,7 @@ test_that("public profilers reject identifiers and sensitive values before data 
 
 test_that("public numeric profilers still accept a clinical numeric measure", {
   handle <- .few_person_many_record_handle(
-    n_persons = 6L, recs_per_person = 4L, concept_id = 9990003L
+    n_persons = 12L, recs_per_person = 4L, concept_id = 9990003L
   )
   on.exit(cleanup_handle(handle), add = TRUE)
   symbol <- paste0("profile_numeric_valid_", Sys.getpid())
@@ -794,7 +784,6 @@ test_that("public numeric profilers still accept a clinical numeric measure", {
   on.exit(.removeHandle(symbol), add = TRUE)
 
   withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3,
-                           dsomop.nfilter.dist = 3,
                            dsomop.safe_numeric_grids = list(
                              .test_public_numeric_grid(
                                9990003L, c(0, 60, 100)
@@ -807,9 +796,12 @@ test_that("public numeric profilers still accept a clinical numeric measure", {
     )
     expect_s3_class(
       omopNumericHistogramDS(symbol, "measurement", "value_as_number",
-                             concept_id = 9990003L),
+                             bins = 2L, concept_id = 9990003L),
       "data.frame"
     )
+    one_bin <- omopNumericHistogramDS(symbol, "measurement", "value_as_number",
+      bins = 1L, concept_id = 9990003L)
+    expect_equal(one_bin$count, 12)
     expect_s3_class(
       omopNumericQuantilesDS(symbol, "measurement", "value_as_number",
                              concept_id = 9990003L),
@@ -828,7 +820,7 @@ test_that("public numeric profilers still accept a clinical numeric measure", {
 
 test_that("numeric histogram rejects malformed or injectable breaks", {
   handle <- .few_person_many_record_handle(
-    n_persons = 6L, recs_per_person = 4L, concept_id = 9990004L
+    n_persons = 12L, recs_per_person = 4L, concept_id = 9990004L
   )
   on.exit(cleanup_handle(handle), add = TRUE)
 
@@ -853,8 +845,7 @@ test_that("numeric histogram rejects malformed or injectable breaks", {
     "one integer"
   )
 
-  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3,
-                           dsomop.nfilter.dist = 3), {
+  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3), {
     result <- .profileNumericHistogram(
       handle, "measurement", "value_as_number",
       breaks = c(0, 10, 30), concept_id = 9990004L
@@ -876,8 +867,6 @@ test_that("safe cutpoints use one contribution per person and a public grid", {
   )
 
   withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3,
-                           dsomop.nfilter.dist = 10,
-                           dsomop.nfilter.band = 5,
                            dsomop.safe_numeric_grids = list(
                              .test_public_numeric_grid(
                                9990100L,
@@ -890,7 +879,7 @@ test_that("safe cutpoints use one contribution per person and a public grid", {
                  c(0, 12.5, 15.5, 18.5, 21.5, 1000))
     expect_identical(result$grid$clipping, "winsorize")
     expect_identical(result$grid$source, "server_configured_public_grid")
-    expect_true(all(result$counts %% 5 == 0))
+    expect_true(all(result$counts == floor(result$counts)))
     expect_lte(sum(result$counts), 15)
   })
 })
@@ -900,7 +889,6 @@ test_that("safe cutpoints reject a public grid with an under-supported bin", {
                                            recs_per_person = 20L)
   on.exit(cleanup_handle(handle), add = TRUE)
   withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3,
-                           dsomop.nfilter.dist = 3,
                            dsomop.safe_numeric_grids = list(
                              .test_public_numeric_grid(
                                NULL, c(0, 100, 200), concept_col = NULL
@@ -921,8 +909,7 @@ test_that("safe cutpoints fail closed without a server-configured public grid", 
   )
   on.exit(cleanup_handle(handle), add = TRUE)
   withr::with_options(list(
-    nfilter.subset = 3, nfilter.tab = 3, dsomop.nfilter.dist = 3,
-    dsomop.safe_numeric_grids = list(),
+    nfilter.subset = 3, nfilter.tab = 3, dsomop.safe_numeric_grids = list(),
     default.dsomop.safe_numeric_grids = list()
   ), {
     expect_error(
@@ -945,8 +932,7 @@ test_that("omitted grid concept_col means the domain column, not a wildcard", {
   default_grid$concept_col <- NULL
 
   withr::with_options(list(
-    nfilter.subset = 3, nfilter.tab = 3, dsomop.nfilter.dist = 3,
-    dsomop.safe_numeric_grids = list(default_grid)
+    nfilter.subset = 3, nfilter.tab = 3, dsomop.safe_numeric_grids = list(default_grid)
   ), {
     result <- .profileSafeCutpoints(
       handle, "measurement", "value_as_number",
@@ -960,8 +946,7 @@ test_that("omitted grid concept_col means the domain column, not a wildcard", {
   override_grid <- .test_public_numeric_grid(8840L, c(0, 60, 100))
   override_grid$concept_col <- NULL
   withr::with_options(list(
-    nfilter.subset = 3, nfilter.tab = 3, dsomop.nfilter.dist = 3,
-    dsomop.safe_numeric_grids = list(override_grid)
+    nfilter.subset = 3, nfilter.tab = 3, dsomop.safe_numeric_grids = list(override_grid)
   ), {
     expect_error(
       .profileSafeCutpoints(
@@ -991,9 +976,7 @@ test_that("safe cutpoint edges are independent of protected observations", {
   }
 
   withr::with_options(list(
-    nfilter.subset = 3, nfilter.tab = 3, dsomop.nfilter.dist = 3,
-    dsomop.nfilter.band = 1,
-    dsomop.safe_numeric_grids = list(grid)
+    nfilter.subset = 3, nfilter.tab = 3, dsomop.safe_numeric_grids = list(grid)
   ), {
     first <- run_cuts(c(1, 2, 3, 101, 102, 103))
     second <- run_cuts(c(-999, -998, -997, 90, 91, 92))
@@ -1015,8 +998,7 @@ test_that("malformed public grids and internal contracts fail closed", {
   malformed$lower <- "0; DROP TABLE person; --"
 
   withr::with_options(list(
-    nfilter.subset = 3, nfilter.tab = 3, dsomop.nfilter.dist = 3,
-    dsomop.safe_numeric_grids = list(malformed)
+    nfilter.subset = 3, nfilter.tab = 3, dsomop.safe_numeric_grids = list(malformed)
   ), {
     expect_error(
       .profileSafeCutpoints(
@@ -1039,35 +1021,33 @@ test_that("malformed public grids and internal contracts fail closed", {
   expect_length(handle$safe_numeric_bins %||% list(), 0L)
 })
 
-test_that("numeric range and histogram release only banded counts", {
+test_that("numeric range and histogram release only exact counts", {
   handle <- .few_person_many_record_handle(n_persons = 11L,
                                            recs_per_person = 4L,
                                            concept_id = 9990101L)
   on.exit(cleanup_handle(handle), add = TRUE)
-  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3,
-                           dsomop.nfilter.dist = 3,
-                           dsomop.nfilter.band = 5), {
+  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3), {
     range <- .profileNumericRange(handle, "measurement", "value_as_number",
                                   concept_id = 9990101L)
-    expect_equal(range$n_total, 10)
+    expect_equal(range$n_total, 11)
 
-    below_dist <- withr::with_options(list(dsomop.nfilter.dist = 30), {
+    below_dist <- withr::with_options(list(nfilter.tab = 30), {
       .profileNumericRange(handle, "measurement", "value_as_number",
                            concept_id = 9990101L)
     })
-    expect_true(is.na(below_dist$p05) && is.na(below_dist$p95))
-    expect_equal(below_dist$n_total, 10)
+    expect_true(is.na(below_dist$lower) && is.na(below_dist$upper))
+    expect_true(is.na(below_dist$n_total))
 
     histogram <- .profileNumericHistogram(
       handle, "measurement", "value_as_number", breaks = c(49, 72, 100),
       concept_id = 9990101L
     )
-    expect_equal(histogram$count, c(5, 5))
-    expect_true(all(histogram$count %% 5 == 0))
+    expect_equal(histogram$count, c(6, 5))
+    expect_true(all(histogram$count == floor(histogram$count)))
   })
 })
 
-test_that("numeric distributions default to one value per person with protected tails", {
+test_that("numeric distributions use person values and whole histogram suppression", {
   handle <- create_test_handle(n_persons = 15)
   on.exit(cleanup_handle(handle), add = TRUE)
   .replace_profile_measurements(
@@ -1077,14 +1057,12 @@ test_that("numeric distributions default to one value per person with protected 
     date = rep("2020-01-15", 64L), concept_id = 9990102L
   )
 
-  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3,
-                           dsomop.nfilter.dist = 10,
-                           dsomop.nfilter.band = 5), {
+  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3), {
     range <- .profileNumericRange(
       handle, "measurement", "value_as_number", concept_id = 9990102L
     )
-    expect_gt(range$p05, 10)
-    expect_lt(range$p95, 999)
+    expect_equal(unname(unlist(range[c("lower", "upper")])),
+      unname(dsBase::rangeDS(c(10:23, 999))))
     expect_equal(range$n_total, 15)
 
     quantiles <- .profileNumericQuantiles(
@@ -1098,8 +1076,7 @@ test_that("numeric distributions default to one value per person with protected 
       handle, "measurement", "value_as_number", breaks = c(0, 100, 1000),
       concept_id = 9990102L
     )
-    expect_equal(nrow(histogram), 1L)
-    expect_equal(histogram$count, 10)
+    expect_equal(nrow(histogram), 0L)
 
     expect_error(
       .profileNumericRange(
@@ -1126,14 +1103,13 @@ test_that("recurrent cohort membership does not multiply profiling records", {
   DBI::dbWriteTable(handle$conn, "recurrent_profile_cohort", recurrent,
                     overwrite = TRUE)
   withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3,
-                           nfilter.levels.density = 1,
-                           dsomop.nfilter.band = 5), {
+                           nfilter.levels.density = 1), {
     result <- .profileValueCounts(
       handle, "measurement", "measurement_concept_id",
       cohort_table = "recurrent_profile_cohort"
     )
-    expect_equal(result$n, 5)
-    expect_equal(result$n_persons, 5)
+    expect_equal(result$n, 6)
+    expect_equal(result$n_persons, 6)
   })
 })
 
@@ -1151,9 +1127,7 @@ test_that("concept drilldown inherits person-unit distributions and safe ratios"
     "UPDATE measurement SET range_low = NULL WHERE person_id >= 3"
   )
 
-  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3,
-                           dsomop.nfilter.dist = 10,
-                           dsomop.nfilter.band = 5), {
+  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3), {
     result <- .profileConceptDrilldown(handle, "measurement", 9990104L)
     expect_equal(
       result$summary$records_per_person_mean,
@@ -1162,8 +1136,8 @@ test_that("concept drilldown inherits person-unit distributions and safe ratios"
     expect_true(is.na(result$summary$pct_persons_multi))
     expect_gt(result$numeric_summary$quantiles$value[1], 10)
     expect_lt(tail(result$numeric_summary$quantiles$value, 1), 999)
-    if (nrow(result$numeric_summary$histogram) > 0L) {
-      expect_true(all(result$numeric_summary$histogram$count %% 5 == 0))
+    if (is.data.frame(result$numeric_summary$histogram) && nrow(result$numeric_summary$histogram) > 0L) {
+      expect_true(all(result$numeric_summary$histogram$count == floor(result$numeric_summary$histogram$count)))
     }
     range_low <- result$missingness[
       result$missingness$column_name == "range_low", "missing_rate"
@@ -1172,7 +1146,7 @@ test_that("concept drilldown inherits person-unit distributions and safe ratios"
   })
 })
 
-test_that("date counts gate each period on persons and band released counts", {
+test_that("date counts suppress the whole table when a period has too few people", {
   handle <- create_test_handle(n_persons = 15)
   on.exit(cleanup_handle(handle), add = TRUE)
   .replace_profile_measurements(
@@ -1182,13 +1156,14 @@ test_that("date counts gate each period on persons and band released counts", {
     date = c(rep("2018-01-15", 20L), rep("2019-01-15", 6L))
   )
 
-  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3,
-                           dsomop.nfilter.band = 5), {
+  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3), {
     result <- .profileDateCounts(handle, "measurement", granularity = "year")
-    expect_false("2018" %in% result$period)
-    expect_equal(result$period, "2019")
-    expect_equal(result$n_records, 5)
-    expect_equal(result$n_persons, 5)
+    expect_equal(nrow(result), 0L)
+    DBI::dbExecute(handle$conn, "DELETE FROM measurement WHERE person_id = 1")
+    safe <- .profileDateCounts(handle, "measurement", granularity="year")
+    expect_equal(safe$period, "2019")
+    expect_equal(safe$n_records, 6)
+    expect_equal(safe$n_persons, 6)
   })
 })
 
@@ -1232,7 +1207,7 @@ test_that("numeric quantile and profiling-window inputs fail closed", {
     expect_error(
       .profileNumericQuantiles(handle, "measurement", "value_as_number",
                                probs = probs),
-      "unique finite probabilities"
+      "fixed dsBase quantileMeanDS probabilities"
     )
   }
   expect_error(
@@ -1256,4 +1231,22 @@ test_that("numeric quantile and profiling-window inputs fail closed", {
       "span at least 30 days"
     )
   })
+})
+
+test_that("count-only core summaries admit zero and honor nfilter.tab above subset", {
+  handle <- create_test_handle(n_persons = 4L)
+  on.exit(cleanup_handle(handle), add = TRUE)
+  withr::local_options(list(nfilter.subset = 3, nfilter.tab = 5))
+  expect_length(.profileTableStats(handle, "person", c("rows", "persons")), 0L)
+  bp <- .buildBlueprint(handle)
+  clinical <- bp$tables[bp$tables$present_in_db & bp$tables$has_person_id &
+    bp$tables$schema_category == "CDM", , drop = FALSE]
+  for (table in clinical$qualified_name)
+    DBI::dbExecute(handle$conn, paste0("DELETE FROM ", table))
+  empty <- .profileTableStats(handle, "person", c("rows", "persons"))
+  expect_equal(empty$rows, 0)
+  expect_equal(empty$persons, 0)
+  coverage <- .profileDomainCoverage(handle)
+  expect_equal(nrow(coverage), nrow(clinical))
+  expect_true(all(coverage$n_persons == 0))
 })

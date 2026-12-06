@@ -25,6 +25,8 @@ test_that("F2 released raw concept levels remain distinguishable after canonical
                                     rep("8527.0", 2)))
   on.exit(cleanup_handle(handle))
   withr::local_options(list(nfilter.subset = 5, nfilter.tab = 3))
+  expect_equal(nrow(.profileValueCounts(handle, "person", "race_concept_id")), 0L)
+  DBI::dbExecute(handle$conn, "DELETE FROM person WHERE race_concept_id = '8527.0'")
   vc <- .profileValueCounts(handle, "person", "race_concept_id")
   expect_equal(sum(vc$value == "8516"), 2)
   expect_equal(vc$n, rep(40, 3))

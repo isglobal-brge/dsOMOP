@@ -31,70 +31,7 @@ test_that("snapshot rollback and connection-loss are request-wide", {
   expect_null(h$read_snapshot)
 })
 
-for (engine in c("postgresql", "mariadb", "mysql")) local({
-  dbms <- engine
-  test_that(paste(dbms, "membership digest matches bounded streaming and snapshots resist writes"), {
-    config <- .dsomopVendorTestConfig(dbms)
-    skip_if(is.null(config), "Vendor host not configured")
-    fixture <- .dsomopVendorCreateFixture(config)
-    on.exit(fixture$cleanup(), add = TRUE)
-    h <- fixture$handle
-    table <- .qualifyTable(h, "person")
-    before <- .dsomopWithReadSnapshot(h, {
-      a <- .dsomopDpMembershipHash(h, "database")
-      b <- .dsomopDpMembershipHash(h, "stream", page = 1L)
-      expect_identical(a[c("n", "digest")], b[c("n", "digest")])
-      # The other connection commits between support/generation and values.
-      DBI::dbExecute(fixture$admin, paste0("UPDATE ", table,
-        " SET year_of_birth = 2010 WHERE person_id = 1"))
-      current <- .executeQuery(h, paste0("SELECT year_of_birth FROM ", table,
-                                        " WHERE person_id = 1"))[[1L]]
-      expect_false(identical(as.integer(current), 2010L))
-      .createTempTable(h, "dsomop_snapshot_test", paste0(
-        "SELECT person_id, year_of_birth FROM ", table))
-      copied <- .executeQuery(h, paste0("SELECT year_of_birth FROM dsomop_snapshot_test ",
-                                        "WHERE person_id = 1"))[[1L]]
-      expect_identical(as.integer(copied), as.integer(current))
-      .dropTempTable(h, "dsomop_snapshot_test")
-      a
-    })
-    expect_equal(as.integer(.executeQuery(h, paste0("SELECT year_of_birth FROM ",
-      table, " WHERE person_id = 1"))[[1L]]), 2010L)
-    expect_null(h$read_snapshot)
-    # Exact signed 64-bit IDs, duplicate memberships and bucket boundaries.
-    DBI::dbExecute(fixture$admin, paste0("UPDATE ", table,
-      " SET person_id = -9223372036854775807 WHERE person_id = 1"))
-    DBI::dbExecute(fixture$admin, paste0("UPDATE ", table,
-      " SET person_id = 9223372036854775807 WHERE person_id = 2"))
-    DBI::dbExecute(fixture$admin, paste0("INSERT INTO ", table,
-      " SELECT * FROM ", table, " WHERE person_id = 3"))
-    .dsomopWithReadSnapshot(h, {
-      a <- .dsomopDpMembershipHash(h, "database")
-      b <- .dsomopDpMembershipHash(h, "stream", page = 1L)
-      expect_identical(a[c("n", "digest")], b[c("n", "digest")])
-      expect_false(identical(before$digest, a$digest))
-    })
-  })
-})
 
-test_that("DuckDB membership and read snapshot are consistent", {
-  skip_if_not_installed("duckdb")
-  path <- tempfile(fileext = ".duckdb")
-  con <- DBI::dbConnect(duckdb::duckdb(), path)
-  on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
-  DBI::dbExecute(con, "CREATE TABLE person AS SELECT i::BIGINT AS person_id FROM range(-20001, 20002) t(i)")
-  h <- new.env(parent = emptyenv())
-  h$conn <- con
-  h$dbms <- h$target_dialect <- "duckdb"
-  h$cdm_schema <- "main"
-  h$temp_tables <- character()
-  .dsomopWithReadSnapshot(h, {
-    a <- .dsomopDpMembershipHash(h, "database")
-    b <- .dsomopDpMembershipHash(h, "stream", page = 777L)
-    expect_identical(a[c("n", "digest")], b[c("n", "digest")])
-  })
-  expect_null(h$read_snapshot)
-})
 
 test_that("option-free native adapters use serializable or native transactions", {
   statements <- character()

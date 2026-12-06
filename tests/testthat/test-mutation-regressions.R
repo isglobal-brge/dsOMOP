@@ -12,7 +12,7 @@
   omopMutateDS(x, req)
 }
 .mfix_flag <- list(var = "flag", op = "==", value = 1)
-.mfix_options <- list(nfilter.subset = 3, default.dsomop.dp.enabled = FALSE)
+.mfix_options <- list(nfilter.subset = 3)
 
 test_that("concept selectors retain shared unused levels through assignment", {
   withr::local_options(.mfix_options)

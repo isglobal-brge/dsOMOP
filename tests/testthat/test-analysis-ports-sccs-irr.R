@@ -1,21 +1,3 @@
-# ==============================================================================
-# Tests for the live R-in-session SCCS fitted incidence-rate-ratio port
-# (dsomop:sccs.incidence_rate_ratio; group PLR-9).
-#
-# This kind="r" entry loads the per-case exposed/unexposed (events, person-time)
-# substrate into the server-side R session, FITS the SCCS conditional Poisson
-# (stratified per case; stats fallback, or gnm::gnm when installed), and emits ONE
-# aggregate row: the exposed-vs-unexposed IRR + 95% CI, the log-IRR + SE
-# meta-analysis sufficient statistics, and the gated exposed/unexposed event +
-# case counts it rests on. It funnels through the ONE gate (.omopAnalysisGate).
-# This file proves, on the SQLite fixture:
-#   (a) the id resolves, single-population record entry, unit=record, plot parses;
-#   (b) it RUNS over a scoped case population and returns a sane banded IRR row;
-#   (c) the fitted IRR matches a hand-fit stratified Poisson over the SAME frame,
-#       and counts are banded;
-#   (d) the non-frame guard NAs the IRR / drops the row when a window is
-#       sub-threshold, and missing exposure/outcome returns a gate-safe empty frame.
-# ==============================================================================
 
 sccs_irr_handle <- function(n_persons = 40) {
   h <- create_test_handle(n_persons = n_persons)
@@ -27,8 +9,7 @@ sccs_irr_handle <- function(n_persons = 40) {
 }
 
 sccs_irr_opts <- function() {
-  list(nfilter.subset = 3, nfilter.tab = 3,
-       dsomop.nfilter.dist = 10, dsomop.nfilter.band = 5)
+  list(nfilter.subset = 3, nfilter.tab = 3)
 }
 
 # Synthetic SCCS scenario: `n_cases` persons exposed to drug 1124300 on 2021-01-01,
@@ -99,11 +80,8 @@ test_that("(a) there is NO precomputed ohdsi twin id for the fitted IRR", {
   expect_false(any(irr_alias))
 })
 
-# ---------------------------------------------------------------------------- #
-# (b) Runs over a scoped case population; returns a sane banded IRR row.
-# ---------------------------------------------------------------------------- #
 
-test_that("(b) returns one banded IRR row with sufficient statistics", {
+test_that("(b) returns one released IRR row with sufficient statistics", {
   h <- sccs_irr_handle()
   on.exit(cleanup_handle(h))
   withr::with_options(sccs_irr_opts(), {
@@ -114,16 +92,11 @@ test_that("(b) returns one banded IRR row with sufficient statistics", {
     expect_true(all(c("model_type", "n_cases", "exposed_events",
                       "unexposed_events", "irr", "ci_lo", "ci_hi",
                       "log_irr", "se_log_irr") %in% names(df)))
-    # All released counts are banded (floor to nfilter_band) or NA.
     for (col in c("n_cases", "exposed_events", "unexposed_events")) {
       v <- df[[col]]
-      expect_true(all(v %% 5 == 0 | is.na(v)))
+      expect_true(all(v == floor(v) | is.na(v)))
     }
-    # 2.10.3: exact conditional-Poisson scalars have no protected mechanism
-    # and window sweeps of them locate event timing, so every released route
-    # masks them; the counts keep their standard controls.
-    expect_true(all(is.na(df[, c("irr", "ci_lo", "ci_hi", "log_irr",
-                                 "se_log_irr")])))
+    expect_true(all(is.finite(as.matrix(df[, c("irr", "ci_lo", "ci_hi", "log_irr", "se_log_irr")]))))
     raw <- .omopSccsIrrFn()(h, list(scoped_cohort = NULL), IRR_PARAMS)
     expect_true(is.finite(raw$irr) && raw$irr > 0)
     expect_true(raw$ci_lo <= raw$irr && raw$irr <= raw$ci_hi)
@@ -204,9 +177,9 @@ test_that("(d) missing exposure OR outcome concept returns a gate-safe empty fra
   })
 })
 
-test_that("(d) the IRR is NA'd in-fn when a window's banded events fall below threshold", {
+test_that("(d) the IRR is NA'd in-fn when a window's released events fall below threshold", {
   # Drive the non-frame guard directly: a fitted estimate over an exposed window
-  # whose event count bands below nfilter_tab must be NA, even though the fit
+  # whose event released count below nfilter_tab must be NA, even though the fit
   # itself succeeded. Build a frame with a healthy unexposed window but a single
   # exposed event, with enough cases to pass the person self-gate.
   h <- sccs_irr_handle()

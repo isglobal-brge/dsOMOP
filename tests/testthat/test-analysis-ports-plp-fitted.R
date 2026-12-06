@@ -15,9 +15,8 @@
 #       accepts_cohort, with the declared gate unit and parsing plot recipes;
 #   (b) each RUNS over a cohort scope and returns a sane aggregate (no per-subject
 #       risk/score column ever surfaces);
-#   (c) the GATE + in-fn coupling fire: counts are banded (floor nfilter_band),
 #       observed-rate/sensitivity/specificity/PPV/incidence are reconciled from
-#       banded counts (never raw) and coupled away when a numerator bands to 0,
+#       exact counts (never raw) and withheld when a non-zero cell is small,
 #       and the AUROC/AUPRC/EVP scalars are NA below threshold;
 #   (d) a too-small cohort fails closed;
 #   (e) an un-scoped run is rejected (requires_cohort).
@@ -36,8 +35,7 @@ PLP_FIT_DELEG <- c("dsomop:ohdsi.plp.plp_performances",
                    "dsomop:ohdsi.plp.plp_diagnostic_summary")
 
 plp_fit_opts <- function() {
-  list(nfilter.subset = 3, nfilter.tab = 3,
-       dsomop.nfilter.dist = 10, dsomop.nfilter.band = 5)
+  list(nfilter.subset = 3, nfilter.tab = 3)
 }
 
 plp_fit_handle <- function() {
@@ -156,7 +154,7 @@ test_that("(b) diagnostic returns population / EVP design summary", {
     d <- .omopAnalysisRun(h, "dsomop:plp.diagnostic",
                           params = plp_fit_params(), scope = ct)
     expect_equal(nrow(d), 1L)
-    expect_true(d$population_size %% 5 == 0)        # banded (30)
+    expect_true(d$population_size == floor(d$population_size))        # exact (30)
     expect_true(d$n_predictors >= 1)
     expect_false(is.na(d$outcome_incidence))        # 12 outcomes -> not coupled
     expect_false(is.na(d$events_per_variable))
@@ -175,11 +173,11 @@ test_that("(b) performance returns AUROC + AUPRC scalars in [0,1]", {
                           params = plp_fit_params(), scope = ct)
     expect_setequal(p$metric, c("AUROC", "AUPRC"))
     expect_true(all(is.na(p$value) | (p$value >= 0 & p$value <= 1)))
-    expect_true(all(p$population_size %% 5 == 0))
+    expect_true(all(p$population_size == floor(p$population_size)))
   })
 })
 
-test_that("(b) calibration returns binned deciles (banded persons)", {
+test_that("(b) calibration returns binned deciles (exact persons)", {
   h <- plp_fit_handle()
   on.exit(cleanup_handle(h))
   withr::with_options(plp_fit_opts(), {
@@ -189,26 +187,26 @@ test_that("(b) calibration returns binned deciles (banded persons)", {
     expect_true(nrow(cal) >= 1L)
     expect_true(all(c("mean_predicted", "n_persons", "observed_rate")
                     %in% names(cal)))
-    expect_true(all(cal$n_persons %% 5 == 0))       # banded
-    # observed_rate is a proportion (or NA when its bin's outcome count banded to 0)
+    expect_true(all(cal$n_persons == floor(cal$n_persons)))       # exact
+    # observed_rate is a proportion (or NA when its bin's outcome released counted to 0)
     expect_true(all(is.na(cal$observed_rate) |
                     (cal$observed_rate >= 0 & cal$observed_rate <= 1)))
   })
 })
 
-test_that("(b) threshold returns a grid with reconciled sens/spec/ppv", {
+test_that("(b) a sparse threshold grid is withheld as a whole", {
   h <- plp_fit_handle()
   on.exit(cleanup_handle(h))
   withr::with_options(plp_fit_opts(), {
     ct <- plp_fit_setup(h)
     th <- .omopAnalysisRun(h, "dsomop:plp.threshold",
                            params = plp_fit_params(), scope = ct)
-    expect_true(nrow(th) >= 1L)
+    expect_equal(nrow(th), 0L)
     expect_true(all(c("threshold", "sensitivity", "specificity", "ppv")
                     %in% names(th)))
     for (col in c("tp", "fp", "tn", "fn", "n_positive", "n_negative")) {
       v <- th[[col]]
-      expect_true(all(is.na(v) | v %% 5 == 0), info = col)   # banded cells
+      expect_true(all(is.na(v) | v == floor(v)), info = col)   # exact cells
     }
     for (col in c("sensitivity", "specificity", "ppv")) {
       v <- th[[col]]
@@ -230,7 +228,7 @@ test_that("(b) the OHDSI delegate computes the SAME frame as its canonical twin"
   })
 })
 
-# --- (c) Disclosure: scalar NA guards + banded-to-0 coupling -----------------
+# --- (c) Disclosure: scalar NA guards + small-cell suppression -----------------
 
 test_that("(c) scalars NA when an outcome class is below nfilter.subset", {
   # 30-person cohort but only 2 positives -> AUROC/AUPRC NA (positive class
@@ -243,34 +241,25 @@ test_that("(c) scalars NA when an outcome class is below nfilter.subset", {
     p <- .omopAnalysisRun(h, "dsomop:plp.performance",
                           params = plp_fit_params(), scope = ct)
     expect_true(all(is.na(p$value)))                # AUROC + AUPRC NA
-    expect_true(all(p$population_size %% 5 == 0))    # population still banded
+    expect_true(all(p$population_size == floor(p$population_size)))    # population still exact
 
     d <- .omopAnalysisRun(h, "dsomop:plp.diagnostic",
                           params = plp_fit_params(), scope = ct)
-    expect_true(is.na(d$outcome_incidence))
-    expect_true(is.na(d$events_per_variable))
+    expect_equal(nrow(d), 0L)
   })
 })
 
-test_that("(c) a numerator that bands to 0 couples its ratio away (never 0)", {
-  # 30-person cohort, 4 positives: 4 >= nfilter.tab so the count survives, but
-  # banding floors 4 -> 0. The reconciled incidence / EVP must be NA (a banded-
-  # to-0 numerator must not surface as a rate of 0, which would betray the small
-  # count) rather than 0.
-  h <- plp_fit_handle()
-  on.exit(cleanup_handle(h))
-  withr::with_options(plp_fit_opts(), {
-    ct <- plp_fit_setup(h, positives = 1:4,
-                        covA = c(1:2, 15:25), covC = c(3:4, 10:20))
-    d <- .omopAnalysisRun(h, "dsomop:plp.diagnostic",
-                          params = plp_fit_params(), scope = ct)
-    expect_equal(d$n_outcomes, 0)                   # 4 banded down to 0
-    expect_true(is.na(d$outcome_incidence))         # coupled away, NOT 0
-    expect_true(is.na(d$events_per_variable))       # coupled away, NOT 0
-  })
+test_that("(c) a supported outcome count and its proportion are exact", {
+  h <- plp_fit_handle(); on.exit(cleanup_handle(h))
+  withr::local_options(plp_fit_opts())
+  ct <- plp_fit_setup(h, positives = 1:4, covA = c(1:2, 15:25), covC = c(3:4, 10:20))
+  d <- .omopAnalysisRun(h, "dsomop:plp.diagnostic", params = plp_fit_params(), scope = ct)
+  expect_equal(d$n_outcomes, 4)
+  expect_equal(d$outcome_incidence, 4 / 30)
+  if (d$n_predictors > 0 && is.finite(d$events_per_variable))
+    expect_equal(d$events_per_variable, 4 / d$n_predictors)
 })
 
-# --- (d) Too-small cohort fails closed ---------------------------------------
 
 test_that("(d) a 2-person cohort fails closed before any fit", {
   h <- plp_fit_handle()

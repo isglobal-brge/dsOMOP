@@ -30,9 +30,9 @@ test_that("imported coverage override changes selected observation periods and e
     rows[, c("subject_id", "cohort_start_date", "cohort_end_date")]
   }
   unique <- members(r)
-  expect_equal(unique$subject_id, 2L)
+  expect_equal(unique$subject_id, "2")
   r$populations$p$coverage <- dsOMOPClient::omop_coverage("earliest")
-  expected <- data.frame(subject_id = 1:2, cohort_start_date = "2020-01-10",
+  expected <- data.frame(subject_id = as.character(1:2), cohort_start_date = "2020-01-10",
     cohort_end_date = c("2020-01-31", "2020-03-31"))
   expect_equal(members(r), expected, ignore_attr = TRUE)
   loaded <- dsOMOPClient::recipe_import_json(dsOMOPClient::recipe_export_json(r))

@@ -45,7 +45,7 @@ test_that("B3 numeric population wrappers refuse before public endpoint work", {
     expect_match(conditionMessage(err), "/populations/p/cohort_definition_id", fixed = TRUE)
     target <- new.env(parent = environment())
     handle$sql_dialect_profile <- NULL
-    status <- evalq(omopPlanExecuteDS("ws2f_validation", plan, list(demo = "D_ws2f")), target)
+    status <- evalq(omopPlanExecuteDS("ws2f_validation", plan, list(demo = "D_ws2f"), concept_protocol = 1L), target)
     expect_identical(status$status, "refused")
     expect_identical(status$rejected$demo$code, "validation_error")
     expect_length(status$published, 0L)
@@ -232,6 +232,6 @@ test_that("N3 internal frame scopes remain declared and restricted during previe
     expect_true(preview$validation$valid)
     expect_false(preview$outputs$people$n_persons_available)
     expect_true(is.na(preview$outputs$people$n_persons))
-    expect_false(preview$outputs$people$n_persons_banded)
+    expect_false(preview$outputs$people$n_persons_released)
   }
 })

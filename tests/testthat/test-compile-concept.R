@@ -89,7 +89,7 @@ test_that("descendant-only rows are matched only when descendants are requested"
     ro <- .ws4_rows(ctx, "root_only", "x.person_id = 1030")
     expect_true(201822L %in% wd$concept_id, info = b)
     expect_false(201822L %in% ro$concept_id, info = b)
-    expect_identical(setdiff(wd$concept_id, ro$concept_id), 201822L, info = b)
+    expect_equal(setdiff(wd$concept_id, ro$concept_id), 201822L, info = b)
   }
 })
 

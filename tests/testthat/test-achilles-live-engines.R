@@ -39,8 +39,7 @@ test_that("SQLite executes every live Achilles entry and the G-03 reader", {
   # month (not the monthly device record count, upstream 2120).
   entry <- .omopAnalysisResolve(handle, "dsomop:achilles.2102")
   expect_identical(entry$disclosure$unit, "person")
-  withr::local_options(list(nfilter.subset = 1, nfilter.tab = 1,
-                            dsomop.nfilter.band = 1))
+  withr::local_options(list(nfilter.subset = 1, nfilter.tab = 1))
   live <- .omopAnalysisRun(handle, "dsomop:achilles.2102")
   expect_true(all(c("calendar_month", "concept_id", "concept_name",
                     "count_value") %in% names(live)))

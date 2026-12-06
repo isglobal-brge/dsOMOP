@@ -1,22 +1,3 @@
-# ==============================================================================
-# Tests for the live CohortDiagnostics concept-set ports:
-#   dsomop:cohortdx.resolved_concepts  (PLR-7) + ohdsi twin resolved_concepts
-#   dsomop:cohortdx.orphan_concepts    (PLR-8) + ohdsi twin orphan_concept
-#
-# resolved_concepts is a VOCABULARY-ONLY metadata port (live concept-set
-# expansion; count-less, routed through .ohdsiPersonGate's pass-through, capped at
-# nfilter.levels.max). orphan_concepts is a genuine per-patient aggregate (the CDM
-# presence of candidate concept-set GAPS; record-unit, gated through the GENERIC
-# record branch so n_records/n_persons are banded and small candidates dropped).
-# Both replace a read-precomputed cd_* table. This file proves, on the SQLite
-# fixture:
-#   (a) both canonical ids + their ohdsi twins resolve with the right adapter;
-#   (b) resolved_concepts expands a concept set to METADATA (no counts) and the
-#       enumeration cap fires fail-closed;
-#   (c) orphan_concepts RUNS and the gate BANDS the per-candidate counts;
-#   (d) orphan_concepts fails closed on a sub-threshold scope; both return a
-#       gate-safe empty frame with no anchor/seed.
-# ==============================================================================
 
 cdx_handle <- function(n_persons = 30) {
   h <- create_test_handle(n_persons = n_persons)
@@ -29,7 +10,7 @@ cdx_handle <- function(n_persons = 30) {
 
 cdx_opts <- function() {
   list(nfilter.subset = 3, nfilter.tab = 3,
-       dsomop.nfilter.band = 5, nfilter.levels.max = 100)
+       nfilter.levels.max = 100)
 }
 
 # ---------------------------------------------------------------------------- #
@@ -125,16 +106,16 @@ test_that("(b) resolved_concepts returns an empty frame with no anchor", {
 })
 
 # ---------------------------------------------------------------------------- #
-# (c) orphan_concepts: runs; the gate bands the per-candidate counts.
+# (c) orphan_concepts: runs; the gate checks the per-candidate counts.
 # ---------------------------------------------------------------------------- #
 
-test_that("(c) orphan_concepts surfaces uncovered-but-present concepts, banded", {
+test_that("(c) orphan_concepts surfaces uncovered-but-present concepts, released", {
   h <- cdx_handle()
   on.exit(cleanup_handle(h))
   withr::with_options(cdx_opts(), {
     # Seed 4000000 with descendants EXCLUDED from the resolved set, so its
     # descendant 201820 (Diabetes; present in the CDM for 6 persons) surfaces as a
-    # candidate orphan. The gate bands 6 -> 5.
+    # candidate orphan with an exact supported count of six.
     oc <- .omopAnalysisRun(h, "dsomop:cohortdx.orphan_concepts",
                            params = list(seed_concept_id = "4000000",
                                          domain_code = "0",
@@ -143,12 +124,10 @@ test_that("(c) orphan_concepts surfaces uncovered-but-present concepts, banded",
     expect_true(all(c("concept_id", "concept_name", "n_persons", "n_records") %in%
                     names(oc)))
     expect_true(201820L %in% as.integer(oc$concept_id))
-    # The gate fires: every released count is banded (floor to nfilter_band) or NA.
-    expect_true(all(oc$n_persons %% 5 == 0 | is.na(oc$n_persons)))
-    expect_true(all(oc$n_records %% 5 == 0 | is.na(oc$n_records)))
-    # The raw 6-person count is reported as the banded 5 (never the exact 6).
+    expect_true(all(oc$n_persons == floor(oc$n_persons) | is.na(oc$n_persons)))
+    expect_true(all(oc$n_records == floor(oc$n_records) | is.na(oc$n_records)))
     dm <- oc[as.integer(oc$concept_id) == 201820L, ]
-    expect_equal(dm$n_persons, 5)
+    expect_equal(dm$n_persons, 6)
     expect_false(any(grepl("_source_value$", names(oc))))
     # The ohdsi twin id computes the same gated result.
     oc2 <- .omopAnalysisRun(h, "dsomop:ohdsi.cohort_diagnostics.orphan_concept",

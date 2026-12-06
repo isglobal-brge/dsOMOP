@@ -10,7 +10,7 @@
 # statistics (replicated across both rows). It funnels through the ONE gate
 # (.omopAnalysisGate). This file proves, on the SQLite fixture:
 #   (a) the id resolves, two-population (max_tables=2), unit=record, plot parses;
-#   (b) it RUNS over two scoped arms and returns banded counts + a finite HR+CI;
+#   (b) it RUNS over two scoped arms and returns exact counts + a finite HR+CI;
 #   (c) the released log_estimate equals a hand-fit model over the SAME frame;
 #   (d) sub-threshold arm fails closed; un-scoped / single-arm returns gate-empty
 #       or errors; the estimate is NA'd when an arm's outcomes band below thr.
@@ -26,8 +26,7 @@ cmeff_handle <- function(n_persons = 40) {
 }
 
 cmeff_opts <- function() {
-  list(nfilter.subset = 3, nfilter.tab = 3,
-       dsomop.nfilter.dist = 10, dsomop.nfilter.band = 5)
+  list(nfilter.subset = 3, nfilter.tab = 3)
 }
 
 # Two synthetic arms (20 persons each) with a long follow-up window; the outcome
@@ -91,10 +90,10 @@ test_that("(a) cm.effect_estimate is in the live registry (no precomputed twin)"
 })
 
 # ---------------------------------------------------------------------------- #
-# (b) Runs over two arms; banded counts + a finite HR + CI.
+# (b) Runs over two arms; exact counts + a finite HR + CI.
 # ---------------------------------------------------------------------------- #
 
-test_that("(b) returns per-arm banded counts and a finite HR + CI", {
+test_that("(b) returns per-arm exact counts and a finite HR + CI", {
   h <- cmeff_handle()
   on.exit(cleanup_handle(h))
   withr::with_options(cmeff_opts(), {
@@ -106,18 +105,11 @@ test_that("(b) returns per-arm banded counts and a finite HR + CI", {
                       "estimate", "ci_lo", "ci_hi", "log_estimate",
                       "se_log_estimate") %in% names(df)))
     expect_setequal(df$arm, c("target", "comparator"))
-    # Every released count is banded (floor to nfilter_band) or NA.
     for (col in c("persons", "outcomes", "person_days")) {
       v <- df[[col]]
-      expect_true(all(v %% 5 == 0 | is.na(v)))
+      expect_true(all(v == floor(v) | is.na(v)))
     }
-    # 2.10.3: window sweeps of exact SEs and person-time recover outcome
-    # counts and event days, so the released standard route has no exact
-    # person-time, estimate, CI or SE (the protected route derives a rate
-    # ratio from protected components; test-tools-release-sweeps.R).
-    expect_true(all(is.na(df[, c("person_days", "estimate", "ci_lo", "ci_hi",
-                                 "log_estimate", "se_log_estimate")])))
-    # The in-session fit itself is unchanged: finite, positive, CI brackets it.
+    expect_true(all(is.finite(as.matrix(df[, c("estimate", "ci_lo", "ci_hi", "log_estimate", "se_log_estimate")]))))
     raw <- .omopCmEffectFn()(h, list(scoped_cohorts = c("cme_target",
                                                          "cme_comparator")),
                              EFF_PARAMS)
@@ -235,9 +227,6 @@ test_that("(d) un-scoped returns a gate-safe empty frame; single-arm errors", {
 })
 
 test_that("(d) the estimate is NA'd when an arm's outcomes band below threshold", {
-  # Comparator carries only ONE outcome event -> outcomes band to 0 (< nfilter_tab
-  # after banding), so the fitted estimate must be NA on BOTH arm rows even though
-  # the per-arm person counts pass the subset gate.
   h <- cmeff_handle()
   on.exit(cleanup_handle(h))
   withr::with_options(cmeff_opts(), {

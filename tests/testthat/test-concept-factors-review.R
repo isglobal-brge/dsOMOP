@@ -152,7 +152,7 @@ test_that("legacy dictionaries name only concept columns, and declared concepts 
   expect_false(any(c("8507", "8532") %in% as.character(full$concept_id)))
   withr::local_options(list(dsomop.query_strict = FALSE))
   partial <- .buildDeclaredConceptDictionary(h, outputs, results = results)
-  expect_setequal(as.character(partial$concept_id), "201820")
+  expect_setequal(as.character(partial$concept_id), c("201820", "255573"))
 })
 
 test_that("bind rows keeps shared concept factors and refuses different level sets", {

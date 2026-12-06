@@ -128,7 +128,7 @@ test_that("recipes 06, 08, 12, 15: results-cohort and first-eligible rosters und
   }
 })
 
-test_that("recipe 10: the matched roster reproduces the oracle sampler exactly", {
+test_that("recipe 10: the matched roster reproduces the reference selection exactly", {
   want <- .ws5_expected("10-matching", "cc_table")
   want$person_id <- as.numeric(want$person_id)
   ref <- NULL

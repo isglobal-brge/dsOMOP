@@ -3,14 +3,14 @@
 # (dsomop:cm.kaplan_meier, overlaying dsomop:ohdsi.cohort_method.cm_kaplan_meier_dist).
 #
 # This kind="r" two-population entry loads the per-subject (arm, time, event)
-# frame into the server-side R session, fits survival::survfit, and emits a coarse
-# fixed-grid per-arm survival curve whose at-risk/event counts are banded and whose
-# survival_probability is recomputed from those banded counts. It funnels through
+# frame into the server-side R session and emits a coarse
+# fixed-grid per-arm survival curve whose at-risk/event counts are released and whose
+# survival_probability is recomputed from those exact counts. It funnels through
 # the ONE gate (.omopAnalysisGate). This file proves, on the SQLite fixture:
 #   (a) both ids resolve, two-population (max_tables=2), unit=record, plot parses;
-#   (b) it RUNS over two scoped arms and returns a sane banded KM curve;
-#   (c) survival_probability rests ONLY on banded counts (recomputable from them),
-#       counts are banded, thin-tail bins are dropped;
+#   (b) it RUNS over two scoped arms and returns a sane released KM curve;
+#   (c) survival_probability rests ONLY on exact counts (recomputable from them),
+#       counts are released, a small censoring cell withholds the complete arm;
 #   (d) un-scoped / single-arm / sub-threshold scope fail closed or gate-empty.
 # ==============================================================================
 
@@ -24,8 +24,7 @@ km_handle <- function(n_persons = 40) {
 }
 
 km_opts <- function() {
-  list(nfilter.subset = 3, nfilter.tab = 3,
-       dsomop.nfilter.dist = 10, dsomop.nfilter.band = 5)
+  list(nfilter.subset = 3, nfilter.tab = 3)
 }
 
 KM_IDS <- c("dsomop:cm.kaplan_meier",
@@ -73,7 +72,7 @@ test_that("(a) both KM ids resolve as two-population record entries", {
     expect_equal(as.integer(e$scope$max_tables), 2L)
     expect_equal(e$disclosure$unit, "record")
     expect_equal(e$disclosure$person_id_col, "at_risk")
-    expect_true("survival" %in% (e$dependencies$packages %||% character(0)))
+    expect_false("survival" %in% (e$dependencies$packages %||% character(0)))
     fn <- eval(parse(text = e$compute$plot$code))
     expect_true(is.function(fn))
     expect_named(formals(fn), c("df", "params"))
@@ -81,10 +80,10 @@ test_that("(a) both KM ids resolve as two-population record entries", {
 })
 
 # ---------------------------------------------------------------------------- #
-# (b) Runs over two arms; returns a sane banded KM curve.
+# (b) Runs over two arms; returns a sane released KM curve.
 # ---------------------------------------------------------------------------- #
 
-test_that("(b) cm.kaplan_meier returns a per-arm banded survival curve", {
+test_that("(b) cm.kaplan_meier returns a per-arm released survival curve", {
   h <- km_handle()
   on.exit(cleanup_handle(h))
   withr::with_options(km_opts(), {
@@ -100,13 +99,12 @@ test_that("(b) cm.kaplan_meier returns a per-arm banded survival curve", {
                       "at_risk", "events", "survival_probability") %in%
                     names(df)))
     expect_true(all(df$arm %in% c("target", "comparator")))
-    # Every released count is banded (floor to nfilter_band) or NA.
-    expect_true(all(df$at_risk %% 5 == 0 | is.na(df$at_risk)))
-    expect_true(all(df$events %% 5 == 0 | is.na(df$events)))
+    expect_true(all(df$at_risk == floor(df$at_risk) | is.na(df$at_risk)))
+    expect_true(all(df$events == floor(df$events) | is.na(df$events)))
     # Survival probability is a proper probability in [0, 1] where defined.
     sp <- df$survival_probability[!is.na(df$survival_probability)]
     expect_true(all(sp >= 0 & sp <= 1))
-    # Both arms produced at least the first bin (20 at risk -> banded 20).
+    # Both arms produced at least the first bin (20 at risk -> released 20).
     expect_true(all(c("target", "comparator") %in% df$arm))
     first_target <- df[df$arm == "target" &
                          df$time_bin == min(df$time_bin[df$arm == "target"]), ]
@@ -130,11 +128,11 @@ test_that("(b) the OHDSI twin id computes the SAME live curve", {
 })
 
 # ---------------------------------------------------------------------------- #
-# (c) Disclosure: survival_probability rests only on banded counts; thin tail
+# (c) Disclosure: survival_probability rests only on exact counts; thin tail
 #     dropped.
 # ---------------------------------------------------------------------------- #
 
-test_that("(c) survival_probability is recomputable from the BANDED counts only", {
+test_that("(c) survival_probability is recomputable from the exact counts only", {
   h <- km_handle()
   on.exit(cleanup_handle(h))
   withr::with_options(km_opts(), {
@@ -144,9 +142,9 @@ test_that("(c) survival_probability is recomputable from the BANDED counts only"
                                          tar_start_offset = "0"),
                            scope = list("km_target", "km_comparator"))
     expect_true(nrow(df) >= 1L)
-    # Re-derive the KM step from the RELEASED (banded) at_risk/events per arm and
+    # Re-derive the KM step from the RELEASED (released) at_risk/events per arm and
     # confirm survival_probability matches it exactly: the released value cannot
-    # encode any sub-band information, so a raw KM step / event time is not
+    # encode any withheld information, so a raw KM step / event time is not
     # recoverable by differencing.
     for (arm in unique(df$arm)) {
       ad <- df[df$arm == arm, , drop = FALSE]
@@ -176,10 +174,10 @@ test_that("(c) thin-tail bins below nfilter.subset are dropped (no 1-subject tai
                            scope = list("km_target", "km_comparator"))
     # The follow-up window is identical for all 20 subjects per arm, so at_risk
     # stays 20 until the censor bin then drops to 0 in one step: every emitted bin
-    # must carry a banded at_risk >= nfilter.subset (no thin single-subject tail).
+    # must carry a released at_risk >= nfilter.subset (no thin single-subject tail).
     expect_true(all(df$at_risk >= 3 | is.na(df$at_risk)))
-    # All at-risk values are full bands (20) here; none is a sub-threshold residue.
-    expect_true(all(df$at_risk[!is.na(df$at_risk)] %% 5 == 0))
+    # All at-risk values are exact integers here; none is a sub-threshold residue.
+    expect_true(all(df$at_risk[!is.na(df$at_risk)] == floor(df$at_risk[!is.na(df$at_risk)])))
   })
 })
 
@@ -228,4 +226,21 @@ test_that("(d) the canonical id un-scoped returns a gate-safe empty frame", {
                            params = list(outcome_concept_id = "4000002"))
     expect_equal(nrow(df), 0L)
   })
+})
+
+
+test_that("KM gates censoring differences and releases zero event cells", {
+  withr::local_options(list(nfilter.tab = 3, nfilter.subset = 3))
+  testthat::local_mocked_bindings(
+    .omopTwoPopCohorts = function(...) list(a = "a", b = "b"),
+    .omopOutcomeSource = function(...) NULL,
+    .omopCmKmSubjectFrame = function(handle, cohort, arm, ...) {
+      data.frame(arm = arm, time = if (arm == "target") c(15, rep(90, 19)) else rep(90, 20),
+        event = rep(0L, 20))
+    }, .package = "dsOMOP")
+  out <- .omopCmKaplanMeierFn()(NULL, list(), list())
+  expect_true(nrow(out) > 0L)
+  expect_identical(unique(out$arm), "comparator")
+  expect_true(all(out$events == 0))
+  expect_true(all(out$survival_probability == 1))
 })

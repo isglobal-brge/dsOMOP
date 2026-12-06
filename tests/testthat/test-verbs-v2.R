@@ -7,7 +7,6 @@
 # against the frame before any row is evaluated, never evaluated as R code.
 # Results are released objects and pass the standalone publication boundary
 # (final distinct-person support >= nfilter.subset, constant message);
-# protected keys are never read or written; DP provenance is invalidated.
 # ==============================================================================
 
 .v2v_table <- function(df) {
@@ -210,7 +209,7 @@ test_that("a request is data: free-form code is refused before evaluation", {
   expect_false(hit)
 })
 
-test_that("mutation results pass the final-support boundary and drop DP provenance", {
+test_that("mutation results pass the final-support boundary under the nfilter contract", {
   withr::with_options(list(nfilter.subset = 3), {
     msg <- "Disclosive: operation blocked - insufficient individuals to meet disclosure threshold. No further details available."
     # k - 1, k, k + 1 distinct persons; five rows of one person count once
@@ -227,9 +226,7 @@ test_that("mutation results pass the final-support boundary and drop DP provenan
       }
     }
     x <- .v2v_frame()
-    attr(x, "dsomop_dp_provenance") <- list(sealed = TRUE)
     r <- .v2v_mutate(x, list("y", .v2v_lit(1)))
-    expect_null(attr(r, "dsomop_dp_provenance"))
     expect_s3_class(r, "omop.table")
     expect_true("person_id" %in% attr(r, "dsomop_protected"))
     expect_identical(attr(r, "dsomop_pseudonymization"), attr(x, "dsomop_pseudonymization"))

@@ -199,15 +199,7 @@ test_that("tokenisation, sealing and late assignment failures roll back owned sy
     expect_true(ctx$closed)
     expect_false(exists(ctx$id, .planContextRegistry, inherits = FALSE))
   }
-  ctx <- .publication_test_context()
-  .publishPrepare(ctx, .publication_test_candidate(), data.frame(person_id = 1:5),
-                   already_tokenized = TRUE)
-  ctx$seal <- function(value, candidate) {
-    expect_identical(ls(ctx$target_env), character(0))
-    stop("injected DP seal failure")
-  }
-  expect_error(.publication_test_commit(ctx), "injected DP seal failure")
-  expect_identical(ls(ctx$target_env), character(0))
+
 })
 
 test_that("staged move and manifest failures remove private and moved artefacts", {

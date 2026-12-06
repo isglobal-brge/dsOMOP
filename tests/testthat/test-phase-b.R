@@ -161,7 +161,7 @@ test_that("a workspace-derived cohort actually scopes a downstream explorer", {
     # Scoping can only narrow: every scoped person count <= unscoped.
     expect_true(sum(scoped$n_persons) <= sum(unscoped$n_persons))
     # And the scoped population never exceeds the cohort size.
-    expect_true(max(scoped$n_persons) <= 12)
+    expect_true(all(scoped$n_persons <= 12))
   })
 })
 
@@ -357,12 +357,12 @@ test_that("global prevalence ranks across all clinical tables with source_table"
 
 # --- 6. NUMERIC SUMMARY: SD ---------------------------------------------------
 
-test_that("column.stats adds SD gated by the nfilter_dist floor", {
+test_that("column.stats adds SD gated by the nfilter_tab floor", {
   handle <- keyed_handle(40)
   on.exit(cleanup_handle(handle))
   .buildBlueprint(handle)
 
-  withr::with_options(list(nfilter.subset = 3, dsomop.nfilter.dist = 10), {
+  withr::with_options(list(nfilter.subset = 3), {
     cs <- .profileColumnStats(handle, "measurement", "value_as_number")
     expect_true(!is.null(cs$sd))
     expect_true(is.na(cs$sd) || cs$sd >= 0)
@@ -372,16 +372,15 @@ test_that("column.stats adds SD gated by the nfilter_dist floor", {
   })
 })
 
-test_that("SD fails closed (NA) when non-NULL count is below nfilter_dist", {
+test_that("numeric statistics are withheld together when value support is below nfilter.tab", {
   handle <- keyed_handle(40)
   on.exit(cleanup_handle(handle))
   .buildBlueprint(handle)
 
-  # Raise the small-sample floor above the measurement count so SD must suppress
-  # while mean (always safe past the person gate) is still returned.
-  withr::with_options(list(nfilter.subset = 3, dsomop.nfilter.dist = 100000), {
+  # The complete summary is unavailable below the standard support threshold.
+  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 100), {
     cs <- .profileColumnStats(handle, "measurement", "value_as_number")
-    expect_true(!is.null(cs$mean))
+    expect_true(is.na(cs$mean))
     expect_true(is.na(cs$sd))
   })
 })

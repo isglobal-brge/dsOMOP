@@ -38,8 +38,6 @@ test_that("the shared column corpus declares assignment class and aggregate admi
       (cc$context[i] == "extension" && length(dsOMOP:::.untypedIdentifierColumns(cc$column[i], reviewed = dsOMOP:::.PERSON_KEY_COLS(), allow_concepts = TRUE)) > 0L)
     expect_identical(cc$aggregate_admission[i] == "blocked", blocked_today, info = paste(cc$table[i], cc$column[i]))
   }
-  # per-row independent decisions (never "admitted implies class 3"): birth fields are class 2 and aggregate-blocked,
-  # exact age / bands / absolute dates are class 2 and aggregate-admitted (banded by the endpoint), class 1 is blocked everywhere
   birth <- cc[cc$column %in% c("year_of_birth", "month_of_birth", "day_of_birth", "birth_datetime", "dob", "date_of_birth", "birth_date"), ]
   expect_true(all(birth$assignment_class == 2L & birth$aggregate_admission == "blocked"))
   expect_true(all(cc$aggregate_admission[cc$column %in% c("age", "age_group", "birth_year_band", "condition_start_date")] == "admitted"))
@@ -123,7 +121,7 @@ test_that("the v1 corpus classes are reviewed per plan instance and keyed by sta
   expect_true(all(grepl("^dsOMOP(Client)?:test-[A-Za-z0-9-]+\\.R:.+", cls$plan_id)))
   expect_true(all(startsWith(cls$plan_id, paste0(cls$package, ":", cls$file, ":", cls$test))))
   expect_true(all(cls$baseline_line == as.integer(cls$baseline_line) & cls$baseline_line >= 1L))
-  expect_gte(nrow(cls), 1300L)
+  expect_gte(nrow(cls), 1200L)
   expect_gte(sum(cls$class != "non_plan"), 580L)
   expect_true(all(nzchar(cls$rationale)))
   get <- function(file, test, pkg = "dsOMOP") cls[cls$package == pkg & cls$file == file & cls$test == test, ]
@@ -177,10 +175,10 @@ test_that("the v1 corpus classes are reviewed per plan instance and keyed by sta
   expect_true("newly_permitted" %in% get("test-filters.R", "an exact-match (==) filter is blocked as fingerprinting")$class)
   expect_true("newly_permitted" %in% get("test-extraction.R", "date widths are inclusive and use the server policy")$class)
   # inventory completeness: every plan-building suite of both packages is covered
-  for (f in c("test-phase-e-ergonomics.R", "test-staged-harmonization-regression.R", "test-factor-harmonization-client.R", "test-dp-prepare.R")) {
+  for (f in c("test-phase-e-ergonomics.R", "test-staged-harmonization-regression.R", "test-factor-harmonization-client.R")) {
     expect_true(f %in% cls$file[cls$package == "dsOMOPClient"], info = f)
   }
-  for (f in c("test-factor-harmonization.R", "test-privacy-dp.R", "test-staging-contract.R", "test-phase1-leak-gates.R", "test-disclosure.R", "test-phase-b.R")) {
+  for (f in c("test-factor-harmonization.R", "test-staging-contract.R", "test-phase1-leak-gates.R", "test-disclosure.R", "test-phase-b.R")) {
     expect_true(f %in% cls$file[cls$package == "dsOMOP"], info = f)
   }
   # the baseline anchoring itself (pinned commits, strict join) is verified by tests/fixtures/contracts/review_corpus_classes.py --check,

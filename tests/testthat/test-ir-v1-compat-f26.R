@@ -1,9 +1,3 @@
-# A-19 item 1 / F-26: use independently captured, identical-plan tab0 controls
-# for the eight default-tab compatibility results whose age_group was suppressed.
-# test-ir-results.R independently derives corrected bands from cohort/person
-# rows with base cut(); test-ir-v1-compat.R compares each complete result hash.
-# This test protects the exact control selection without changing the original
-# capture, accepting a broad result waiver, or calling production banding code.
 test_that("F-26 compatibility corrections use identical-plan baseline controls", {
   fixture <- jsonlite::fromJSON(testthat::test_path("fixtures", "ir-v1-compat.json"),
                                simplifyVector = FALSE)

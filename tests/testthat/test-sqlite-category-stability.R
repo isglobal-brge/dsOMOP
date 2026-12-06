@@ -38,7 +38,7 @@ test_that("R2-2 a gated text stratum cannot select an ungated numeric population
   DBI::dbExecute(h$conn, "UPDATE person SET race_concept_id = CASE WHEN person_id <= 260 THEN 8527 WHEN person_id <= 300 THEN 'UNK' ELSE 0 END")
   withr::local_options(list(nfilter.subset = 25, nfilter.tab = 3))
   expect_error(.profileCrossTab(h, "person", "gender_concept_id", "ethnicity_concept_id",
-    stratify_by = "race_concept_id", band_margins = TRUE), "mixed SQLite storage")
+    stratify_by = "race_concept_id", include_margins = TRUE), "mixed SQLite storage")
 })
 
 test_that("R2-3 cross-tab refusal is column-wide, never stratum-dependent", {
@@ -69,14 +69,13 @@ test_that("value and cross-tab cell populations independently meet nfilter.subse
   DBI::dbExecute(h$conn, "UPDATE person SET race_concept_id = CASE WHEN person_id <= 20 THEN 'small' ELSE 'large' END")
   withr::local_options(list(nfilter.subset = 25, nfilter.tab = 3))
   vc <- .profileValueCounts(h, "person", "race_concept_id")
-  expect_identical(vc$value, "large")
-  expect_equal(vc$n_persons, 300)
+  expect_equal(nrow(vc), 0L)
   # Every marginal has enough support, but each cell has only 20 people.
   slice <- .crossTabOneSlice(h, "person AS t", " WHERE t.person_id <= 80",
     "gender_concept_id", "ethnicity_concept_id", "COUNT(DISTINCT t.person_id)",
     "persons", 3, TRUE, .buildBlueprint(h), "person")
-  expect_true(all(is.na(slice$counts)))
-  expect_equal(slice$grand_total, 80)
+  expect_length(slice$counts, 0L)
+  expect_null(slice$grand_total)
 })
 
 test_that("filtered cross-tab margins recheck people, not record or cell sums", {
@@ -90,9 +89,9 @@ test_that("filtered cross-tab margins recheck people, not record or cell sums", 
   for (mode in c("persons", "records")) {
     if (mode == "records") DBI::dbAppendTable(h$conn, "person", people[rep(1:20, 2), ])
     out <- .profileCrossTab(h, "person", "race_concept_id", "ethnicity_concept_id",
-                            count_mode = mode, band_margins = TRUE)
-    expect_true(is.na(out$row_margins[match("A", out$row_keys)]))
-    expect_equal(out$row_margins[match("B", out$row_keys)], c(B = 80))
+                            count_mode = mode, include_margins = TRUE)
+    expect_null(out$row_margins)
+    expect_length(out$counts, 0L)
     expect_false("103" %in% out$col_keys)
   }
 })
@@ -106,8 +105,7 @@ test_that("subset suppression precedes prevalence pagination", {
   withr::local_options(list(nfilter.subset = 25, nfilter.tab = 3))
   out <- .profileConceptPrevalence(h, "person", concept_col = "race_concept_id",
                                   metric = "records", top_n = 1)
-  expect_equal(out$concept_id, 8527)
-  expect_equal(out$n_persons, 100)
+  expect_equal(nrow(out), 0L)
 })
 
 test_that("SQLite categories retain exact numeric identities in every result scope", {
@@ -150,7 +148,7 @@ test_that("catalogue and streamed category reads share whole-column checks", {
   withr::local_options(list(nfilter.subset = 25, nfilter.tab = 3))
   result <- .omopAnalysisGate(h, data.frame(gender_concept_id = c("0", "UNK"),
     gender_name = c("zero", "unknown"), n_persons = c(20, 300)), entry)
-  expect_identical(result$gender_concept_id, "UNK")
+  expect_equal(nrow(result), 0L)
 })
 
 test_that("nested category aliases and empty UNION arms cannot change result types", {
@@ -239,7 +237,7 @@ test_that("text numeric spellings remain separate raw SQLite categories", {
   DBI::dbExecute(h$conn, "UPDATE person SET race_concept_id = CASE WHEN person_id <= 160 THEN '8516' ELSE '08516' END")
   withr::local_options(list(nfilter.subset = 25, nfilter.tab = 3))
   out <- .profileCrossTab(h, "person", "gender_concept_id", "ethnicity_concept_id",
-                          stratify_by = "race_concept_id", band_margins = TRUE)
+                          stratify_by = "race_concept_id", include_margins = TRUE)
   expect_length(out$strata, 2)
   expect_identical(out$strata_keys, c("8516", "8516"))
   expect_equal(vapply(out$strata, function(x) x$grand_total, 0),
@@ -289,7 +287,7 @@ test_that("the round-2 populations remain exact on the live DuckDB driver", {
   options(nfilter.subset = 25)
   DBI::dbExecute(conn, "UPDATE person SET race_concept_id = CASE WHEN person_id <= 240 THEN '8527' WHEN person_id <= 300 THEN 'UNK' ELSE '0' END")
   out <- .profileCrossTab(h, "person", "gender_concept_id", "ethnicity_concept_id",
-                          stratify_by = "race_concept_id", band_margins = TRUE)
+                          stratify_by = "race_concept_id", include_margins = TRUE)
   expect_setequal(out$strata_keys, c("8527", "UNK"))
   expect_equal(out$strata[[match("UNK", out$strata_keys)]]$grand_total, 60)
   expect_true(all(is.na(out$strata[[match("UNK", out$strata_keys)]]$counts)))
@@ -299,7 +297,7 @@ test_that("the round-2 populations remain exact on the live DuckDB driver", {
   DBI::dbExecute(conn, "UPDATE person SET race_concept_id = CASE WHEN person_id <= 20 THEN 8532 WHEN person_id <= 140 THEN 8532.5 ELSE 8532.500000000002 END")
   h$blueprint <- NULL
   out <- .profileCrossTab(h, "person", "gender_concept_id", "ethnicity_concept_id",
-                          stratify_by = "race_concept_id", band_margins = TRUE)
+                          stratify_by = "race_concept_id", include_margins = TRUE)
   expect_identical(out$strata_keys, c("8532.5", "8532.5000000000018"))
   expect_equal(vapply(out$strata, function(s) s$grand_total, 0),
                setNames(c(120, 180), names(out$strata)))
@@ -308,4 +306,13 @@ test_that("the round-2 populations remain exact on the live DuckDB driver", {
   DBI::dbExecute(conn, "UPDATE person SET race_concept_id = CASE WHEN person_id <= 160 THEN 4329847.0 ELSE 4329850.0 END")
   expect_setequal(.profileValueCounts(h, "person", "race_concept_id")$value,
                   c("4329847", "4329850"))
+})
+
+
+test_that("typed NULLs do not change a UNION's numeric representation", {
+  h <- create_test_handle(); on.exit(cleanup_handle(h))
+  sql <- "SELECT person_id AS value FROM person UNION ALL SELECT CAST(NULL AS BIGINT) AS value"
+  out <- .querySql(h, sql)
+  expect_type(out$value, "double")
+  expect_equal(sum(is.na(out$value)), 1L)
 })

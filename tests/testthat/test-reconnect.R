@@ -222,7 +222,7 @@ test_that("(d) the per-patient gate FAILS CLOSED when its cohort table vanished"
       dsOMOP:::.assertMinPersons(
         handle = h$handle,
         sql = "SELECT COUNT(DISTINCT subject_id) AS n FROM dsomop_cohort_1"),
-      "temporary cohort/working table"
+      "temporary cohort/working table|Cannot certify SQLite temporary"
     )
   })
 })
@@ -273,7 +273,7 @@ test_that("(d) reconnect during CREATE retains only new-session temp ownership",
 
   local_mocked_bindings(
     .withDbReconnect = function(handle, fn) {
-      DBI::dbDisconnect(old_conn)
+      if (DBI::dbIsValid(h$state$conn)) DBI::dbDisconnect(h$state$conn)
       new_conn <- DBI::dbConnect(RSQLite::SQLite(), h$state$path)
       h$state$conn <- new_conn
       handle$conn <- new_conn

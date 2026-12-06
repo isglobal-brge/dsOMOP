@@ -26,17 +26,18 @@ test_that("profileConceptDrilldown returns structured list", {
   })
 })
 
-test_that("profileConceptDrilldown bands n_records / n_persons", {
+test_that("profileConceptDrilldown releases exact supported record and person counts", {
   handle <- create_test_handle()
   on.exit(cleanup_handle(handle))
   .buildBlueprint(handle)
 
   withr::with_options(list(nfilter.tab = 3, nfilter.subset = 3), {
-    # 6 persons have diabetes -> the reported person count is floored to 5; the
-    # disclosure gate still saw the exact 6. An exact count is never returned.
+    # The six supported people and their records retain their exact counts.
     s <- .profileConceptDrilldown(handle, "condition_occurrence", 201820L)$summary
-    expect_equal(s$n_persons %% 5, 0)
-    expect_equal(s$n_records %% 5, 0)
+    expected <- DBI::dbGetQuery(handle$conn,
+      "SELECT COUNT(DISTINCT person_id) AS persons, COUNT(*) AS records FROM condition_occurrence WHERE condition_concept_id=201820")
+    expect_equal(s$n_persons, as.numeric(expected$persons))
+    expect_equal(s$n_records, as.numeric(expected$records))
   })
 })
 
@@ -45,9 +46,8 @@ test_that("profileConceptDrilldown returns numeric_summary for measurement", {
   on.exit(cleanup_handle(handle))
   .buildBlueprint(handle)
 
-  withr::with_options(list(nfilter.tab = 3, nfilter.subset = 3,
-                           dsomop.nfilter.dist = 10), {
-    # Body weight has enough distinct people for protected distribution tails.
+  withr::with_options(list(nfilter.tab = 3, nfilter.subset = 3), {
+    # Body weight has enough distinct people for dsBase distribution summaries.
     result <- .profileConceptDrilldown(handle, "measurement", 3025315L)
 
     expect_true(!is.null(result$numeric_summary))
@@ -120,7 +120,7 @@ test_that("profileLocateConcept returns data frame with expected columns", {
   on.exit(cleanup_handle(handle))
   .buildBlueprint(handle)
 
-  withr::with_options(list(nfilter.tab = 3, dsomop.nfilter.band = 5), {
+  withr::with_options(list(nfilter.tab = 3), {
     result <- .profileLocateConcept(handle, c(201820L, 3004410L))
 
     expect_true(is.data.frame(result))
@@ -135,15 +135,15 @@ test_that("profileLocateConcept finds known concept in expected table", {
   on.exit(cleanup_handle(handle))
   .buildBlueprint(handle)
 
-  withr::with_options(list(nfilter.tab = 3, dsomop.nfilter.band = 5), {
+  withr::with_options(list(nfilter.tab = 3), {
     result <- .profileLocateConcept(handle, 201820L)
 
     # Diabetes should be found in condition_occurrence
     co_rows <- result[result$table_name == "condition_occurrence", ]
     expect_true(nrow(co_rows) > 0)
     expect_true(201820L %in% co_rows$concept_id)
-    expect_true(all(co_rows$n_records %% 5 == 0))
-    expect_true(all(co_rows$n_persons %% 5 == 0))
+    expect_true(all(co_rows$n_records == floor(co_rows$n_records)))
+    expect_true(all(co_rows$n_persons == floor(co_rows$n_persons)))
   })
 })
 

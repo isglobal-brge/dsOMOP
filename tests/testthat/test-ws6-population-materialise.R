@@ -147,6 +147,9 @@ test_that("failed population materialisation releases its own table and retains 
 
 
 test_that("request snapshots freeze complete typed populations from one consistent read", {
+  if (all(vapply(c("mariadb", "mysql"), function(b)
+      is.null(.dsomopVendorTestConfig(b)), logical(1))))
+    skip("MariaDB/MySQL snapshot integration needs configured live test servers")
   backends <- .ws6_backends(vendors = c("mariadb", "mysql"))
   on.exit(.ws4_cleanup(backends), add = TRUE)
   for (b in c("mariadb", "mysql")) {
@@ -214,6 +217,9 @@ test_that("request snapshots freeze complete typed populations from one consiste
 
 
 test_that("failed snapshot population transfers drop the created physical table", {
+  if (all(vapply(c("mariadb", "mysql"), function(b)
+      is.null(.dsomopVendorTestConfig(b)), logical(1))))
+    skip("MariaDB/MySQL snapshot integration needs configured live test servers")
   backends <- .ws6_backends(vendors = c("mariadb", "mysql"))
   on.exit(.ws4_cleanup(backends), add = TRUE)
   for (b in c("mariadb", "mysql")) {

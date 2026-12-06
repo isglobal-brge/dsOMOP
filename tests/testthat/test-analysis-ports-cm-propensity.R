@@ -1,24 +1,3 @@
-# ==============================================================================
-# Tests for the LIVE in-session propensity-score distribution port
-# (dsomop:cm.propensity_distribution, PLR-6-cm-propensity).
-#
-# This is the glm-summary-only propensity path: a propensity model is FITTED in
-# the server-side R session over a per-subject covariate design matrix for a
-# scoped target+comparator pair, and ONLY disclosure-safe aggregates leave R —
-# a banded per-arm preference-score histogram, the equipoise fraction (reconciled
-# from banded counts) and the c-statistic / AUC scalar. Individual scores and the
-# glm coefficients are materialised in-session and discarded.
-#
-# These tests prove, on the SQLite fixture (no precomputed results read):
-#   (a) it LISTS as a dsomop: two-population diagnostic with a parseable plot;
-#   (b) its fn fits a glm in-session (no precomputed read) and never returns a
-#       per-subject score column;
-#   (c) it RUNS over two scoped arms and returns a sane aggregate whose bin
-#       person counts are banded, with equipoise + auc scalars present;
-#   (d) the GATE FIRES: a sub-nfilter bin is dropped, every released count is a
-#       multiple of nfilter_band, and the AUC is NA'd when an arm is below
-#       threshold; a single-arm scope fails closed.
-# ==============================================================================
 
 cmp_handle <- function(n_persons = 40) {
   h <- create_test_handle(n_persons = n_persons)
@@ -30,8 +9,7 @@ cmp_handle <- function(n_persons = 40) {
 }
 
 cmp_opts <- function() {
-  list(nfilter.subset = 3, nfilter.tab = 3,
-       dsomop.nfilter.dist = 10, dsomop.nfilter.band = 5)
+  list(nfilter.subset = 3, nfilter.tab = 3)
 }
 
 # Build two synthetic 20-person arms (target = persons 1..20, comparator = 21..40)
@@ -112,11 +90,8 @@ test_that("(b) the compute fn fits a glm in-session and reads no precomputed tab
                      body_txt))
 })
 
-# ---------------------------------------------------------------------------- #
-# (c) Runs over two scoped arms; banded histogram + equipoise + auc.
-# ---------------------------------------------------------------------------- #
 
-test_that("(c) runs over two scoped arms: banded histogram, equipoise, auc", {
+test_that("(c) runs over two scoped arms: released histogram, equipoise, auc", {
   h <- cmp_handle()
   on.exit(cleanup_handle(h))
   withr::with_options(cmp_opts(), {
@@ -130,8 +105,7 @@ test_that("(c) runs over two scoped arms: banded histogram, equipoise, auc", {
     # NEVER a per-subject score column.
     expect_false(any(grepl("score|propensity|^ps$|subject", names(df),
                            ignore.case = TRUE)))
-    # Every released bin count is a multiple of nfilter_band (banded by the gate).
-    expect_true(all(df$person_count %% 5 == 0))
+    expect_true(all(df$person_count == floor(df$person_count)))
     expect_true(all(df$arm %in% c("target", "comparator")))
     # Fixed [0,1] grid: bins within range, low < high.
     expect_true(all(df$bin_low >= 0 & df$bin_high <= 1))
@@ -153,17 +127,16 @@ test_that("(c) runs over two scoped arms: banded histogram, equipoise, auc", {
 # (d) The gate fires / fails closed.
 # ---------------------------------------------------------------------------- #
 
-test_that("(d) a sub-nfilter bin is dropped and survivors are banded", {
+test_that("(d) a sub-nfilter bin is dropped and survivors are released", {
   h <- cmp_handle()
   on.exit(cleanup_handle(h))
   withr::with_options(cmp_opts(), {
     cmp_make_arms(h)
     df <- .omopAnalysisRun(h, "dsomop:cm.propensity_distribution",
                            scope = list("cmp_T", "cmp_C"))
-    # No surviving row may sit below the band floor: a bin with < nfilter persons
+    # No released row may have insufficient support: a bin with < nfilter persons
     # is DROPPED entirely (not surfaced as a small/NA count), and every survivor
-    # is floored to a multiple of nfilter_band — so differencing released bins
-    # cannot recover a suppressed one. (Banded counts can be 0 only via flooring
+    # cannot recover a suppressed one. (exact counts can be 0 only via flooring
     # of a 1..4 survivor, which the suppression pass drops first; hence >= 5.)
     expect_true(all(!is.na(df$person_count)))
     expect_true(all(df$person_count >= 5))

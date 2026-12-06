@@ -47,6 +47,10 @@ test_that("automatic QueryLibrary ports retain person support in every released 
   threshold <- dsOMOP:::.omopDisclosureSettings()$nfilter_count
   for (id in names(specs)) {
     entry <- entries[[paste0("dsomop:querylibrary.", id)]]
+    if (entry$disclosure$classification == "DISCLOSIVE") {
+      expect_error(dsOMOP:::.omopAnalysisRun(h, entry$name), "Closed:", info = id)
+      next
+    }
     out <- dsOMOP:::.omopAnalysisRun(h, entry$name)
     expect_true(is.data.frame(out), info=id)
     expect_identical(names(out), entry$meta$output_fields, info=id)
@@ -55,12 +59,11 @@ test_that("automatic QueryLibrary ports retain person support in every released 
     if (nrow(out)) {
       expect_true(all(out$n_persons >= 0), info=id)
       expect_false(any(out$n_persons > 0 & out$n_persons < min(3L, threshold)), info=id)
-      expect_true(all(out$n_persons %% dsOMOP:::.omopDisclosureSettings()$nfilter_band == 0), info=id)
+      expect_true(all(out$n_persons %% 1L == 0), info=id)
     }
   }
   # One person can have many records: record multiplicity never becomes support.
-  rare <- dsOMOP:::.omopAnalysisRun(h, "dsomop:querylibrary.CO20")
-  expect_false("INVALID" %in% rare$reason_category)
+  expect_error(dsOMOP:::.omopAnalysisRun(h, "dsomop:querylibrary.CO20"), "Closed:")
   expect_true("concept_id" %in% names(dsOMOP:::.omopAnalysisRun(h, "dsomop:querylibrary.CO25")))
   # A 2020-Feb through 2021-Mar period touches February and March twice,
   # each other calendar month once. The month domain is independent of data.
@@ -71,7 +74,7 @@ test_that("automatic QueryLibrary ports retain person support in every released 
   expect_equal(coverage$n_records, ifelse(coverage$calendar_month %in% 2:3, 2, 1) * periods)
   DBI::dbExecute(con, "INSERT INTO drug_era SELECT drug_era_id+100, person_id, drug_concept_id, '2020-03-01', '2020-03-31', drug_exposure_count FROM drug_era")
   gaps <- entries[["dsomop:querylibrary.DER07"]]$compute$fn(h, list(), list())
-  expect_identical(gaps$value_band, "7-30")
+  expect_equal(gaps$median_value, 29)
   expect_equal(gaps$n_persons, 18)
   DBI::dbExecute(con, "DELETE FROM death")
   DBI::dbExecute(con, "INSERT INTO death (person_id, death_date) SELECT person_id, '2020-02-15' FROM person")

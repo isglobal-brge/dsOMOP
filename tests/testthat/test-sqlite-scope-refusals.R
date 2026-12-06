@@ -11,6 +11,7 @@ test_that("R4-1 tiny cohorts cannot reveal whether they contain a junk subject",
     "INSERT INTO cohort SELECT ", cid,
     ", person_id, '2000-01-01', '2020-12-31' FROM person WHERE person_id <= 3"))
   DBI::dbExecute(h$conn, "INSERT INTO cohort VALUES (97, 'X1', '2000-01-01', '2020-12-31')")
+  expect_warning(.omopAnalysisRegistry(h), "resources not present")
   routes <- list(
     resolve = function(cid) .resolveCohortTable(h, cid),
     values = function(cid) .profileValueCounts(h, "person", "gender_concept_id",

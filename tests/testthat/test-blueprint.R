@@ -625,16 +625,14 @@ test_that("getCapabilities returns valid structure", {
   expect_false(caps$pseudonymization$legacy_global_opt_in)
 })
 
-test_that("getCapabilities never releases an exact unbanded population", {
+test_that("getCapabilities returns exact supported populations", {
   handle <- create_test_handle(n_persons = 17)
   on.exit(cleanup_handle(handle))
 
-  withr::with_options(list(nfilter.subset = 3,
-                           dsomop.nfilter.band = 5), {
-    expect_equal(.getCapabilities(handle)$total_persons, 15)
+  withr::with_options(list(nfilter.subset = 3), {
+    expect_equal(.getCapabilities(handle)$total_persons, 17)
   })
-  withr::with_options(list(nfilter.subset = 20,
-                           dsomop.nfilter.band = 5), {
+  withr::with_options(list(nfilter.subset = 20), {
     expect_null(.getCapabilities(handle)$total_persons)
   })
 })
@@ -865,4 +863,13 @@ test_that("CDM version labels are read whatever their spelling", {
   DBI::dbExecute(handle$conn, "UPDATE cdm_source SET cdm_version = ''")
   bp <- .buildBlueprint(handle, force = TRUE)
   expect_identical(bp$spec_version, "5.3")
+})
+
+test_that("capabilities population counts honor both thresholds and retain zero", {
+  handle <- create_test_handle(n_persons = 4L)
+  on.exit(cleanup_handle(handle), add = TRUE)
+  withr::local_options(list(nfilter.subset = 3, nfilter.tab = 5))
+  expect_null(.getCapabilities(handle)$total_persons)
+  DBI::dbExecute(handle$conn, "DELETE FROM person")
+  expect_equal(.getCapabilities(handle)$total_persons, 0)
 })

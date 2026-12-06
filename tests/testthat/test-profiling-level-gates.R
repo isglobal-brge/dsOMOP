@@ -1,7 +1,4 @@
-# Counted releases follow the DataSHIELD table rule: values below nfilter.tab
-# distinct persons are dropped or suppressed and released counts are banded.
-# Since 2.10.6 the number of unreleased rare values never refuses the frequent
-# ones (no level-count gate on value counts, cross-tabs or drilldowns).
+# All nonzero cells must clear the person threshold before any level is released.
 
 .plg_frequent <- 4600001:4600045
 .plg_rare <- 4600101:4600115
@@ -21,12 +18,12 @@
 .plg_options <- list(nfilter.tab = 3, nfilter.subset = 3, nfilter.levels.max = 40,
                      nfilter.levels.density = 0.33)
 
-test_that("value counts release frequent values whatever the number of rare ones", {
+test_that("value counts suppress the whole table when a rare level exists", {
   handle <- .plg_handle()
   on.exit(cleanup_handle(handle))
   withr::with_options(.plg_options, {
     result <- .profileValueCounts(handle, "observation", "value_as_concept_id", top_n = 20)
-    expect_identical(nrow(result), 20L)
+    expect_identical(nrow(result), 0L)
     expect_true(all(as.integer(result$value) %in% .plg_frequent))
     expect_false(any(as.integer(result$value) %in% .plg_rare))
   })
@@ -41,24 +38,24 @@ test_that("value counts of a quasi-unique column release nothing instead of refu
   })
 })
 
-test_that("cross-tabs release only supported levels beyond nfilter.levels.max", {
+test_that("cross-tabs suppress both axes when a rare cell exists", {
   handle <- .plg_handle()
   on.exit(cleanup_handle(handle))
   withr::with_options(.plg_options, {
     result <- .profileCrossTab(handle, "observation", "value_as_concept_id",
                                "observation_type_concept_id")
-    expect_setequal(as.integer(result$row_levels), .plg_frequent)
-    expect_identical(dim(result$counts), c(length(.plg_frequent), 2L))
+    expect_length(result$row_levels, 0L)
+    expect_identical(dim(result$counts), c(0L, 0L))
   })
 })
 
-test_that("drilldowns keep the categorical breakdown of supported values", {
+test_that("drilldowns suppress the categorical breakdown when a rare value exists", {
   handle <- .plg_handle()
   on.exit(cleanup_handle(handle))
   withr::with_options(.plg_options, {
     result <- .profileConceptDrilldown(handle, "observation", 4500000L)
     values <- as.integer(result$categorical_values$value_as_concept_id)
-    expect_setequal(values, .plg_frequent)
+    expect_length(values, 0L)
   })
 })
 

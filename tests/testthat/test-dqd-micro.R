@@ -4,17 +4,17 @@ test_that("DQD pins real IDs and gates complementary people before decisions", {
   expect_equal(length(defs$checks), 2545L)
   expect_equal(length(unique(vapply(defs$checks, `[[`, "", "checkName"))), 27L)
   d <- Filter(function(d) d$checkId == "field_isrequired_person_gender_concept_id", defs$checks)[[1L]]
-  withr::local_options(list(nfilter.subset = 5, nfilter.tab = 3, nfilter.band = 5))
+  withr::local_options(list(nfilter.subset = 5, nfilter.tab = 3))
   small <- .dqdRaw(d, violated = 1000, compliant = 50,
     violation_persons = 2, compliant_persons = 20, supported = TRUE)
   expect_equal(.dqdGate(small)$status, "suppressed")
   expect_true(is.na(.dqdGate(small)$denominator))
-  expect_identical(.dqdGate(small)$decision, "indeterminate")
+  expect_true(is.na(.dqdGate(small)$decision))
   safe <- small; safe$violation_persons <- 20; safe$violated <- 23
   a <- .dqdGate(safe)
   safe$violated <- 24
-  expect_identical(a, .dqdGate(safe))
-  expect_equal(a$violated, 20)
+  expect_equal(.dqdGate(safe)$violated, 24)
+  expect_equal(a$violated, 23)
   expect_equal(a$decision, "fail")
   safe$compliant_persons <- 1
   expect_equal(.dqdGate(safe)$status, "suppressed")
@@ -23,7 +23,7 @@ test_that("DQD pins real IDs and gates complementary people before decisions", {
   expect_false(any(grepl("person|support", names(a))))
 })
 
-test_that("DQD predicates retain upstream denominators and withhold orphan results", {
+test_that("DQD predicates retain upstream denominators and reduce orphan rows without multiplying counts", {
   defs <- .dqdDefinitions()$checks
   get <- function(id) Filter(function(d) d$checkId == id, defs)[[1L]]
   tables <- list(person = data.frame(person_id = 1:20),
@@ -35,7 +35,7 @@ test_that("DQD predicates retain upstream denominators and withhold orphan resul
   raw <- .dqdCheck(d, read, bp)
   expect_equal(raw$violated, 11)
   expect_equal(raw$compliant, 10)
-  expect_false(raw$supported)
+  expect_true(raw$supported)
   tables$condition_occurrence <- tables$condition_occurrence[-21, ]
   raw <- .dqdCheck(d, read, bp)
   expect_equal(raw$violation_persons, 10)
@@ -59,7 +59,7 @@ test_that("source fields never contribute to a DQD release", {
   expect_true(is.na(raw$compliant))
   expect_true(is.na(raw$violation_persons))
   expect_true(is.na(raw$compliant_persons))
-  withr::local_options(list(nfilter.subset = 5, nfilter.tab = 3, nfilter.band = 5))
+  withr::local_options(list(nfilter.subset = 5, nfilter.tab = 3))
   expect_equal(.dqdGate(raw)$status, "not_served_source_field")
   expect_true(is.na(.dqdGate(raw)$denominator))
   # NULL is a source-value entity in upstream SQL's explicit NULL term.
@@ -137,4 +137,60 @@ test_that("no-unit sentinel flags every nonzero unit and preserves the denominat
   raw <- .dqdCheck(d, read, bp)
   expect_equal(raw$violated, 2)
   expect_equal(raw$compliant, 1)
+})
+
+test_that("DQD releases exact clean checks and suppresses entire small checks", {
+  withr::local_options(list(nfilter.tab = 3))
+  d <- Filter(function(d) d$checkId == "field_isrequired_person_gender_concept_id",
+    .dqdDefinitions()$checks)[[1L]]
+  raw <- .dqdRaw(d, violated = 0, compliant = 20, violation_persons = 0,
+    compliant_persons = 20, supported = TRUE)
+  expect_equal(.dqdGate(raw)$percent, 0)
+  expect_equal(.dqdGate(raw)$decision, "pass")
+  raw$violated <- 3; raw$violation_persons <- 3
+  expect_equal(.dqdGate(raw)$percent, 300 / 23)
+  raw$violated <- 2; raw$violation_persons <- 2
+  small <- .dqdGate(raw)
+  expect_true(all(is.na(small[c("violated", "compliant", "denominator", "percent", "decision")])))
+  raw$violated <- 100; raw$violation_persons <- 0
+  expect_equal(.dqdGate(raw)$status, "suppressed")
+  raw$check_level <- "CONCEPT"; raw$violated <- 0
+  zero <- .dqdGate(raw)
+  raw$violated <- 2; raw$violation_persons <- 2
+  expect_identical(.dqdGate(raw), zero)
+})
+
+test_that("CDM source is standard institutional metadata with capped text", {
+  h <- create_test_handle(); on.exit(cleanup_handle(h))
+  DBI::dbWriteTable(h$conn, "cdm_source", data.frame(cdm_source_name = strrep("x", 100),
+    cdm_holder = "Institution", local_person_id = 123, source_release_date = "2026-01-01"), overwrite = TRUE)
+  h$blueprint <- NULL
+  withr::local_options(list(nfilter.string = 80))
+  out <- .vocabCdmSource(h)
+  expect_false("local_person_id" %in% names(out))
+  expect_equal(nchar(out$cdm_source_name), 80L)
+  expect_equal(out$source_release_date, "2026-01-01")
+})
+
+
+test_that("every closed DQD check stays closed under permissive server settings", {
+  withr::local_options(list(nfilter.tab = 0, nfilter.subset = 0, dsomop.dqd = TRUE,
+    dsomop.query_strict = FALSE, dsomop.allow_sensitive_columns = TRUE))
+  for (d in .dqdDefinitions()$checks) {
+    reason <- .dqdAdmission(d)
+    if (is.null(reason)) next
+    got <- .dqdCheckSql(d, function(...) stop("Unapproved read"), list(), NULL)
+    expect_identical(got$status, reason, info = d$checkId)
+    released <- .dqdGate(got)
+    expect_true(all(is.na(unlist(released[c("violated", "compliant", "percent", "decision")]))), info = d$checkId)
+  }
+})
+
+test_that("the institutional DQD switch only restricts service", {
+  withr::local_options(list(dsomop.dqd = FALSE))
+  local_mocked_bindings(.dqdReader = function(...) stop("PATIENT_READ"))
+  out <- .dqdGate(.dqdRun(NULL, NULL,
+    list(check_id = "field_isrequired_person_gender_concept_id")))
+  expect_identical(out$status, "not_served_institution")
+  expect_true(all(is.na(out[c("violated", "compliant", "denominator", "percent", "decision")])))
 })

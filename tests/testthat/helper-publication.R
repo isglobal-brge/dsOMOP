@@ -26,4 +26,3 @@
   on.exit(.planContextClose(ctx), add = TRUE)
   .publishCommit(ctx)
 }
-

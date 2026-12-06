@@ -1,6 +1,6 @@
 # A-20 integration: strata source/search anchors belong to final cases and
 # candidate controls. Expected matches below come from the fixture dates,
-# independently of the matching sampler and anchor compiler.
+# independently of the matching routine and anchor compiler.
 .int_a20_ids <- c(idx = 93201001L, pivot = 93201002L, landmark = 93201003L,
                   signal = 93201004L, eligible = 93201005L)
 

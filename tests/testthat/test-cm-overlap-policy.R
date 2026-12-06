@@ -13,8 +13,7 @@ cm_overlap_options <- function(subset = 1L) {
   list(
     nfilter.subset = subset,
     nfilter.tab = subset,
-    dsomop.nfilter.dist = subset,
-    dsomop.nfilter.band = 1L
+    nfilter.tab = subset
   )
 }
 

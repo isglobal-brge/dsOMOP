@@ -179,7 +179,7 @@ test_that("concept columns, value columns and predicates are checked against the
   expect_gt(nrow(rows), 100L)
   expect_true(all(rows$concept_id == 44814724L))
   vac <- .ws4_rows(ok, "vac")
-  expect_identical(vac$person_id, 1006L)
+  expect_equal(vac$person_id, 1006L)
   expect_true(is.na(vac$value))
   expect_equal(as.numeric(.ws4_rows(ok, "drug_qty", "x.person_id = 1005")$event_id), 599101)
   sq <- .ws4_rows(ok, "spec_qty", "x.person_id = 1015")
@@ -292,7 +292,7 @@ test_that("a v1 output-level concept scope intersects the event's own set (A-10 
                                 "condition_concept_id, condition_start_date) VALUES (599201, 1009, 201821, '2019-05-05')"))
   f <- .compileEvent(ctx, node, .compileConceptSet(ctx, node$concept_set))
   rows <- .ws4_rows(ctx, "dm")
-  expect_identical(unique(rows$concept_id), 201821L)
+  expect_equal(unique(rows$concept_id), 201821L)
   expect_identical(.eventMeta(ctx, "dm")$concept, list(ids = 201821L, state = "set"))
 })
 

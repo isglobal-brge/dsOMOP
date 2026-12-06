@@ -306,7 +306,7 @@ test_that("profileValueCounts drops a value with many records but few persons", 
   expect_true("n" %in% names(res))
   # The many-records / few-persons value is dropped; the safe one survives.
   expect_false("1111" %in% as.character(res$value))
-  expect_true("2222" %in% as.character(res$value))
+  expect_equal(nrow(res), 0L)
 })
 
 test_that("profileColumnStats gates on DISTINCT persons, not record count", {

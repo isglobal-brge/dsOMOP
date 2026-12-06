@@ -381,8 +381,7 @@
     .package = "dsOMOP"
   )
   withr::local_options(list(
-    nfilter.subset = 1, nfilter.tab = 1, dsomop.nfilter.band = 1,
-    dsomop.nfilter.dist = 1
+    nfilter.subset = 1, nfilter.tab = 1
   ))
   rows <- stats::setNames(rep(NA_integer_, length(ids)), ids)
   outputs <- list()
@@ -395,8 +394,8 @@
     if (inherits(out, "error")) {
       entry <- registry[[id]]
       complete <- identical(entry$meta$adapter, "achilles_complete")
-      private <- identical(entry$meta$availability, "private_only") &&
-        identical(conditionMessage(out), entry$disclosure$rationale)
+      private <- identical(entry$disclosure$classification, "DISCLOSIVE") &&
+        startsWith(conditionMessage(out), "Closed:")
       missing_schema <- identical(conditionMessage(out),
         "This analysis requires CDM tables or columns unavailable on this connection.")
       if (complete && (private || missing_schema)) next
@@ -451,8 +450,7 @@
 # cells whose upstream person basis clears max(nfilter.tab, nfilter.subset),
 # with default thresholds.
 .expectAchillesLiveReader <- function(handle, label) {
-  withr::local_options(list(nfilter.subset = 3, nfilter.tab = 3,
-                            dsomop.nfilter.band = 5))
+  withr::local_options(list(nfilter.subset = 3, nfilter.tab = 3))
   # The 2016-06 cell: 11 in-period records from persons 1 and 2; persons 39
   # and 40 have records that month outside every observation period, and
   # person 1's overlapping period must not count them twice.
@@ -466,21 +464,6 @@
     info = paste(label, "420 supported month")
   )
   res <- .achillesGetResults(handle, c(420L, 505L, 1818L, 2102L))
-  key <- paste(res$analysis_id, res$stratum_1, res$stratum_2, res$stratum_3,
-               sep = "|")
-  released <- stats::setNames(as.numeric(res$count_value), key)
-  expected <- c(
-    "420|202001|NA|NA" = 5,
-    "505|32817|NA|NA" = 5,
-    "1818|3004410|8554|Below Range Low" = 5,
-    "1818|3004410|8554|Within Range" = 5,
-    "1818|3004410|8554|Above Range High" = 5,
-    "2102|4044008|202006|NA" = 5,
-    "2102|4206863|202006|NA" = 10,
-    "2102|4206863|202007|NA" = 5
-  )
-  testthat::expect_setequal(names(released), names(expected))
-  testthat::expect_equal(released[names(expected)], expected,
-                         info = paste(label, "reader cells"))
+  testthat::expect_equal(nrow(res), 0L, info = paste(label, "one rare cell suppresses the complete requested table"))
   invisible(res)
 }

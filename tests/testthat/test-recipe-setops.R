@@ -328,14 +328,14 @@ test_that("scope via omop.table frame narrows every population (end-to-end)", {
   env <- new.env()
   withr::with_options(list(nfilter.subset = 3), suppressMessages(
     eval(quote(omopPlanExecuteDS("omop", plan, c(study = "study_sym"),
-                                 scope = frame, combine = "union")),
+                                 scope = frame, combine = "union", concept_protocol = 1L)),
          envir = env)))
 
   expect_true(exists("study_sym", envir = env))
   df <- get("study_sym", envir = env)
   # union_AB narrowed from 7 to 6 by the scope.
   expect_equal(length(unique(df$person_id)), 6L)
-  # (e) banded / person-gated: person_id is pseudonymized (a token, not the raw
+  # (e) person-gated: person_id is pseudonymized (a token, not the raw
   # integer id), only the requested columns survive, no raw row-level identifier.
   expect_false(is.numeric(df$person_id))
   expect_setequal(names(df), c("person_id", "gender_concept_id"))
@@ -351,7 +351,7 @@ test_that("scope via omop.table frame narrows every population (end-to-end)", {
   withr::with_options(list(nfilter.subset = 3), suppressMessages(
     eval(quote(omopPlanExecuteDS(
       "omop", plan, c(study = "study_sym_dots"), combine = "union",
-      scope_table_2 = frame_b, scope_table_1 = frame_a
+      scope_table_2 = frame_b, scope_table_1 = frame_a, concept_protocol = 1L
     )), envir = env_dots)))
   df_dots <- get("study_sym_dots", envir = env_dots)
   expect_equal(length(unique(df_dots$person_id)), 6L)
@@ -729,7 +729,7 @@ test_that("multi-population output is pseudonymized and column-restricted", {
 
   env <- new.env()
   withr::with_options(list(nfilter.subset = 3), suppressMessages(
-    eval(quote(omopPlanExecuteDS("omop", plan, c(study = "study_sym"))),
+    eval(quote(omopPlanExecuteDS("omop", plan, c(study = "study_sym"), concept_protocol = 1L)),
          envir = env)))
   expect_true(exists("study_sym", envir = env))
   df <- get("study_sym", envir = env)

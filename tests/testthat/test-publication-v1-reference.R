@@ -1,3 +1,4 @@
+# Whole-source SQLite typing can promote int32 reference fields to exact doubles.
 .reference_plan <- function(table = "concept", columns = c("concept_id", "concept_code", "vocabulary_id"),
                             filter = NULL) {
   list(outputs = list(ref = list(type = "event_level", table = table,
@@ -17,7 +18,7 @@ test_that("legacy vocabulary and declared metadata sources retain reference publ
     actual <- .planExecute(handle, plan, c(ref = "R"))$ref
     expected <- DBI::dbGetQuery(handle$conn, paste("SELECT", paste(entry$columns, collapse = ","),
                                                 "FROM", entry$table))
-    expect_identical(actual, expected)
+    expect_equal(actual, expected, tolerance = 0)
     expect_lt(nrow(actual), 100L)
   }
   # A reference result can have fewer than k rows, including zero. Neither
@@ -28,7 +29,7 @@ test_that("legacy vocabulary and declared metadata sources retain reference publ
     expected <- DBI::dbGetQuery(handle$conn, paste0(
       "SELECT concept_id, concept_code, vocabulary_id FROM concept WHERE vocabulary_id = ",
       as.character(DBI::dbQuoteLiteral(handle$conn, vocabulary))))
-    expect_identical(actual, expected)
+    expect_equal(actual, expected, tolerance = 0)
     expect_lt(nrow(actual), 100L)
   }
 })
@@ -56,7 +57,7 @@ test_that("reference proof checks the effective concept scope without changing p
     # data independent of the hidden selection.
     selected <- .executeQuery(handle, .compileSelect(handle, "concept",
       columns = names(expected), concept_filter = 1L, concept_col = column))
-    expect_identical(selected, expected)
+    expect_equal(selected, expected, tolerance = 0)
     for (mode in c("memory", "staged")) {
       for (spelling in c("direct", "nested", "precedence")) {
         plan <- .reference_plan()
@@ -86,11 +87,11 @@ test_that("reference proof checks the effective concept scope without changing p
     plan$outputs$ref$concept_col <- column
     all_reference <- DBI::dbGetQuery(handle$conn,
       "SELECT concept_id, concept_code, vocabulary_id FROM concept")
-    expect_identical(.planExecute(handle, plan, c(ref = "R"))$ref, all_reference)
+    expect_equal(.planExecute(handle, plan, c(ref = "R"))$ref, all_reference, tolerance = 0)
     plan$outputs$ref$concept_set <- 1L
     plan$outputs$ref$filters <- list(concept_col = "concept_id",
       concept_set = list(ids = 201820L))
-    expect_identical(.planExecute(handle, plan, c(ref = "R"))$ref, expected)
+    expect_equal(.planExecute(handle, plan, c(ref = "R"))$ref, expected, tolerance = 0)
   }
   DBI::dbExecute(handle$conn, "ALTER TABLE concept ADD COLUMN reference_flag INTEGER")
   DBI::dbExecute(handle$conn, "UPDATE concept SET reference_flag = 1 WHERE concept_id = 201820")
@@ -103,7 +104,7 @@ test_that("reference proof checks the effective concept scope without changing p
   safe_extension <- DBI::dbGetQuery(handle$conn, paste(
     "SELECT reference_flag, concept_id, concept_code, vocabulary_id FROM concept",
     "WHERE reference_flag = 1"))
-  expect_identical(.planExecute(handle, plan, c(ref = "R"))$ref, safe_extension)
+  expect_equal(.planExecute(handle, plan, c(ref = "R"))$ref, safe_extension, tolerance = 0)
   # Empty non-NULL restrictions retain compiler/raw-envelope semantics;
   # they must never be reclassified as absent by the reference proof.
   for (ids in list(integer(0), list(list()))) {
@@ -149,7 +150,7 @@ test_that("standard reference selectors and surfacing precedence preserve legacy
     projection <- if (column == "metadata_id") "metadata_id, value_as_number" else "value_as_number"
     expected <- DBI::dbGetQuery(handle$conn,
       paste("SELECT", projection, "FROM metadata WHERE", column, "= 1"))
-    expect_identical(.planExecute(handle, plan, c(ref = "R"))$ref, expected)
+    expect_equal(.planExecute(handle, plan, c(ref = "R"))$ref, expected, tolerance = 0)
   }
   # Standard metadata has no domain-concept role. An authorized concept
   # extension supplies one through the same blueprint role classification
@@ -176,7 +177,7 @@ test_that("standard reference selectors and surfacing precedence preserve legacy
       "FROM metadata WHERE reference_concept_id = 201820"))
     # 2.10.6: concept columns are ID-labelled factors; compare their IDs.
     got <- .expect_legacy_concept_ids(.planExecute(handle, plan, c(ref = "R"))$ref, expected)
-    expect_identical(got, expected)
+    expect_equal(got, expected, tolerance = 0)
   }
 })
 
@@ -196,7 +197,7 @@ test_that("legacy reference proof reaches public memory and staged inventories",
   for (mode in c("memory", "staged")) {
     target <- new.env(parent = environment())
     target$exec <- evalq(omopPlanExecuteDS("reference_handle", plan, c(ref = "R"),
-                                          output_mode = mode), target)
+                                          output_mode = mode, concept_protocol = 1L), target)
     status <- evalq(omopPlanStatusDS("exec"), target)
     expect_identical(status$status, "ok")
     expect_identical(status$published$ref$ref$grain, "none")
@@ -204,21 +205,20 @@ test_that("legacy reference proof reaches public memory and staged inventories",
     expected_mode <- expected
     if (mode == "staged") {
       expect_s3_class(value, "FlowerDatasetDescriptor")
-      # SQL streams use character identifier columns so later BIGINT batches
-      # cannot change their physical schema. Check that existing transport
-      # contract explicitly, without coercing the returned file's values.
+      # SQLite inspects the full source before streaming. This int32 fixture
+      # uses exact numeric cells and a stable file schema.
       expect_identical(unname(unlist(value$metadata$column_types)["concept_id"]),
-                       "character|character")
-      expected_mode$concept_id <- as.character(expected_mode$concept_id)
+                       "double|numeric")
+      expected_mode$concept_id <- as.numeric(expected_mode$concept_id)
       value <- if (identical(value$metadata$format, "parquet")) {
         as.data.frame(arrow::read_parquet(value$metadata$file))
       } else {
-        utils::read.csv(value$metadata$file, colClasses = "character",
+        utils::read.csv(value$metadata$file, colClasses = c("numeric", "character", "character"),
                        check.names = FALSE)
       }
     }
     if (identical(mode, "memory")) value <- .expect_legacy_concept_ids(value, expected_mode)
-    expect_identical(value, expected_mode)
+    expect_equal(value, expected_mode, tolerance = 0)
     expect_true(evalq(omopStagedRevokeDS("exec"), target))
     expect_identical(ls(target), character(0))
   }
@@ -317,6 +317,6 @@ test_that("reference proof excludes effective visit dependencies in memory and s
       plan$outputs$ref$filters <- list(time_window = list(date_column = "valid_start_date",
         start_date = "1900-01-01", end_date = "2100-01-01"))
     }
-    expect_identical(.planExecute(handle, plan, c(ref = "R"))$ref, expected)
+    expect_equal(.planExecute(handle, plan, c(ref = "R"))$ref, expected, tolerance = 0)
   }
 })

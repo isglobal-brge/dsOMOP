@@ -14,7 +14,6 @@
 
 g06_opts <- function() {
   list(nfilter.subset = 3, nfilter.tab = 3, nfilter.glm = 0.33,
-       dsomop.nfilter.dist = 10, dsomop.nfilter.band = 5,
        nfilter.levels.max = 40)
 }
 
@@ -150,26 +149,16 @@ test_that("calibration means need supported outcomes and non-outcomes per bin", 
     observed_rate = NA_real_)
   out <- .omopPlpCalibrationRelease(raw)
   expect_false("expected_outcomes" %in% names(out))
-  # 0 outcomes, 2 outcomes, 2 non-outcomes: masked.
-  expect_true(all(is.na(out$mean_predicted[1:3])))
-  # Supported: released at banded precision, band(E) / band(n).
-  expect_equal(out$mean_predicted[4], 10 / 40)
-  # 11 persons < nfilter.dist would be masked; here n = 11 >= 10 but the
-  # expected count bands to 0 -> coupled away.
-  expect_true(is.na(out$mean_predicted[5]))
-  expect_equal(out$mean_predicted[6], 30 / 100)
-  # Never more precise than the band: every released mean times its banded
-  # bin count is a multiple of the band width.
-  ok <- !is.na(out$mean_predicted)
-  implied <- out$mean_predicted[ok] * out$n_persons[ok]
-  expect_true(all(abs(implied - round(implied / 5) * 5) < 1e-9))
-  # observed_rate is reconciled from banded counts and coupled at 0.
-  expect_true(is.na(out$observed_rate[1]))
-  expect_equal(out$observed_rate[4], 10 / 40)
-  # Below nfilter.dist persons the mean is always masked.
+  expect_equal(nrow(out), 0L)
+  safe <- raw[c(1, 4, 5, 6), ]
+  out <- .omopPlpCalibrationRelease(safe)
+  expect_equal(out$mean_predicted, safe$expected_outcomes / safe$n_persons)
+  expect_equal(out$observed_rate, safe$n_outcomes / safe$n_persons)
+  expect_equal(out$observed_rate[1L], 0)
   small <- raw[4, ]
-  small$n_persons <- 9; small$n_outcomes <- 4; small$expected_outcomes <- 4.2
-  expect_true(is.na(.omopPlpCalibrationRelease(small)$mean_predicted))
+  small$n_persons <- 2; small$n_outcomes <- 1; small$expected_outcomes <- 0.6
+  expect_equal(nrow(.omopPlpCalibrationRelease(small)), 0L)
+
 })
 
 # ---------------------------------------------------------------------------- #
@@ -211,8 +200,7 @@ test_that("exp2: 1-2 outcomes cannot be recovered from the calibration mean", {
       expect_equal(nrow(cal), 0L, info = info)
       expect_equal(nrow(thr), 0L, info = info)
       expect_true(all(is.na(perf$value)), info = info)
-      expect_equal(dia$n_predictors, 0, info = info)
-      expect_true(is.na(dia$events_per_variable), info = info)
+      expect_equal(nrow(dia), 0L, info = info)
       expect_identical(
         attr(cal, "dsomop_effective_params")$model_admission,
         "not_admitted", info = info)
@@ -273,7 +261,6 @@ test_that("a supported PLP model still fits and releases its scalars", {
     cal <- .omopAnalysisRun(h, "dsomop:plp.calibration", P, scope = "g06_pb")
     expect_true(nrow(cal) >= 1L)
     ok <- !is.na(cal$mean_predicted)
-    # Released means are at banded precision (band(E) / band(n)).
     expect_true(all(abs(cal$mean_predicted[ok] * cal$n_persons[ok] -
                           round(cal$mean_predicted[ok] * cal$n_persons[ok] /
                                   5) * 5) < 1e-9))
@@ -453,101 +440,3 @@ g06_ix_params <- function(extra = list()) {
          model_type = "poisson", tar_start_offset = "1",
          tar_end_offset = "0"), extra)
 }
-
-test_that("exp1: overall minus level no longer recovers a suppressed subgroup", {
-  h <- g06_handle(200)
-  on.exit(cleanup_handle(h))
-  withr::with_options(g06_opts(), {
-    # Asthma: 2 target persons (3 has the outcome, 7 does not), 12 comparator.
-    g06_interaction_fixture(h, c(3, 7), 150:161)
-    scope <- list("g06_arm_t", "g06_arm_c")
-    sub <- .omopAnalysisRun(h, "dsomop:cm.interaction_estimate",
-                            g06_ix_params(list(
-                              subgroup_kind = "concept",
-                              subgroup_concept_id = "317009",
-                              subgroup_domain_code = "0")),
-                            scope = scope)
-    # The whole family is withheld: no "no" row exists to subtract.
-    expect_equal(nrow(sub), 0L)
-    expect_identical(attr(sub, "dsomop_release_notes")$subgroup_family,
-                     "withheld")
-    # The whole-arm estimate is still available, but only on request.
-    all <- .omopAnalysisRun(h, "dsomop:cm.interaction_estimate",
-                            g06_ix_params(list(subgroup_kind = "overall")),
-                            scope = scope)
-    expect_equal(nrow(all), 1L)
-    expect_identical(all$subgroup_label, "overall")
-    # The silent fallback of the baseline (concept kind without a concept).
-    expect_error(.omopAnalysisRun(h, "dsomop:cm.interaction_estimate",
-                                  g06_ix_params(list(subgroup_kind = "concept")),
-                                  scope = scope),
-                 "requires subgroup_concept_id")
-  })
-})
-
-test_that("a fully supported concept family is still released", {
-  h <- g06_handle(200)
-  on.exit(cleanup_handle(h))
-  withr::with_options(g06_opts(), {
-    # Target "yes": 3 outcome + 3 non-outcome persons; comparator "yes": 7
-    # outcome persons (110..116) + 5 non-outcome persons (117..121).
-    g06_interaction_fixture(h, c(3, 10, 11, 40, 41, 42), 110:121)
-    sub <- .omopAnalysisRun(h, "dsomop:cm.interaction_estimate",
-                            g06_ix_params(list(
-                              subgroup_kind = "concept",
-                              subgroup_concept_id = "317009",
-                              subgroup_domain_code = "0")),
-                            scope = list("g06_arm_t", "g06_arm_c"))
-    expect_identical(attr(sub, "dsomop_release_notes")$subgroup_family,
-                     "released")
-    expect_setequal(sub$subgroup_label, c("Asthma: yes", "Asthma: no"))
-  })
-})
-
-test_that("unknown gender is its own level and small unknowns withhold sex", {
-  h <- g06_handle(200)
-  on.exit(cleanup_handle(h))
-  withr::with_options(g06_opts(), {
-    g06_interaction_fixture(h, integer(0), integer(0))
-    scope <- list("g06_arm_t", "g06_arm_c")
-    P <- g06_ix_params(list(subgroup_kind = "sex"))
-    # No unknown gender: male/female released (the empty level is not small).
-    base <- .omopAnalysisRun(h, "dsomop:cm.interaction_estimate", P,
-                             scope = scope)
-    expect_identical(attr(base, "dsomop_release_notes")$subgroup_family,
-                     "released")
-    # Two target persons with a NULL or other gender (non-outcome persons).
-    DBI::dbExecute(h$conn, "UPDATE person SET gender_concept_id = NULL WHERE person_id = 50")
-    DBI::dbExecute(h$conn, "UPDATE person SET gender_concept_id = 8551 WHERE person_id = 51")
-    small <- .omopAnalysisRun(h, "dsomop:cm.interaction_estimate", P,
-                              scope = scope)
-    expect_equal(nrow(small), 0L)
-    expect_identical(attr(small, "dsomop_release_notes")$subgroup_family,
-                     "withheld")
-    # A third unknown makes the level releasable (3 non-outcome persons).
-    DBI::dbExecute(h$conn, "UPDATE person SET gender_concept_id = NULL WHERE person_id = 52")
-    three <- .omopAnalysisRun(h, "dsomop:cm.interaction_estimate", P,
-                              scope = scope)
-    expect_identical(attr(three, "dsomop_release_notes")$subgroup_family,
-                     "released")
-  })
-})
-
-test_that("missing ages stay in the explicit unknown level", {
-  h <- g06_handle(200)
-  on.exit(cleanup_handle(h))
-  withr::with_options(g06_opts(), {
-    g06_interaction_fixture(h, integer(0), integer(0))
-    DBI::dbExecute(h$conn, paste0(
-      "UPDATE person SET year_of_birth = NULL WHERE person_id IN (60, 61)"))
-    out <- .omopAnalysisRun(h, "dsomop:cm.interaction_estimate",
-                            g06_ix_params(list(subgroup_kind = "age",
-                                               age_breaks = "60")),
-                            scope = list("g06_arm_t", "g06_arm_c"))
-    # Two target persons with no usable age: the family is withheld rather
-    # than silently dropping them from every band.
-    expect_equal(nrow(out), 0L)
-    expect_identical(attr(out, "dsomop_release_notes")$subgroup_family,
-                     "withheld")
-  })
-})

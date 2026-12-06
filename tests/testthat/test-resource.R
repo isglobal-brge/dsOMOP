@@ -490,43 +490,6 @@ test_that("omopInitDS rejects an active resource symbol without touching it", {
   expect_false(created)
 })
 
-test_that("omopInitDS never touches DP and builds the blueprint after connecting", {
-  events <- character(0)
-  new_handle <- new.env(parent = emptyenv())
-  withr::local_envvar(ROCK_VERSION = NA_character_)
-  local_mocked_bindings(
-    .dsomopDpEnsureRuntime = function(handle = NULL) {
-      events <<- c(events, "privacy")
-      invisible(NULL)
-    },
-    .createHandle = function(...) {
-      events <<- c(events, "handle")
-      new_handle
-    },
-    .buildBlueprint = function(...) {
-      events <<- c(events, "blueprint")
-      invisible(NULL)
-    },
-    .package = "dsOMOP"
-  )
-
-  run <- function() {
-    ready_resource <- structure(list(), class = "ResourceClient")
-    key <- ".dsomop_handle_ready_resource"
-    on.exit({
-      if (exists(key, envir = environment(), inherits = FALSE)) {
-        rm(list = key, envir = environment())
-      }
-    }, add = TRUE)
-    expect_true(omopInitDS("ready_resource"))
-  }
-
-  run()
-  expect_identical(events, c("handle", "blueprint"))
-  expect_false(exists(
-    "handle_ready_resource", envir = .dsomop_env, inherits = FALSE
-  ))
-})
 
 test_that("omopInitDS persists Rock handles between method calls", {
   new_handle <- new.env(parent = emptyenv())
@@ -678,70 +641,7 @@ test_that("DSLite session isolation overrides inherited Rock environment", {
   expect_false(exists(global_key, envir = .dsomop_env, inherits = FALSE))
 })
 
-test_that("two DSLite sessions can use the same resource symbol safely", {
-  closed <- list()
-  local_mocked_bindings(
-    .dsomopDpEnsureRuntime = function(handle = NULL) invisible(NULL),
-    .createHandle = function(resource_client, ...) resource_client$handle,
-    .buildBlueprint = function(...) invisible(NULL),
-    .closeHandle = function(handle) {
-      closed[[length(closed) + 1L]] <<- handle
-      invisible(NULL)
-    },
-    .package = "dsOMOP"
-  )
-  withr::local_envvar(ROCK_VERSION = "2.2.1")
 
-  make_session <- function(name, handle) {
-    session <- new.env(parent = environment())
-    attr(session, "name") <- name
-    session$shared_resource <- structure(
-      list(handle = handle), class = "ResourceClient"
-    )
-    evalq(omopInitDS("shared_resource"), envir = session)
-    session
-  }
-  handle_a <- new.env(parent = emptyenv())
-  handle_b <- new.env(parent = emptyenv())
-  session_a <- make_session("DSLiteEnv_1001", handle_a)
-  session_b <- make_session("DSLiteEnv_1002", handle_b)
-
-  expect_identical(
-    evalq(.getHandle("shared_resource"), envir = session_a), handle_a
-  )
-  expect_identical(
-    evalq(.getHandle("shared_resource"), envir = session_b), handle_b
-  )
-  expect_false(exists(
-    "handle_shared_resource", envir = .dsomop_env, inherits = FALSE
-  ))
-  expect_true(evalq(.removeHandle("shared_resource"), envir = session_a))
-  expect_true(evalq(.removeHandle("shared_resource"), envir = session_b))
-  expect_equal(length(closed), 2L)
-})
-
-test_that("persistent global-eval sessions retain local handles across calls", {
-  handle <- new.env(parent = emptyenv())
-  local_mocked_bindings(
-    .dsomopDpEnsureRuntime = function(handle = NULL) invisible(NULL),
-    .createHandle = function(...) handle,
-    .buildBlueprint = function(...) invisible(NULL),
-    .closeHandle = function(value) {
-      expect_identical(value, handle)
-      invisible(NULL)
-    },
-    .package = "dsOMOP"
-  )
-  withr::local_envvar(ROCK_VERSION = NA_character_)
-  session <- new.env(parent = environment())
-  session$armadillo_resource <- structure(list(), class = "ResourceClient")
-
-  expect_true(evalq(omopInitDS("armadillo_resource"), envir = session))
-  expect_identical(
-    evalq(.getHandle("armadillo_resource"), envir = session), handle
-  )
-  expect_true(evalq(.removeHandle("armadillo_resource"), envir = session))
-})
 
 test_that("omopInitDS closes a new handle when blueprint construction fails", {
   closed <- 0L
@@ -798,36 +698,6 @@ test_that("omopInitDS retains a failed handle when cleanup cannot be proven", {
   run()
 })
 
-test_that("Rock retains a failed handle when cleanup cannot be proven", {
-  new_handle <- new.env(parent = emptyenv())
-  global_key <- "handle_rock_retained_resource"
-  on.exit({
-    if (exists(global_key, envir = .dsomop_env, inherits = FALSE)) {
-      rm(list = global_key, envir = .dsomop_env)
-    }
-  }, add = TRUE)
-  local_mocked_bindings(
-    .dsomopDpEnsureRuntime = function(handle = NULL) invisible(NULL),
-    .createHandle = function(...) new_handle,
-    .buildBlueprint = function(...) stop("blueprint failed"),
-    .closeHandle = function(...) stop("close failed"),
-    .package = "dsOMOP"
-  )
-  withr::local_envvar(ROCK_VERSION = "2.2.1")
-
-  run <- function() {
-    rock_retained_resource <- structure(list(), class = "ResourceClient")
-    expect_error(
-      omopInitDS("rock_retained_resource"),
-      "cleanup could not be proven.*retained"
-    )
-  }
-
-  run()
-  expect_identical(
-    get(global_key, envir = .dsomop_env, inherits = FALSE), new_handle
-  )
-})
 
 # ===========================================================================
 # DATEADD Translation Tests — one per dialect

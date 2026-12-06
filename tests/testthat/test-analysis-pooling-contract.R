@@ -36,7 +36,7 @@ test_that("aliases inherit the target pooling contract byte-for-byte", {
 })
 
 test_that("metadata exposes inert pooling semantics without compute internals", {
-  withr::local_options(list(dsomop.tools.mode = "standard"))
+  withr::local_options(list())
   handle <- pooling_contract_handle()
   on.exit(cleanup_handle(handle))
   meta <- .omopAnalysisGet(handle, "dsomop:incidence.rate")
@@ -49,7 +49,7 @@ test_that("metadata exposes inert pooling semantics without compute internals", 
 
 test_that("representative contracts encode exact sufficient statistics", {
   # Standard mode keeps the exact-statistic contracts (masked fields are NA).
-  withr::local_options(list(dsomop.tools.mode = "standard"))
+  withr::local_options(list())
   handle <- pooling_contract_handle()
   on.exit(cleanup_handle(handle))
 
@@ -100,63 +100,6 @@ test_that("representative contracts encode exact sufficient statistics", {
   expect_identical(treated$columns$treatment$role, "label")
 })
 
-test_that("protected releases publish component pooling, not exact contracts", {
-  # dsOMOP 2.10.3: in auto mode a protected entry's values are projected noisy
-  # components; the legacy exact-statistic contract is not_poolable (old
-  # clients display, never pool) and release_pooling describes the signed
-  # components that dsOMOPClient >= 2.10.3 pools.
-  withr::local_options(list(dsomop.tools.mode = "auto"))
-  handle <- pooling_contract_handle()
-  on.exit(cleanup_handle(handle))
-  for (id in c("dsomop:incidence.rate", "dsomop:cm.effect_estimate",
-               "dsomop:cm.mdrr", "dsomop:achilles.103")) {
-    meta <- .omopAnalysisGet(handle, id)
-    expect_identical(meta$pooling_contract$strategy, "not_poolable", info = id)
-    expect_identical(meta$release_pooling$strategy, "protected_components",
-                     info = id)
-    expect_identical(meta$release_pooling$protocol,
-                     "dsomop-protected-release-v1", info = id)
-    expect_silent(.omopAnalysisValidatePoolingContract(meta$pooling_contract,
-                                                       id))
-  }
-  # The established contracts travel with the descriptor: standard outputs
-  # of servers without the DP service pool by it, and effect estimates are
-  # meta-analysed per site as in 2.10.2 (post-processing).
-  standard <- withr::with_options(list(dsomop.tools.mode = "standard"), {
-    suppressWarnings(.omopAnalysisRegistry(handle, force = TRUE))
-    lapply(stats::setNames(nm = c("dsomop:incidence.rate",
-                                  "dsomop:cm.effect_estimate",
-                                  "dsomop:cm.interaction_estimate",
-                                  "dsomop:sccs.incidence_rate_ratio")),
-           function(id) .omopAnalysisGet(handle, id)$pooling_contract)
-  })
-  suppressWarnings(.omopAnalysisRegistry(handle, force = TRUE))
-  for (id in names(standard)) {
-    meta <- .omopAnalysisGet(handle, id)
-    expect_identical(meta$release_pooling$standard_contract, standard[[id]],
-                     info = id)
-    if (identical(standard[[id]]$strategy, "effect_estimate")) {
-      expect_identical(meta$release_pooling$effect_estimate, standard[[id]],
-                       info = id)
-    } else {
-      expect_null(meta$release_pooling$effect_estimate, info = id)
-    }
-  }
-  expect_identical(standard[["dsomop:cm.effect_estimate"]]$strategy,
-                   "effect_estimate")
-  # Entries without a protected contract keep their exact contract.
-  km <- .omopAnalysisGet(handle, "dsomop:cm.kaplan_meier")
-  expect_identical(km$pooling_contract$strategy, "kaplan_meier")
-  expect_null(km$release_pooling)
-  # The legacy OHDSI name and its canonical twin share one protected class
-  # and column contract (and one owner, so their components are the same).
-  alias <- .omopAnalysisGet(handle, "dsomop:ohdsi.cohort_method.cm_result")
-  target <- .omopAnalysisGet(handle, "dsomop:cm.mdrr")
-  expect_identical(alias$release_pooling$class, target$release_pooling$class)
-  expect_identical(alias$release_pooling$columns,
-                   target$release_pooling$columns)
-})
-
 test_that("effect and Kaplan-Meier contracts reject unsafe column roles", {
   effect <- .omopPoolingEffectEstimate(
     c("arm", "log_effect", "se"), "log_effect", "se", strata = "arm"
@@ -196,13 +139,7 @@ test_that("every QueryLibrary DBMS subset carries its declared exact schema", {
         } else {
           as.character(queries[[entry$meta$query_id]]$outputs$field)
         }
-        # Protected releases (auto mode) publish not_poolable for older
-        # clients and their closed schema in release_pooling.
-        columns <- if (!is.null(entry$meta$release_pooling)) {
-          expect_identical(entry$meta$pooling_contract$strategy,
-                           "not_poolable", info = entry$name)
-          entry$meta$release_pooling$columns
-        } else entry$meta$pooling_contract$columns
+        columns <- entry$meta$pooling_contract$columns
         expect_identical(names(columns), expected,
                          info = paste(dialect, entry$name))
         seen <- union(seen, entry$meta$query_id)
@@ -256,4 +193,20 @@ test_that("TreatmentPatterns uses stable concept identities for longitudinal pat
   expect_true(any(gated$path_id == "111"))
   expect_true(any(gated$path_id == "111>222"))
   expect_true(any(gated$treatment_concept_id == 222L, na.rm = TRUE))
+})
+
+test_that("TreatmentPatterns suppresses the complete hierarchy for a rare branch or ending", {
+  withr::local_options(list(nfilter.tab = 3, nfilter.subset = 3))
+  path <- function(ids) data.frame(concept_id = as.integer(ids),
+    concept_name = paste0("Treatment ", ids))
+  common <- replicate(18L, path(c(111, 222)), simplify = FALSE)
+  rare_branches <- c(common, list(path(c(111, 333)), path(c(111, 444))))
+  expect_equal(nrow(.omopTxPathHierarchicalGate(rare_branches, 5L)), 0L)
+  rare_ending <- c(common, replicate(2L, path(111), simplify = FALSE))
+  expect_equal(nrow(.omopTxPathHierarchicalGate(rare_ending, 5L)), 0L)
+  supported <- c(common, replicate(3L, path(111), simplify = FALSE))
+  released <- .omopTxPathHierarchicalGate(supported, 5L)
+  expect_equal(released$person_count[released$row_type == "node" & released$depth == 1L], 21)
+  expect_equal(released$person_count[released$row_type == "node" & released$depth == 2L], 18)
+  expect_false(any(released$treatment == "Other"))
 })

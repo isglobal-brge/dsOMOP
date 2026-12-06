@@ -27,7 +27,7 @@
 # The two baseline captures agreed at 17 digits on every pinned value.
 #
 # Staged results are compared as the complete descriptor plus the staged file's
-# content (every CSV cell as text, in file order) and the sha256 of its bytes.
+# content (every CSV cell as text, in file order) with exact count metadata and explicit storage adaptation.
 # The only parts excluded are the volatile ones the canonical form neutralises
 # (`.b10_value`): the staging token (`staged_token`,
 # `metadata$bundle_contract$staged_token`, and the token directory inside
@@ -191,6 +191,8 @@
       descriptor$metadata$csv_encoding <- NULL
     }
     staged <- .b10_read_staged(x)
+    if (identical(staged$state, "read")) expect_equal(as.numeric(descriptor$metadata$n_rows), nrow(staged$content))
+    expect_identical(descriptor$metadata$row_count_policy, "exact")
     staged$legacy_concept_bytes_sha256 <- .legacy_concept_csv_bytes(x)
     return(structure(list(descriptor = descriptor, staged_file = staged),
                      class = c("b10_staged", class(x))))
@@ -360,6 +362,7 @@
 # Replay tests: output by output, then the complete canonical forms (testthat).
 .b10_expect_result <- function(got, want, info) {
   got <- .b10_roundtrip(.b10_canon(.expect_legacy_concept_ids(.b10_decode(got), .b10_decode(want), info)))
+  got <- .legacy_storage_canonical(got); want <- .legacy_storage_canonical(want)
   expect_identical(got$names, want$names, info = paste(info, "output names and order"))
   got_items <- stats::setNames(got$items, vapply(.b10_or(got$names, list()), as.character, ""))
   for (i in seq_along(want$items)) {
@@ -628,7 +631,7 @@ test_that("safe-class v1 plans reproduce their 2.10.2 staged results on admissib
           .setHandle(symbol, handle)
           target <- new.env()
           got <- tryCatch(eval(bquote(omopPlanExecuteDS(.(symbol), .(plan), .(out),
-                                                         output_mode = "staged")), envir = target),
+                                                         output_mode = "staged", concept_protocol = 1L)), envir = target),
                           error = function(e) e)
           # read the staged files before the handle (which owns its staging
           # directories) is removed

@@ -1,8 +1,10 @@
 # WS-8, regression review B1 (server side): a federation with a dsOMOP 2.10.2 site
 # runs a v1 plan as the legacy call of dsOMOPClient 2.10.2 on every site. A
-# 2.10.4 server accepts that call -- positional, without commit_policy -- and
+# current server accepts that call -- positional, without commit_policy -- and
 # applies the documented defaults: commit_policy = "server" (the server's own
 # strict mode decides), output_mode as sent, no scope, combine = "union".
+# The legacy plan uses translated concept factors, also supported by current
+# servers; requesting numeric concept IDs was retired in 2.10.6.
 # Strict: one root below nfilter.subset refuses the plan and nothing is
 # assigned. Non-strict: the passing family is committed and the status is
 # partial. Fresh destinations land under the requested symbols, which is what
@@ -16,18 +18,11 @@
     drugs = list(type = "event_level", table = "drug_exposure",
                  columns = c("person_id", "drug_concept_id"),
                  representation = list(format = "long"))),
-    options = list(translate_concepts = FALSE, block_sensitive = TRUE))
+    options = list(translate_concepts = TRUE, factor_concepts = TRUE, block_sensitive = TRUE))
 }
 
-test_that("the documented defaults of the execution methods are the 2.10.2 behaviour", {
-  expect_identical(formals(omopPlanExecuteDS)$commit_policy, "server")
-  expect_identical(formals(omopDpPlanExecuteDS)$commit_policy, "server")
-  expect_identical(formals(omopPlanExecuteDS)$output_mode, "memory")
-  expect_null(formals(omopPlanExecuteDS)$scope)
-  expect_identical(formals(omopPlanExecuteDS)$combine, "union")
-})
 
-test_that("a 2.10.4 server runs the 2.10.2 client's call with commit_policy = 'server'", {
+test_that("the current server runs the 2.10.2 client's call with commit_policy = 'server'", {
   handle <- create_test_handle()
   on.exit(cleanup_handle(handle), add = TRUE)
   .setLegacyTestPersonKey(handle, "legacy-execution-call", .local_envir = environment())

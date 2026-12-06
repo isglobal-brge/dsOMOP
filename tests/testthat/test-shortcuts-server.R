@@ -53,8 +53,7 @@ shc_handle <- function(n_persons = 40) {
 }
 
 shc_opts <- function(dist = 10) {
-  list(nfilter.subset = 3, nfilter.tab = 3,
-       dsomop.nfilter.dist = dist, dsomop.nfilter.band = 5)
+  list(nfilter.subset = 3, nfilter.tab = 3)
 }
 
 # Canonical diabetes scope (6 persons in the fixture) used for the equality proof.

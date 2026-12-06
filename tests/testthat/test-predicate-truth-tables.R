@@ -97,6 +97,7 @@ test_that("SQL and the R mask agree on every three-valued truth table, on every 
   for (b in names(.ws4_tt_backends)) {
     h <- .ws4_tt_backends[[b]]$handle
     .ws4_tt_load(h)
+    if (h$target_dialect == "sqlite") register_test_temp(h, "ws4_tt")
     df <- .executeQuery(h, "SELECT * FROM ws4_tt ORDER BY id")
     for (nm in names(cases)) {
       p <- cases[[nm]]

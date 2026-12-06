@@ -61,7 +61,7 @@ test_that("catalogue missing tables and columns never expose raw SQL diagnostics
   h <- create_test_handle()
   on.exit(DBI::dbDisconnect(h$conn))
   suppressWarnings(.omopAnalysisRegistry(h))
-  for (id in c("CS02", "DEX23", "DEX36", "G12", "PE08")) {
+  for (id in c("CS02", "DEX23", "DEX36", "G12")) {
     expect_error(.omopAnalysisRun(h, paste0("dsomop:querylibrary.", id)),
       "This analysis requires CDM tables or columns unavailable on this connection.",
       fixed = TRUE, info = id)

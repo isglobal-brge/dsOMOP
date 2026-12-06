@@ -38,7 +38,7 @@
   target <- new.env(parent = environment())
   # Evaluate the exported endpoint in its actual assignment environment.
   status <- eval(substitute(omopPlanExecuteDS(SYMBOL, PLAN,
-    list(owned = "D_owned", sibling = "D_sibling"), output_mode = MODE),
+    list(owned = "D_owned", sibling = "D_sibling"), output_mode = MODE, concept_protocol = 1L),
     list(SYMBOL = symbol, PLAN = plan, MODE = mode)), target)
   execution <- attr(status, "execution_id")
   if (!is.null(execution) && exists(execution, .publicationRegistry, inherits = FALSE)) {

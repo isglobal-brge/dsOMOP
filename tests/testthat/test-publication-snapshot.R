@@ -1,4 +1,3 @@
-# Publication and DP sealing are provisional until the entire read snapshot
 # completes, including its final validation and rollback.
 
 .publication_snapshot_fixture <- function(.local_envir = parent.frame()) {
@@ -39,37 +38,12 @@
     representation = list(format = "long"))),
   options = list(translate_concepts = FALSE, block_sensitive = TRUE))
 
-test_that("publication preserves the sealed person identity and established snapshot", {
-  .release_state()
-  h <- .publication_snapshot_fixture(.local_envir = environment())
-  plan <- .publication_snapshot_plan()
-  target <- new.env(parent = environment())
-  ordinary <- suppressMessages(evalq(omopPlanExecuteDS(
-    "publication_snapshot", plan, list(people = "ordinary")), target))
-  prepared <- suppressMessages(evalq(omopDpPlanExecuteDS(
-    "publication_snapshot", plan, list(people = "prepared")), target))
-  expect_identical(ordinary$status, "ok")
-  expect_identical(prepared$status, "ok")
-  expect_null(attr(target$ordinary, "dsomop_dp_provenance", exact = TRUE))
-  provenance <- .dsomopDpVerifyPersonLocal(target$prepared)
-  expect_identical(provenance$read_snapshot, "serializable_transaction")
-  expect_identical(provenance$release_person_namespace, "cdm_person_id_v1")
-  policy <- .dsomopDpPolicy()
-  ids <- .unhashPersonKey(target$prepared$person_id, .personKey(h))
-  expect_identical(.dsomopDpSealedReleaseTokens(target$prepared,
-    target$prepared$person_id), .dsomopReleasePersonTokens(
-      .dsomopReleaseKeys(policy), policy, ids))
-  expect_null(h$read_snapshot)
-  expect_length(h$temp_tables, 0L)
-})
-
 for (boundary in c("validation", "rollback")) local({
   phase <- boundary
-  for (prepare in c(FALSE, TRUE)) local({
-    dp <- prepare
-    test_that(paste("publication revokes", if (dp) "sealed" else "ordinary",
+  for (prepare in FALSE) local({
+    test_that(paste("publication revokes", "ordinary",
                     "rows after final snapshot", phase, "failure"), {
-      .release_state()
+      .ohdsi_test_options()
       h <- .publication_snapshot_fixture(.local_envir = environment())
       plan <- .publication_snapshot_plan()
       target <- new.env(parent = environment())
@@ -96,10 +70,8 @@ for (boundary in c("validation", "rollback")) local({
         })
       }
       expect_error(suppressMessages(evalq({
-        if (dp) omopDpPlanExecuteDS("publication_snapshot", plan,
-                                     list(people = "rows")) else
           omopPlanExecuteDS("publication_snapshot", plan,
-                              list(people = "rows"))
+                              list(people = "rows"), concept_protocol = 1L)
       }, target)), "read snapshot was lost")
       expect_true(failed)
       expect_identical(ls(target, all.names = TRUE), "rows")

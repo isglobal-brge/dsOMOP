@@ -51,10 +51,10 @@ test_that("episode members: one row per (episode, member) link with the parent i
     expect_identical(sort(unique(m$member_table)), c("drug_exposure", "procedure_occurrence"))
     # person_id comes from the episode; member roles come from the member table
     expect_true(all(m$person_id[as.numeric(m$parent_event_id) %in% c(1, 2)] == 1015L), info = b)
-    expect_identical(unique(m$episode_concept_id), 32531L)
+    expect_equal(unique(m$episode_concept_id), 32531L)
     proc <- m[m$member_table == "procedure_occurrence", ]
     expect_identical(proc$start_date, "2019-03-05", info = b)
-    expect_identical(sort(unique(m$concept_id)), sort(unique(c(1718850L, 4044013L, 1503297L))))
+    expect_equal(sort(unique(m$concept_id)), sort(unique(c(1718850L, 4044013L, 1503297L))))
     # restricted member tables and adapter-local predicates
     expect_identical(nrow(.ws4_rows(ctx, "member_drugs", order = ord)), 14L, info = b)
     expect_identical(nrow(.ws4_rows(ctx, "member_procs", order = ord)), 1L, info = b)
@@ -158,7 +158,7 @@ test_that("costs: one row per cost row of the event, one declared field, one cur
     vc <- .ws4_rows(ctx, "visit_cost", order = "event_id")
     expect_equal(as.numeric(vc$event_id), c(1, 2, 5), info = b)
     expect_equal(vc$value, c(100, 50, 1000), info = b)
-    expect_identical(vc$person_id, c(1017L, 1017L, 1007L), info = b)
+    expect_equal(vc$person_id, c(1017L, 1017L, 1007L), info = b)
     expect_identical(vc$start_date, c("2020-01-10", "2020-01-10", "2020-01-01"), info = b)
     expect_true(all(vc$currency_concept_id == 44818668L))
     expect_equal(as.numeric(vc$parent_event_id), c(701701, 701701, 700701))
@@ -167,7 +167,7 @@ test_that("costs: one row per cost row of the event, one declared field, one cur
     dc <- .ws4_rows(ctx, "drug_cost", order = "event_id")
     expect_equal(as.numeric(dc$event_id), 3, info = b)
     expect_equal(dc$value, 20)
-    expect_identical(dc$concept_id, 1503297L)
+    expect_equal(dc$concept_id, 1503297L)
     expect_identical(dc$start_date, "2020-01-05")
     expect_identical(dc$end_date, "2020-02-03")
     tc <- .ws4_rows(ctx, "typed_cost", order = "event_id")

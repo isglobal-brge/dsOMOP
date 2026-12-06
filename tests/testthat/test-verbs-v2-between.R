@@ -9,7 +9,7 @@
 .between_p <- function(var, op, value) list(var = var, op = op, value = value)
 
 test_that("exclusive BETWEEN preserves bounds across integer storage and publication", {
-  withr::local_options(list(nfilter.subset = 3, default.dsomop.dp.enabled = FALSE))
+  withr::local_options(list(nfilter.subset = 3))
   raw <- c(1L, 1L, 1L, 2L, 2L, 2L, 3L, NA_integer_, 4L)
   pred <- .between_p("v", "between", list(lower = 1, upper = 2, upper_inclusive = FALSE))
   conjunction <- list(and = list(.between_p("v", ">=", 1), .between_p("v", "<", 2)))
@@ -37,7 +37,7 @@ test_that("exclusive BETWEEN preserves bounds across integer storage and publica
 })
 
 test_that("exclusive zero-width integer64 interval publishes no qualifying rows", {
-  withr::local_options(list(nfilter.subset = 3, default.dsomop.dp.enabled = FALSE))
+  withr::local_options(list(nfilter.subset = 3))
   x <- .between_frame(bit64::as.integer64(c(2L, 2L, 2L, 1L, NA_integer_)))
   pred <- .between_p("v", "between", list(lower = 2, upper = 2, upper_inclusive = FALSE))
   actual <- .between_mut(x, list(pred = pred))
@@ -47,7 +47,7 @@ test_that("exclusive zero-width integer64 interval publishes no qualifying rows"
 })
 
 test_that("exclusive predicate on earlier exact integer assignment obeys its AST", {
-  withr::local_options(list(nfilter.subset = 3, default.dsomop.dp.enabled = FALSE))
+  withr::local_options(list(nfilter.subset = 3))
   x <- .between_frame(c(1L, 1L, 1L, 2L, 2L, 2L, NA_integer_))
   bound <- .Machine$integer.max * 2
   pred <- .between_p("big", "between", list(lower = .Machine$integer.max,
@@ -61,4 +61,3 @@ test_that("exclusive predicate on earlier exact integer assignment obeys its AST
   expect_identical(as.character(actual$big), c(rep("2147483647", 3), rep("4294967294", 3), NA))
   expect_identical(actual$answer, c(TRUE, TRUE, TRUE, FALSE, FALSE, FALSE, NA))
 })
-

@@ -1,4 +1,4 @@
-# WS-6: the exact bounded matching sampler (design-2.10.3 sections 2.8 and
+# WS-6: the exact bounded matching routine (design-2.10.3 sections 2.8 and
 # 6.10; amendments A-20 c, f, j; defect A-E10) -- the published encoding and
 # its test vectors, the R/SQL hash order equality, the eligible pair relation
 # (self-exclusion, same-time outcomes under exclude and allow, future cases,
@@ -6,7 +6,7 @@
 # between-sets and greedy selection with allocation rollback, zero-candidate
 # cases, weights, the cap + 1 refusal without truncation (also when the pool
 # changes between two runs), seed, row-order and dialect reproducibility --
-# against an independent base-R reference sampler over the raw fixture tables,
+# against an independent base-R reference selection over the raw fixture tables,
 # on every backend available (persons 7001..8012 of helper-ws6.R).
 
 .ws6_m_backends <- .ws6_backends(extend = .ws6_match_extend)
@@ -64,7 +64,7 @@ withr::defer(.ws4_cleanup(.ws6_m_backends), testthat::teardown_env())
   paste(as.character(openssl::sha256(e)), collapse = "")
 }
 
-# Base-R reference sampler over the raw tables (no engine code).
+# Base-R reference selection over the raw tables (no engine code).
 .ws6_ref_match <- function(conn, s, rollback = TRUE) {
   s <- utils::modifyList(list(controls_per_case = 4L, prior_outcome = "exclude", future_cases = "eligible",
                               replacement = "between_sets", insufficient = "keep_available",
@@ -182,9 +182,9 @@ test_that("the published matching test vectors reproduce with the engine encoder
                          .matchHash(1, "cas", 17, "2019-03-04", NULL, "es", NULL, 1)))
 })
 
-# --- the sampler against the reference ----------------------------------------------
+# --- the matching routine against the reference ----------------------------------------------
 
-test_that("every variant reproduces the reference sampler on every backend, identically", {
+test_that("every variant reproduces the reference selection on every backend, identically", {
   plan <- .ws6_m_plan(.ws6_m_variants)
   ref_conn <- .ws6_m_backends$sqlite$handle$conn
   want <- lapply(.ws6_m_variants, function(s) .ws6_ref_match(ref_conn, s))
@@ -519,7 +519,7 @@ test_that("matching carries case visit and origin while union gaps never enter t
   }
 })
 
-test_that("the exact sampler breaks hash ties with lossless signed integer keys", {
+test_that("the exact selection breaks hash ties with lossless signed integer keys", {
   cases <- data.frame(set_rank = "1", subject_id = "9223372036854775807", t = "2020-01-01",
                        case_end = "2020-01-01", index_source = "out", index_key = "9007199254740993",
                        index_visit_id = "9007199254740995", origin_source = "out",
@@ -624,6 +624,9 @@ test_that("case ranks and strata stay fixed when source rows change between the 
 
 
 test_that("vendor matching under a request snapshot matches the independent fixed-data oracle", {
+  vendors <- c("mariadb", "mysql")
+  if (all(vapply(vendors, function(b) is.null(.dsomopVendorTestConfig(b)), logical(1))))
+    skip("MariaDB/MySQL integration needs configured live test servers")
   backends <- .ws6_backends(extend = .ws6_match_extend, vendors = c("mariadb", "mysql"))
   on.exit(.ws4_cleanup(backends), add = TRUE)
   spec <- .ws6_m_variants$default

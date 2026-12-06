@@ -7,7 +7,6 @@
 # disclosure gate. These tests assert, per worklist group, that each group's
 # representative entries (1) LIST with a live adapter and NO precomputed read,
 # (2) RUN on the SQLite fixture through the one run path, and (3) the GATE FIRES
-# (counts banded to multiples of nfilter_band; distributions strip min/max and
 # expose only p10..p90; no *_source_value ever escapes; scoping restricts).
 #
 # Companion to test-analysis-ports.R / test-analysis-ports-1bc.R (which cover the
@@ -26,8 +25,7 @@ al_handle <- function(n_persons = 40) {
 }
 
 al_opts <- function() {
-  list(nfilter.subset = 3, nfilter.tab = 3, nfilter.dist = 10,
-       dsomop.nfilter.dist = 10, dsomop.nfilter.band = 5)
+  list(nfilter.subset = 3, nfilter.tab = 3)
 }
 
 al_diabetes_cohort <- function(h) {
@@ -116,10 +114,9 @@ test_that("every Achilles entry runs cleanly + gates (no raw SQL leak)", {
       }
       expect_s3_class(df, "data.frame")
       if (nrow(df) == 0) next
-      # The gate fired: any count_value is banded to a multiple of nfilter_band.
       if ("count_value" %in% names(df)) {
-        ok <- is.na(df$count_value) | df$count_value %% 5 == 0
-        expect_true(all(ok), info = paste(id, "count_value not banded"))
+        ok <- is.na(df$count_value) | (df$count_value == 0 | df$count_value >= 3)
+        expect_true(all(ok), info = paste(id, "small nonzero count released"))
       }
       # No *_source_value / free text ever escapes.
       expect_false(any(grepl("_source_value$", names(df))),
@@ -128,7 +125,7 @@ test_that("every Achilles entry runs cleanly + gates (no raw SQL leak)", {
   })
 })
 
-test_that("ACH-A/B/D person-unit counts are suppressed + banded by the gate", {
+test_that("ACH-A/B/D person-unit counts are suppressed + released by the gate", {
   h <- al_handle()
   on.exit(cleanup_handle(h))
   withr::with_options(al_opts(), {
@@ -138,8 +135,8 @@ test_that("ACH-A/B/D person-unit counts are suppressed + banded by the gate", {
       df <- .omopAnalysisRun(h, id)
       expect_s3_class(df, "data.frame")
       expect_true("count_value" %in% names(df))
-      expect_true(all(df$count_value %% 5 == 0 | is.na(df$count_value)),
-                  info = paste(id, "not banded"))
+      expect_true(all((df$count_value == 0 | df$count_value >= 3) | is.na(df$count_value)),
+                  info = paste(id, "small nonzero count released"))
     }
   })
 })
@@ -154,8 +151,8 @@ test_that("ACH-E record-unit counts carry a distinct-person companion", {
     expect_s3_class(df, "data.frame")
     expect_true(all(c("count_value", "n_persons") %in% names(df)))
     if (nrow(df) > 0) {
-      expect_true(all(df$count_value %% 5 == 0 | is.na(df$count_value)))
-      expect_true(all(df$n_persons %% 5 == 0 | is.na(df$n_persons)))
+      expect_true(all((df$count_value == 0 | df$count_value >= 3) | is.na(df$count_value)))
+      expect_true(all(df$n_persons == floor(df$n_persons) | is.na(df$n_persons)))
     }
   })
 })
@@ -175,7 +172,7 @@ test_that("ACH-C/F/G dist entries strip min/max and expose only p10..p90", {
       if (nrow(df) > 0) {
         # Released quantiles are p10/p25/median/p75/p90 only (no native 0%/100%).
         expect_true(all(c("p10_value", "median_value", "p90_value") %in% names(df)))
-        expect_true(all(df$count_value %% 5 == 0 | is.na(df$count_value)))
+        expect_true(all((df$count_value == 0 | df$count_value >= 3) | is.na(df$count_value)))
       }
     }
   })
@@ -200,10 +197,10 @@ test_that("ACH-H drug-field dist fails closed (empty) on an absent field", {
         # Absent field -> fail closed to an empty frame.
         expect_equal(nrow(df), 0, info = paste(id, "absent field not empty"))
       } else if (nrow(df) > 0) {
-        # Present field -> computes live as a dist: min/max stripped, count banded.
+        # Present field -> computes live as a dist: min/max stripped, released counted.
         expect_false(any(grepl("^min_value$|^max_value$", names(df))),
                      info = paste(id, "leaked min/max"))
-        expect_true(all(df$count_value %% 5 == 0 | is.na(df$count_value)))
+        expect_true(all((df$count_value == 0 | df$count_value >= 3) | is.na(df$count_value)))
       }
     }
   })
@@ -250,7 +247,7 @@ test_that("scoping a live Achilles entry restricts + re-gates the population", {
     wide   <- .omopAnalysisRun(h, "dsomop:achilles.2")
     scoped <- .omopAnalysisRun(h, "dsomop:achilles.2", scope = ct)
     expect_s3_class(scoped, "data.frame")
-    expect_true(all(scoped$count_value %% 5 == 0 | is.na(scoped$count_value)))
+    expect_true(all(scoped$count_value == floor(scoped$count_value) | is.na(scoped$count_value)))
     # The scoped distinct-person total cannot exceed the cohort-wide one.
     expect_lte(sum(scoped$count_value, na.rm = TRUE),
                sum(wide$count_value, na.rm = TRUE))

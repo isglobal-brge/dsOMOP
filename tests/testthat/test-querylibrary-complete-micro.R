@@ -6,7 +6,7 @@ test_that("every upstream QueryLibrary definition has an honest disclosure route
     expect_true(nzchar(entry$meta$definition), info = entry$name)
     expect_false(grepl("```sql", entry$meta$definition, fixed = TRUE), info = entry$name)
     expect_true(nzchar(entry$disclosure$class), info = entry$name)
-    expect_true(nzchar(entry$disclosure$protection), info = entry$name)
+    expect_true(nzchar(entry$disclosure$release_rule), info = entry$name)
     expect_true(nzchar(entry$disclosure$rationale), info = entry$name)
     expect_match(entry$meta$upstream$sha256, "^[0-9a-f]{64}$", info = entry$name)
     if (entry$meta$availability != "supported") {
@@ -16,10 +16,10 @@ test_that("every upstream QueryLibrary definition has an honest disclosure route
   }
   expect_equal(sum(vapply(entries, function(e) {
     identical(e$meta$availability, "preparation_required")
-  }, logical(1))), 18L)
+  }, logical(1))), 16L)
   expect_equal(sum(vapply(entries, function(e) {
     identical(e$meta$availability, "private_only")
-  }, logical(1))), 4L)
+  }, logical(1))), 6L)
   expect_false(entries[["dsomop:querylibrary.DEX12"]]$disclosure$disclosive)
   expect_true(entries[["dsomop:querylibrary.CS01"]]$disclosure$disclosive)
   expect_true(entries[["dsomop:querylibrary.DER02"]]$disclosure$disclosive)
@@ -58,16 +58,6 @@ test_that("reference gate refuses forged provenance and schemas", {
   expect_true(nrow(gated) == 0L || all(is.na(gated$places_of_service_count)))
 })
 
-test_that("new aggregate alternatives never declare row or observed-label output", {
-  catalog <- dsOMOP:::.omopQueryLibraryStickyCatalog()
-  extra <- catalog[catalog$redesign_scope != "bounded_aggregate", ]
-  expect_equal(nrow(extra), 14L)
-  expect_setequal(extra$statistic, c("categorical_histogram", "count", "numeric_histogram"))
-  expect_true(all(!extra$literal_sql_authorized))
-  labels <- extra[extra$redesign_scope == "public_domain_aggregate", ]
-  expect_true(all(labels$record_cap_required & labels$order_by_required))
-  expect_length(intersect(catalog$upstream_id, c("CO06", "DER01", "DER02", "DER04")), 0L)
-})
 
 test_that("the integrated catalogue discovers every pinned question", {
   handle <- new.env(parent = emptyenv())
@@ -80,9 +70,8 @@ test_that("the integrated catalogue discovers every pinned question", {
   expect_length(ours, 201L)
   expect_equal(sum(vapply(ours, function(e) {
     identical(e$meta$availability, "supported")
-  }, logical(1))), 197L)
-  # Alias metadata retains the original target so the existing protected
-  # mechanism, canonical noise identity and pooling contract remain in force.
+  }, logical(1))), 169L)
+  # Alias metadata retains the original target and its reviewed pooling contract.
   alias <- ours[["dsomop:querylibrary.PE11"]]
   expect_identical(alias$meta$alias_target, "dsomop:person.birth_month_distribution")
   expect_identical(alias$meta$adapter, "tools_auto")
@@ -97,7 +86,7 @@ test_that("automatic patient definitions state their actual metric and restricti
     expect_match(text, "Input table:.*Reduced metric:.*Output strata:", info = id)
     expect_match(text, if (is.null(entry$meta$querylibrary_variant$clinical_id)) "all available source history" else "clinical selection and explicit time windows", info = id)
     if (entry$meta$querylibrary_variant$metric != "records") {
-      expect_match(text, "fixed public edges", info = id)
+      expect_match(text, if (isTRUE(entry$meta$querylibrary_variant$summary)) "dsBase quantileMeanDS" else "fixed public edges", info = id)
     }
   }
   expect_match(entries[["dsomop:querylibrary.CO12"]]$meta$querylibrary_semantics,

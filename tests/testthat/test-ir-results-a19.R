@@ -9,7 +9,7 @@
 # canonical form and its volatile-field rules are the shared `b10-canonical`
 # block (lossless: 17-digit doubles; staged descriptors compared field by field
 # except the staging token, the tempdir/tempfile parts of `metadata$file` and
-# `expires_at`; staged files by content and byte hash; person tokens by
+# `expires_at`; staged files by decoded content and explicit storage adaptation; person tokens by
 # first-appearance linkage within each output or binding and the hash of their
 # raw values). Every call also checks that the fixture content equals the
 # baseline call's (`db_sha256`).
@@ -20,16 +20,6 @@
 #   item 2  recurrent survival plan on an admissible-support fixture (every
 #           final component >= nfilter.subset persons), memory and staged:
 #           identical results (the `#admissible` safe row);
-#   item 3  DP preparation through omopDpPlanExecuteDS() (a fixed noise root,
-#           so that the capsule is deterministic): the prepared table's values
-#           are identical and sealed in both versions, only
-#           `dsomop_dp_provenance` differs, and only in its producer-bound
-#           fields (2.10.3 seals the publication candidate under its component
-#           name, producer ".../ages" where 2.10.2 wrote ".../primary"; the
-#           lineage_id and mac derive from it); plan loading stays DP-free and
-#           identical; a baseline age_at_index is refused in both versions, now
-#           with the typed reason not_person_local and without leaving a binding
-#           (2.10.2 left the unsealed table assigned);
 #   item 4  streamed event_select, staged: with a requested root identical
 #           descriptor and file content (`#requested_roots`, safe); without
 #           one 2.10.3 publishes nothing (`#no_requested_roots`, corrected);
@@ -190,6 +180,8 @@
       descriptor$metadata$csv_encoding <- NULL
     }
     staged <- .b10_read_staged(x)
+    if (identical(staged$state, "read")) expect_equal(as.numeric(descriptor$metadata$n_rows), nrow(staged$content))
+    expect_identical(descriptor$metadata$row_count_policy, "exact")
     staged$legacy_concept_bytes_sha256 <- .legacy_concept_csv_bytes(x)
     return(structure(list(descriptor = descriptor, staged_file = staged),
                      class = c("b10_staged", class(x))))
@@ -359,6 +351,7 @@
 # Replay tests: output by output, then the complete canonical forms (testthat).
 .b10_expect_result <- function(got, want, info) {
   got <- .b10_roundtrip(.b10_canon(.expect_legacy_concept_ids(.b10_decode(got), .b10_decode(want), info)))
+  got <- .legacy_storage_canonical(got); want <- .legacy_storage_canonical(want)
   expect_identical(got$names, want$names, info = paste(info, "output names and order"))
   got_items <- stats::setNames(got$items, vapply(.b10_or(got$names, list()), as.character, ""))
   for (i in seq_along(want$items)) {
@@ -410,7 +403,6 @@
 
 # ---- declared fixtures ------------------------------------------------------
 
-# A resource-scoped person key, as the staging, survival and DP tests declare
 # it (set_key: also the raw handle key the staging helper sets).
 .a19_scoped_key <- function(handle, label, identity, set_key = FALSE,
                             .local_envir = parent.frame()) {
@@ -438,40 +430,6 @@
   invisible(key)
 }
 
-# The DP service of test-privacy-dp.R's .dp_local_state(), with a FIXED noise
-# root so that the provenance capsule is deterministic and comparable.
-.a19_dp_state <- function(.local_envir = parent.frame()) {
-  state <- withr::local_tempdir(pattern = "dsomop-dp-", .local_envir = .local_envir)
-  Sys.chmod(state, mode = "0700")
-  state <- normalizePath(state, winslash = "/", mustWork = TRUE)
-  names <- c("DSOMOP_DP_ENABLED", "DSOMOP_DP_DOMAIN", "DSOMOP_DP_SNAPSHOT_ID",
-             "DSOMOP_DP_RELEASE_EPSILON", "DSOMOP_DP_PRIVACY_EPOCH",
-             "DSOMOP_DP_MAX_LEVELS", "DSOMOP_DP_MAX_CONTRIBUTIONS",
-             "DSOMOP_DP_NUMERIC_GRID", "DSOMOP_DP_NOISE_ROOT")
-  withr::local_envvar(c(
-    DSOMOP_STATE_DIR = state, DSOMOP_MARKER_DIR = NA_character_,
-    DSOMOP_TEST_ALLOW_EPHEMERAL_STATE = "1",
-    stats::setNames(rep.int(NA_character_, length(names)), names)
-  ), .local_envir = .local_envir)
-  withr::local_options(list(
-    dsomop.state_dir = state, dsomop.dp.enabled = TRUE,
-    dsomop.dp.domain = "dsomop-dp-test", dsomop.dp.snapshot_id = "etl-2026-08-01",
-    dsomop.dp.release_epsilon = 0.1, dsomop.dp.privacy_epoch = 1L,
-    dsomop.dp.noise_root = as.raw(0:31), dsomop.dp.max_levels = 1000L,
-    dsomop.dp.max_contributions = 10L, dsomop.dp.numeric_grid = 65535L
-  ), .local_envir = .local_envir)
-  previous <- list(status = .pkg_state$dp_status, runtime = .pkg_state$dp_runtime,
-                   in_progress = .pkg_state$dp_bootstrap_in_progress)
-  withr::defer({
-    .pkg_state$dp_status <- previous$status
-    .pkg_state$dp_runtime <- previous$runtime
-    .pkg_state$dp_bootstrap_in_progress <- previous$in_progress
-  }, envir = .local_envir)
-  .pkg_state$dp_status <- NULL
-  .pkg_state$dp_runtime <- NULL
-  .pkg_state$dp_bootstrap_in_progress <- FALSE
-  invisible(state)
-}
 
 # Item 2: the default fixture (n = 15) plus three declared myocardial
 # infarction events before death (cohort 10 = persons 1..12, death 2021-03-15):
@@ -500,29 +458,6 @@
   options = list(translate_concepts = FALSE, block_sensitive = TRUE)
 ), class = c("omop_plan", "list"))
 
-# Item 3: the plans of test-privacy-dp.R ("DP preparation seals plan outputs
-# while plan loading stays DP-free").
-.a19_dp_ages_plan <- function() list(
-  outputs = list(ages = list(
-    type = "person_level", tables = list(), representation = "features",
-    derived_columns = list(age_at_2025 = list(
-      kind = "age", name = "age_at_2025", reference = "today",
-      reference_date = "2025-07-01"
-    )),
-    population_id = "base", options = list()
-  )),
-  populations = list(base = list(id = "base", label = "All Persons", kind = "criteria")),
-  options = list(translate_concepts = TRUE, block_sensitive = TRUE, factor_concepts = TRUE),
-  cohort = NULL, scope = NULL
-)
-.a19_dp_baseline_plan <- function() list(
-  cohort = list(type = "spec", spec = list(type = "condition", concept_set = 201820)),
-  anchor = list(table = "person", id_col = "person_id"),
-  outputs = list(baseline = list(
-    type = "baseline", columns = "gender_concept_id", derived = "age_at_index"
-  )),
-  options = list(translate_concepts = FALSE, block_sensitive = TRUE)
-)
 
 # Item 4: the plan of test-plan.R ("streamed event_select keeps an omitted
 # ordering date private").
@@ -710,7 +645,7 @@
   plan <- .a19_recurrent_plan()
   withr::local_options(list(nfilter.subset = 3L))
   .a19_call(handle, bquote(omopPlanExecuteDS("b10_a19_recurrent", .(plan),
-                                             c(recurrent = "recurrent_tbl"), output_mode = .(mode))),
+                                             c(recurrent = "recurrent_tbl"), output_mode = .(mode), concept_protocol = 1L)),
             new.env())
 }
 # every final component holds >= nfilter.subset = 3 persons
@@ -738,101 +673,9 @@ test_that("A-19 item 2: recurrent plan on an admissible-support fixture, staged"
   .a19_baseline_reproduces("A-19 item 2: recurrent plan on an admissible-support fixture, staged", list(rec))
 })
 
-# ---- item 3: DP preparation through omopDpPlanExecuteDS() ----------------------
 
-.a19_dp_handle <- function(.local_envir = parent.frame()) {
-  handle <- create_test_handle()
-  .a19_scoped_key(handle, "dp-prepare", "test://resource-scoped/dp-prepare",
-                  .local_envir = .local_envir)
-  .setHandle("b10_a19_dp", handle)
-  withr::defer({
-    .removeHandle("b10_a19_dp")
-    cleanup_handle(handle)
-  }, envir = .local_envir)
-  handle
-}
 
-test_that("A-19 item 3: DP preparation seals the plan output, plan loading stays DP-free", {
-  desc <- "A-19 item 3: DP preparation seals the plan output, plan loading stays DP-free"
-  .a19_dp_state()
-  handle <- .a19_dp_handle()
-  session <- new.env()
-  plan <- .a19_dp_ages_plan()
-  loaded <- .a19_call(handle, bquote(omopPlanExecuteDS("b10_a19_dp", .(plan), list(ages = "D_ages"))), session)
-  prepared <- .a19_call(handle, bquote(omopDpPlanExecuteDS("b10_a19_dp", .(plan), list(ages = "DP_ages"))), session)
-  # in both versions: loading is DP-free, preparation is sealed and keeps the rows
-  expect_identical(loaded$outcome$status, "ok")
-  expect_identical(prepared$outcome$status, "ok")
-  expect_null(attr(loaded$bound$D_ages, "dsomop_dp_provenance", exact = TRUE))
-  capsule <- attr(prepared$bound$DP_ages, "dsomop_dp_provenance", exact = TRUE)
-  expect_false(is.null(capsule))
-  expect_identical(.a19_drop_attr(.a19_at(prepared$assigned$values, "DP_ages"),
-                                  c("dsomop_dp_provenance", "dsomop_dp_release_persons")),
-                   .a19_at(loaded$assigned$values, "D_ages"),
-                   info = "the prepared rows are the loaded rows; only authenticated provenance metadata differs")
-  expect_identical(prepared$assigned_volatile$raw_token_sha256, loaded$assigned_volatile$raw_token_sha256)
-  if (.a19_baseline_build()) {
-    .a19_baseline_reproduces(desc, list(loaded, prepared))
-  } else {
-    pins <- .a19_pins_for(desc, 2L)
-    .a19_expect_same(loaded, pins[[1L]], paste(desc, "plan loading"))
-    expect_identical(prepared$db_sha256, pins[[2L]]$db_sha256, info = "declared fixture content")
-    # sealed before commit (design 7.5) and verifiable
-    expect_silent(.dsomopDpVerifyPersonLocal(prepared$bound$DP_ages))
-    want <- .a19_at(pins[[2L]]$assigned$values, "DP_ages")
-    got <- .a19_at(prepared$assigned$values, "DP_ages")
-    expect_identical(.a19_drop_attr(got, c("dsomop_dp_provenance", "dsomop_dp_release_persons")),
-                     .a19_drop_attr(want, "dsomop_dp_provenance"),
-                     info = "values, columns, types and every other attribute identical to 2.10.2")
-    expect_identical(prepared$assigned_volatile$raw_token_sha256, pins[[2L]]$assigned_volatile$raw_token_sha256,
-                     info = "raw person tokens")
-    # 2.10.3 changes producer-bound capsule fields: it seals each
-    # publication candidate under its component name ("plan/<type>/<format>/
-    # <output>") where 2.10.2 sealed the primary component as ".../primary";
-    # lineage_id and mac derive from the producer. The security release also
-    # authenticates release-person identity, public domains/scales, generation,
-    # and the read snapshot under v3; all older policy fields remain identical.
-    cw <- .b10_decode(want$attrs$dsomop_dp_provenance)
-    added <- c("release_person_namespace", "release_persons_sha256", "public_domains",
-               "public_scales", "data_generation", "read_snapshot")
-    expect_identical(names(capsule), c(setdiff(names(cw), "mac"), added, "mac"))
-    expect_identical(cw$protocol, "dsomop-dp-person-local-provenance-v2")
-    expect_identical(capsule$protocol, "dsomop-dp-person-local-provenance-v3")
-    persons <- attr(prepared$bound$DP_ages, "dsomop_dp_release_persons", exact = TRUE)
-    expect_setequal(names(persons), unique(as.character(prepared$bound$DP_ages$person_id)))
-    expect_identical(capsule$release_persons_sha256,
-                     .dsomopDpReleasePersonsDigest(capsule$release_person_namespace, persons))
-    expect_identical(capsule$read_snapshot, "serializable_transaction")
-    tampered <- prepared$bound$DP_ages
-    attr(tampered, "dsomop_dp_release_persons")[[1L]] <- "tampered"
-    expect_error(.dsomopDpVerifyPersonLocal(tampered))
-    stable <- setdiff(names(cw), c("protocol", "producer", "lineage_id", "mac"))
-    expect_identical(capsule[stable], cw[stable], info = "DP contract fields of the capsule")
-  }
-})
 
-test_that("A-19 item 3: DP preparation refuses a baseline age at index", {
-  desc <- "A-19 item 3: DP preparation refuses a baseline age at index"
-  .a19_dp_state()
-  handle <- .a19_dp_handle()
-  session <- new.env()
-  plan <- .a19_dp_baseline_plan()
-  rec <- .a19_call(handle, bquote(omopDpPlanExecuteDS("b10_a19_dp", .(plan), list(baseline = "DP_base"))), session)
-  expect_identical(rec$outcome$status, "error")
-  expect_match(rec$outcome$message, "public reference year")
-  if (.a19_baseline_build()) {
-    .a19_baseline_reproduces(desc, list(rec))
-  } else {
-    pins <- .a19_pins_for(desc, 1L)
-    expect_identical(pins[[1L]]$outcome$status, "error")
-    expect_identical(rec$db_sha256, pins[[1L]]$db_sha256, info = "declared fixture content")
-    # the preserved person-locality refusal, typed and raised before commit
-    expect_true("dsomop_dp_rejection" %in% rec$outcome$class)
-    expect_identical(rec$outcome$code, "not_person_local")
-    expect_match(rec$outcome$message, "not_person_local")
-    expect_length(rec$assigned$created, 0L)
-  }
-})
 
 # ---- item 4: streamed event_select, staged, with and without a requested root --
 
@@ -1003,7 +846,7 @@ test_that("A-19 item 5: population resolution of the unrestricted base", {
   .a19_scoped_key(handle, "plan-resource", "test://resource-scoped/staging", set_key = TRUE)
   .setHandle("b10_a19_identifier", handle)
   on.exit(.removeHandle("b10_a19_identifier"), add = TRUE)
-  .a19_call(handle, bquote(omopPlanExecuteDS("b10_a19_identifier", .(plan), c(tte = "tte_df"))), new.env())
+  .a19_call(handle, bquote(omopPlanExecuteDS("b10_a19_identifier", .(plan), c(tte = "tte_df"), concept_protocol = 1L)), new.env())
 }
 .a19_expect_typed_identifier_refusal <- function(rec) {
   expect_identical(rec$outcome$status, "error")
@@ -1094,7 +937,6 @@ test_that("v1-corpus-classes.csv carries the A-19 dispositions", {
                     paste0("dsOMOP:test-survival-sql.R:recurrent plan assignment splits and pseudonymizes both components",
                            c("#below_k", "#admissible"))),
     # item 3
-    stats::setNames("corrected", "dsOMOP:test-privacy-dp.R:DP preparation seals plan outputs while plan loading stays DP-free#1"),
     # item 4
     stats::setNames(c("safe", "corrected"),
                     paste0("dsOMOP:test-plan.R:streamed event_select keeps an omitted ordering date private",

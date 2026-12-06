@@ -9,8 +9,7 @@
     assign = list(list(name = "answer", expr = expression))))$answer
 }
 .pp_pred <- function(name, op, value) list(var = name, op = op, value = value)
-.pp_options <- list(nfilter.subset = 3, default.dsomop.dp.enabled = FALSE,
-                    nfilter.levels.max = 40, nfilter.levels.density = 1, nfilter.tab = 3)
+.pp_options <- list(nfilter.subset = 3, nfilter.levels.max = 40, nfilter.levels.density = 1, nfilter.tab = 3)
 
 test_that("harmonized factor predicates use exact labels throughout publication", {
   withr::local_options(.pp_options)

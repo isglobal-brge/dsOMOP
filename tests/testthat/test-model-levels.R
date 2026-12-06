@@ -65,13 +65,3 @@ test_that("raw outputs before reconciliation release nothing, whatever is asked"
   for (keep in list(sprintf("l%02d", 1:50), c(sprintf("l%02d", 1:49), "zz")))
     expect_error(omopAsFactorColumnsDS(raw, spec(keep)), "reconciled")
 })
-
-test_that("a model copy carries no DP lineage of its source", {
-  withr::local_options(list(nfilter.levels.max = 40, nfilter.levels.density = 0.33))
-  frame <- .ml_frame(c("a", "b"), c("a", "b", "c"))
-  attr(frame, "dsomop_dp_provenance") <- list(mac = "stale")
-  attr(frame, "dsomop_dp_filter_state") <- list(state = 1)
-  copy <- omopAsFactorColumnsDS(frame, list(kind = "drop_levels", columns = list(cause = list("a", "b"))))
-  expect_null(attr(copy, "dsomop_dp_provenance"))
-  expect_null(attr(copy, "dsomop_dp_filter_state"))
-})

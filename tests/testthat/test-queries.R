@@ -1,5 +1,5 @@
 # Raw TOP/LIMIT must never select rows before the unified disclosure gate.
-test_that("QueryLibrary top-N is deferred until after disclosure banding", {
+test_that("QueryLibrary top-N is deferred until after disclosure tabulation", {
   limit <- .qlStripRawTopN(paste(
     "SELECT concept_id, COUNT(*) AS n_persons FROM x",
     "GROUP BY concept_id ORDER BY n_persons DESC LIMIT @top_n"
@@ -48,7 +48,7 @@ test_that("pinned OHDSI QueryLibrary audit manifest is internally consistent", {
   required <- c(
     "upstream_id", "path_id", "path", "sha256", "title", "dependencies", "tables",
     "output_fields", "output_type", "risk_signals", "portability_signals",
-    "triage_class", "triage_reason", "dp_candidate", "dp_justification"
+    "triage_class", "triage_reason", "aggregate_candidate"
   )
   expect_true(all(vapply(audit$queries, function(query) {
     all(required %in% names(query))
@@ -116,166 +116,10 @@ test_that("pinned OHDSI QueryLibrary audit manifest is internally consistent", {
   )
   expect_identical(observed_manifest_sha256, audit$manifest_sha256)
 
-  dp_candidates <- vapply(
-    audit$queries, `[[`, logical(1L), "dp_candidate"
-  )
-  expect_identical(sum(dp_candidates), 130L)
-  expect_identical(audit$dp_candidates$candidate, 130L)
-  expect_identical(audit$dp_candidates$not_candidate, 71L)
-  expect_true(all(vapply(audit$queries[dp_candidates], function(query) {
-    is.character(query$dp_justification) &&
-      length(query$dp_justification) == 1L &&
-      nzchar(query$dp_justification)
-  }, logical(1L))))
-  expect_true(all(vapply(audit$queries[!dp_candidates], function(query) {
-    is.null(query$dp_justification)
-  }, logical(1L))))
-
   expect_false(audit$runtime_status$authorizes_execution)
-  expect_identical(audit$runtime_status$queries_enabled_by_this_inventory, 0L)
-  expect_match(
-    audit$dp_semantics$candidate_does_not_mean,
-    "currently executable"
-  )
+  expect_true(all(vapply(audit$queries, function(q) is.logical(q$aggregate_candidate), logical(1))))
 })
 
-test_that("DP redesign registry pins primitive coverage without authorizing SQL", {
-  registry_path <- system.file(
-    "queries", "dp_redesign_registry.json", package = "dsOMOP"
-  )
-  audit_path <- system.file(
-    "queries", "upstream_querylibrary_audit.json", package = "dsOMOP"
-  )
-  expect_true(nzchar(registry_path))
-  expect_true(nzchar(audit_path))
-
-  registry <- jsonlite::fromJSON(registry_path, simplifyVector = FALSE)
-  audit <- jsonlite::fromJSON(audit_path, simplifyVector = FALSE)
-  expected_ids <- c(
-    "CS02", "CE07", "CE10", "CO11", "COC05", "DER09", "DEX04",
-    "DEX19", "DEX21", "OP01", "OP03", "PE02", "PE03", "PE11"
-  )
-  expected_families <- c(
-    "distinct_person_count", "fixed_domain_person_histogram",
-    "bounded_record_count", "fixed_domain_record_histogram",
-    "bounded_distinct",
-    "bounded_binary_rate", "bounded_numeric_histogram",
-    "bounded_person_mean"
-  )
-
-  expect_identical(registry$schema_version, 1L)
-  expect_identical(registry$source$repository, audit$source)
-  expect_identical(registry$source$commit, audit$commit)
-  expect_identical(
-    registry$source$query_corpus_manifest_sha256,
-    audit$manifest_sha256
-  )
-  expect_identical(
-    registry$scope$registry_role,
-    "typed_algorithm_allowlist"
-  )
-  expect_identical(registry$scope$typed_redesigns_enabled, 143L)
-  expect_identical(registry$scope$literal_upstream_sql_enabled, 0L)
-  expect_identical(registry$privacy_contract$adjacency, "add_remove_person")
-  expect_identical(
-    registry$scope$runtime_allowlist,
-    "inst/queries/query_allowlist.json"
-  )
-  expect_match(registry$scope$mapping_meaning, "re-expressed")
-
-  family_ids <- vapply(registry$families, `[[`, character(1L), "id")
-  expect_setequal(family_ids, expected_families)
-  expect_identical(anyDuplicated(family_ids), 0L)
-  expect_true(all(vapply(registry$families, function(family) {
-    nzchar(family$contract) && nzchar(family$fixed_public_domain) &&
-      family$sensitivity$metric %in% c("L1", "sequential_L1") &&
-      nzchar(family$sensitivity$reason)
-  }, logical(1L))))
-
-  redesign_ids <- vapply(
-    registry$redesigns, `[[`, character(1L), "upstream_id"
-  )
-  expect_identical(redesign_ids, expected_ids)
-  expect_identical(anyDuplicated(redesign_ids), 0L)
-  expect_true(all(vapply(registry$redesigns, function(redesign) {
-    identical(redesign$status, "mapped_to_bounded_sticky_primitive") &&
-      redesign$family %in% family_ids &&
-      nzchar(redesign$public_domain) &&
-      grepl("^[0-9a-f]{64}$", redesign$sha256)
-  }, logical(1L))))
-
-  audited <- setNames(
-    audit$queries,
-    vapply(audit$queries, `[[`, character(1L), "upstream_id")
-  )
-  for (redesign in registry$redesigns) {
-    upstream <- audited[[redesign$upstream_id]]
-    expect_false(is.null(upstream), info = redesign$upstream_id)
-    expect_true(upstream$dp_candidate, info = redesign$upstream_id)
-    expect_identical(redesign$path, upstream$path,
-                     info = redesign$upstream_id)
-    expect_identical(redesign$sha256, upstream$sha256,
-                     info = redesign$upstream_id)
-  }
-
-  blocked <- setNames(
-    registry$blocked,
-    vapply(registry$blocked, `[[`, character(1L), "reason")
-  )
-  expect_setequal(names(blocked), "patient_event_or_assignment_rows")
-  expect_true(all(vapply(registry$blocked, function(block) {
-    identical(block$status, "blocked_from_dp_release") && nzchar(block$rule)
-  }, logical(1L))))
-
-  audited_ids <- names(audited)
-  source_ids <- audited_ids[vapply(audited, function(query) {
-    identical(query$output_type, "source_value_frequency")
-  }, logical(1L))]
-  zip_ids <- audited_ids[vapply(audited, function(query) {
-    identical(query$output_type, "fine_geography_count")
-  }, logical(1L))]
-  assignment_ids <- audited_ids[vapply(audited, function(query) {
-    identical(query$triage_class, "patient_rows_assignment_only")
-  }, logical(1L))]
-  # Source text and exact ZIP values remain forbidden outputs. These upstream
-  # questions now have explicit bounded alternatives with a public domain;
-  # their mapping does not authorize literal SQL or observed source labels.
-  catalog <- .omopQueryLibraryStickyCatalog()
-  source <- catalog[match(source_ids, catalog$upstream_id), ]
-  expect_true(all(!is.na(source$upstream_id)))
-  expect_true(all(source$redesign_scope == "public_domain_aggregate"))
-  expect_true(all(source$statistic == "categorical_histogram"))
-  expect_true(all(source$record_cap_required & source$order_by_required))
-  zip <- catalog[match(zip_ids, catalog$upstream_id), ]
-  expect_true(all(!is.na(zip$upstream_id)))
-  expect_true(all(zip$redesign_scope == "coarse_public_geography"))
-  expect_true(all(zip$statistic == "numeric_histogram"))
-  expect_false(any(c(source$literal_sql_authorized, zip$literal_sql_authorized)))
-  blocked_assignments <- unlist(
-    blocked$patient_event_or_assignment_rows$upstream_ids, use.names = FALSE)
-  expect_setequal(blocked_assignments, c("CO06", "DER01", "DER02", "DER04"))
-  aggregate_ids <- setdiff(assignment_ids, blocked_assignments)
-  aggregate <- catalog[match(aggregate_ids, catalog$upstream_id), ]
-  expect_true(all(!is.na(aggregate$upstream_id)))
-  expect_true(all(aggregate$redesign_scope == "aggregate_of_private_rows"))
-  expect_true(all(aggregate$statistic %in% c("count", "numeric_histogram")))
-  expect_false(any(aggregate$literal_sql_authorized))
-
-  allowlist <- dsOMOP:::.ql_load_allowlist("dsOMOP")
-  templates <- dsOMOP:::.ql_load_queries("dsOMOP")
-  allowlist_path <- system.file(
-    "queries", "query_allowlist.json", package = "dsOMOP"
-  )
-  allowlist_file <- jsonlite::fromJSON(
-    allowlist_path, simplifyVector = FALSE
-  )
-  allowlist_file_ids <- vapply(
-    allowlist_file, `[[`, character(1L), "id"
-  )
-  expect_setequal(names(allowlist), allowlist_file_ids)
-  expect_false(any(redesign_ids %in% names(allowlist)))
-  expect_false(any(redesign_ids %in% names(templates)))
-})
 
 test_that(".ql_parse_markdown: parses complete query template", {
   md <- '---
@@ -603,11 +447,10 @@ test_that(".ql_load_allowlist: errors in strict mode for missing package", {
   )
 })
 
-test_that(".ql_load_allowlist: returns empty list in non-strict mode for missing package", {
+test_that(".ql_load_allowlist: missing package refuses even with permissive options", {
   withr::with_options(list(dsomop.query_strict = FALSE), {
-    result <- dsOMOP:::.ql_load_allowlist("nonexistent_package_xyz")
-    expect_true(is.list(result))
-    expect_equal(length(result), 0)
+    expect_error(dsOMOP:::.ql_load_allowlist("nonexistent_package_xyz"),
+                 "All query templates are blocked")
   })
 })
 
@@ -730,7 +573,7 @@ test_that("allowlist classes are explicit and blocked entries stay blocked", {
 
 # --- SDC Suppression ---------------------------------------------------------
 
-test_that(".query_suppress_sensitive: drops rows with small counts", {
+test_that(".query_suppress_sensitive: a small cell withholds the complete table", {
   withr::with_options(list(nfilter.tab = 3), {
     df <- data.frame(
       concept = c("A", "B", "C", "D"),
@@ -743,8 +586,10 @@ test_that(".query_suppress_sensitive: drops rows with small counts", {
       df, c("n_persons", "n_records"), threshold = 3
     )
 
-    # Rows A and B have counts below threshold → dropped entirely
-    expect_equal(nrow(result), 2)
+    expect_equal(nrow(result), 0L)
+    supported <- df[3:4, ]
+    result <- dsOMOP:::.query_suppress_sensitive(
+      supported, c("n_persons", "n_records"), threshold = 3)
     expect_equal(result$concept, c("C", "D"))
     expect_equal(result$n_persons, c(5, 10))
     expect_equal(result$n_records, c(8, 15))
@@ -761,7 +606,7 @@ test_that(".query_suppress_sensitive: handles missing columns gracefully", {
   expect_equal(result, df)
 })
 
-test_that(".query_suppress_sensitive: drops NA count rows (fail-closed)", {
+test_that(".query_suppress_sensitive: an unverifiable count withholds the complete table", {
   df <- data.frame(
     concept = c("A", "B"),
     n_persons = c(NA_real_, 5),
@@ -772,10 +617,7 @@ test_that(".query_suppress_sensitive: drops NA count rows (fail-closed)", {
     df, "n_persons", threshold = 3
   )
 
-  # Fail-closed: an NA count is treated as disclosive (an empty group is
-  # 0-equivalent), so its row is dropped, leaving only the row >= threshold.
-  expect_equal(nrow(result), 1L)
-  expect_equal(result$n_persons[1], 5)
+  expect_equal(nrow(result), 0L)
 })
 
 # --- SQL Injection Prevention ------------------------------------------------
@@ -868,7 +710,7 @@ test_that("legacy aggregate query endpoint rejects client-selected assign mode",
   )
 })
 
-test_that("legacy aggregate query endpoint uses the unified banding gate", {
+test_that("legacy aggregate query endpoint uses the unified small-cell gate", {
   handle <- create_test_handle(n_persons = 17)
   on.exit(cleanup_handle(handle), add = TRUE)
   .setHandle("query_band_gate", handle)
@@ -876,11 +718,11 @@ test_that("legacy aggregate query endpoint uses the unified banding gate", {
 
   result <- suppressWarnings(
     withr::with_options(
-      list(nfilter.tab = 3, nfilter.subset = 3, dsomop.nfilter.band = 5),
+      list(nfilter.tab = 3, nfilter.subset = 3),
       omopQueryExecDS("query_band_gate", "person.demographic_summary")
     )
   )
 
   expect_true(is.data.frame(result))
-  expect_true(all(result$n_persons %% 5 == 0))
+  expect_true(all(result$n_persons == floor(result$n_persons)))
 })

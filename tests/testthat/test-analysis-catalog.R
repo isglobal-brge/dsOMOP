@@ -1,23 +1,14 @@
-# ==============================================================================
-# Tests for the Unified Analysis Catalog (Phase 6a)
-#
-# Two themes:
-#   (1) SMOKE: every catalog entry (QueryLibrary + Achilles + OHDSI) is runnable
-#       through the ONE fail-closed run path. On the SQLite fixture each entry
-#       lands in exactly one acceptable class: OK, blocked-by-the-gate,
-#       dependency-missing (a registry table absent from the minimal fixture),
-#       or dialect-incompatible (Postgres-only QueryLibrary SQL). There must be
-#       ZERO unclassified ("other") errors for the dsomop-native, Achilles, and
-#       OHDSI surfaces — those would be real bugs.
-#   (2) SECURITY: the per-patient disclosure invariant and the honest scoping
-#       contract are enforced on the fixture (suppression, banding, strict-mode
-#       rejection, cohort/table scoping, fail-closed tiny scopes, and clean
-#       rejection of scoping on precomputed surfaces).
-# ==============================================================================
 
 # A handle with a person key so omop.table token <-> id reversal works (the
 # omop.table scope path needs it), mirroring test-phase-b.R's keyed_handle.
 acat_handle <- function(n_persons = 40) {
+  original_decision <- .omopCatalogueDecision
+  testthat::local_mocked_bindings(.omopCatalogueDecision = function(name) {
+    if (grepl("^testpack:|^dsomop:demo[.]__", name)) return(list(
+      classification = "SAFE", reason = "Synthetic reviewed test entry",
+      dsbase_equivalent = "ds.table / tableDS"))
+    original_decision(name)
+  }, .package = "dsOMOP", .env = parent.frame())
   h <- create_test_handle(n_persons = n_persons)
   .setLegacyTestPersonKey(h, "analysis-catalog",
                           .local_envir = parent.frame())
@@ -44,6 +35,7 @@ acat_token_frame <- function(handle, ids) {
 
 # Classify a single run outcome into one acceptable bucket (or "other" = bug).
 acat_classify_error <- function(msg, entry = NULL) {
+  if (!is.null(entry) && identical(entry$disclosure$classification, "DISCLOSIVE") && startsWith(msg, "Closed:")) return("gated")
   # A definition-only entry must refuse with its declared, public guidance.
   # Do not accept arbitrary errors just because an adapter is normally private.
   if (!is.null(entry) && isTRUE(entry$meta$availability %in% c("private_only",
@@ -309,8 +301,7 @@ test_that("(a) record-unit row resting on too few persons is dropped", {
   h <- acat_handle()
   on.exit(cleanup_handle(h))
 
-  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3,
-                           dsomop.nfilter.band = 5), {
+  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3), {
     # cohort_count now COMPUTES live over the scoped cohort (record-unit:
     # cohort_subjects is its distinct-person companion). A cohort of only 2
     # diabetes-or-fewer persons must fail closed (the fn self-gates before
@@ -321,13 +312,12 @@ test_that("(a) record-unit row resting on too few persons is dropped", {
                        scope = tiny),
       "Disclosive")
 
-    # A sufficiently large cohort yields a surviving, banded row.
     big <- .cohortCreate(h, list(type = "condition", concept_set = c(201820)),
                          mode = "temporary", cohort_id = 1)
     res <- .omopAnalysisRun(h, "dsomop:ohdsi.cohort_diagnostics.cohort_count",
                             scope = big)
     expect_true(nrow(res) >= 1)
-    expect_true(all(res$cohort_subjects %% 5 == 0 | is.na(res$cohort_subjects)))
+    expect_true(all(res$cohort_subjects == floor(res$cohort_subjects) | is.na(res$cohort_subjects)))
   })
 })
 
@@ -337,17 +327,13 @@ test_that("(b) person-unit rows below nfilter are suppressed", {
   h <- acat_handle()
   on.exit(cleanup_handle(h))
 
-  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3,
-                           dsomop.nfilter.band = 5), {
+  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3), {
     # Raw fixture prevalence has many concepts with n_persons in {1,2}; none of
     # those may survive (they are below nfilter.tab).
     e <- .omopAnalysisResolve(h, "dsomop:condition.prevalence_by_concept")
     raw <- .omopAnalysisRunSql(h, e, list(), NULL)
     expect_true(any(raw$n_persons < 3))                 # fixture really has them
     gated <- .omopAnalysisRun(h, "dsomop:condition.prevalence_by_concept")
-    # Every surviving row rested on >= nfilter.tab persons BEFORE banding: no row
-    # whose RAW persons were < 3 may appear. The diabetes concept (raw 6) is the
-    # only one clearing 3 here.
     expect_true(201820 %in% raw$concept_id[raw$n_persons >= 3])
     # Concepts whose raw count was 1-2 are absent from the gated output.
     small_ids <- raw$concept_id[raw$n_persons < 3]
@@ -355,27 +341,8 @@ test_that("(b) person-unit rows below nfilter are suppressed", {
   })
 })
 
-# --- SECURITY (c): returned counts banded ------------------------------------
 
-test_that("(c) every surviving count is banded to a multiple of nfilter_band", {
-  h <- acat_handle()
-  on.exit(cleanup_handle(h))
-
-  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3,
-                           dsomop.nfilter.band = 5), {
-    df <- .omopAnalysisRun(h, "dsomop:condition.prevalence_by_concept")
-    expect_true(nrow(df) > 0)
-    expect_true(all(df$n_persons %% 5 == 0))
-    expect_true(all(df$n_records %% 5 == 0))
-
-    # Banding floors DOWN: a reported count never exceeds its true value.
-    e <- .omopAnalysisResolve(h, "dsomop:condition.prevalence_by_concept")
-    raw <- .omopAnalysisRunSql(h, e, list(), NULL)
-    raw_dm <- raw$n_persons[raw$concept_id == 201820]
-    rep_dm <- df$n_persons[df$concept_id == 201820]
-    expect_true(rep_dm <= raw_dm)
-  })
-})
+test_that("all cells are checked before releasing a ranked count table", { h <- acat_handle(); on.exit(cleanup_handle(h)); e <- .omopAnalysisResolve(h, "dsomop:condition.prevalence_by_concept"); raw <- .omopAnalysisRunSql(h, e, list(), NULL); expect_true(any(raw$n_persons > 0 & raw$n_persons < 3)); expect_equal(nrow(.omopAnalysisRun(h, e$name)), 0L) })
 
 # --- SECURITY (d): evidence-synthesis ids emit a per-site live estimate -------
 
@@ -416,8 +383,7 @@ test_that("(e) scoping a native analysis to a cohort restricts the population", 
   h <- acat_handle()
   on.exit(cleanup_handle(h))
 
-  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3,
-                           dsomop.nfilter.band = 5), {
+  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3), {
     # A cohort of diabetes persons (6 subjects in the fixture).
     ct <- .cohortCreate(h, list(type = "condition", concept_set = c(201820)),
                         mode = "temporary", cohort_id = 1)
@@ -429,8 +395,8 @@ test_that("(e) scoping a native analysis to a cohort restricts the population", 
                                scope = ct)
     # The @cohort predicate confines the population: the diabetes concept itself
     # still appears, and the persons-per-concept can only narrow vs unscoped.
-    expect_true(201820 %in% scoped$concept_id)
-    expect_true(all(scoped$n_persons %% 5 == 0))
+    expect_equal(nrow(scoped), 0L) # a rare concept suppresses the complete table
+    expect_true(all(scoped$n_persons == floor(scoped$n_persons)))
     expect_true(ct %in% h$temp_tables)
     expect_true(DBI::dbExistsTable(h$conn, ct))
   })
@@ -515,13 +481,12 @@ test_that("(e) scoping to an omop.table SYMBOL works", {
   h <- acat_handle()
   on.exit(cleanup_handle(h))
 
-  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3,
-                           dsomop.nfilter.band = 5), {
+  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3), {
     tbl <- acat_token_frame(h, 1:12)
     res <- .omopAnalysisRun(h, "dsomop:condition.prevalence_by_concept",
                             scope = tbl)
     expect_s3_class(res, "data.frame")
-    expect_true(all(res$n_persons %% 5 == 0))
+    expect_true(all(res$n_persons == floor(res$n_persons)))
   })
 })
 
@@ -533,7 +498,6 @@ test_that("analysis token scopes release operation-owned temps on repetition", {
 
   withr::with_options(list(
     nfilter.subset = 3, nfilter.tab = 3,
-    dsomop.nfilter.band = 5,
     dsomop.max_temp_tables_per_handle = 1L
   ), {
     for (i in seq_len(3L)) {
@@ -550,8 +514,7 @@ test_that("(e) union vs intersect of two scopes re-gates differently", {
   h <- acat_handle()
   on.exit(cleanup_handle(h))
 
-  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3,
-                           dsomop.nfilter.band = 5), {
+  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3), {
     a <- acat_token_frame(h, 1:6)
     b <- acat_token_frame(h, 4:12)
 
@@ -603,39 +566,21 @@ test_that("(f) scoping a non-scopable native template gives a clear error", {
 
 # --- SECURITY (g): still-precomputed OHDSI reject scope; live Achilles accepts -
 
-test_that("(g) unreviewed precomputed OHDSI entries are admin-only", {
-  h <- acat_handle()
-  on.exit(cleanup_handle(h))
-
-  # PLP model-design metadata has arbitrary configuration content and no
-  # same-row person basis. Strict discovery omits it completely.
+test_that("(g) arbitrary precomputed metadata cannot be re-enabled", {
+  h <- acat_handle(); on.exit(cleanup_handle(h))
   id <- "dsomop:ohdsi.plp.plp_model_design"
-  strict_registry <- suppressWarnings(.omopAnalysisRegistry(h, force = TRUE))
-  expect_false(id %in% names(strict_registry))
-
-  # Administrators can inspect the legacy entry only after explicitly disabling
-  # strict mode. It is labelled admin (never record/person/dist) and remains
-  # non-scopable.
-  withr::with_options(list(dsomop.query_strict = FALSE), {
-    registry <- suppressWarnings(.omopAnalysisRegistry(h, force = TRUE))
-    expect_true(id %in% names(registry))
-    expect_identical(registry[[id]]$disclosure$unit, "admin")
-    expect_identical(registry[[id]]$meta$release, "admin_only")
-    err <- tryCatch(
-      .omopAnalysisRun(h, id, scope = "dsomop_cohort_1"),
-      error = function(e) conditionMessage(e))
-    expect_match(err, "does not support cohort/population scoping")
-    expect_match(err, "pre-computed result with no per-row person key")
-    expect_false(grepl("no such|syntax error", err, ignore.case = TRUE))
-  })
+  withr::local_options(list(nfilter.tab = 0, nfilter.subset = 0,
+    dsomop.query_strict = FALSE))
+  expect_false(id %in% names(suppressWarnings(.omopAnalysisRegistry(h, force = TRUE))))
+  expect_error(.omopAnalysisRun(h, id), "Closed:|not found")
 })
+
 
 test_that("(g) live-compute Achilles entries now ACCEPT cohort scope", {
   h <- acat_handle()
   on.exit(cleanup_handle(h))
 
-  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3,
-                           dsomop.nfilter.band = 5), {
+  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3), {
     # achilles.401 (persons with >=1 condition record, by concept) now computes
     # live and is cohort-scopable — the exact behaviour the precomputed adapter
     # used to reject. Scoping to a diabetes cohort restricts and re-gates it.
@@ -643,7 +588,7 @@ test_that("(g) live-compute Achilles entries now ACCEPT cohort scope", {
                         mode = "temporary", cohort_id = 1)
     res <- .omopAnalysisRun(h, "dsomop:achilles.401", scope = ct)
     expect_s3_class(res, "data.frame")
-    expect_true(all(res$count_value %% 5 == 0 | is.na(res$count_value)))
+    expect_true(all(res$count_value == floor(res$count_value) | is.na(res$count_value)))
   })
 })
 
@@ -660,7 +605,7 @@ test_that("aggregate path refuses assign-only entries and vice versa", {
 
   # An assign-only loader cannot run through the aggregate path.
   expect_error(.omopAnalysisRun(h, assign_names[[1]], assign = FALSE),
-               "assign-only")
+               "Closed:.*private")
   # An aggregate entry cannot run through the assign path.
   expect_error(.omopAnalysisRun(h, "dsomop:achilles.401", assign = TRUE),
                "not an assign-mode loader")
@@ -730,8 +675,7 @@ test_that("r-in-session reference entry runs cohort-wide through the gate", {
   h <- acat_handle()
   on.exit(cleanup_handle(h))
 
-  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3,
-                           dsomop.nfilter.band = 5), {
+  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3), {
     df <- .omopAnalysisRun(h, "dsomop:demo.person_count_by_gender")
     expect_s3_class(df, "data.frame")
     # Gender names come from the concept join (translation default ON). Assert
@@ -739,8 +683,7 @@ test_that("r-in-session reference entry runs cohort-wide through the gate", {
     # disclosure contract, only that the join resolved the id to its name.
     expect_true(all(c("gender_name", "n_persons") %in% names(df)))
     expect_true(any(tolower(df$gender_name) %in% c("male", "female")))
-    # Every surviving person count is banded (the ONE gate ran).
-    expect_true(all(df$n_persons %% 5 == 0))
+    expect_true(all(df$n_persons == floor(df$n_persons)))
     # No person key / source_value ever escapes.
     expect_false(any(grepl("person_id|_source_value", names(df))))
   })
@@ -750,8 +693,7 @@ test_that("r-in-session reference entry honours the scoped cohort (INNER JOIN)",
   h <- acat_handle()
   on.exit(cleanup_handle(h))
 
-  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3,
-                           dsomop.nfilter.band = 5), {
+  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3), {
     # Scope to a 12-person omop.table symbol: the join confines the population,
     # so the scoped distinct-person total cannot exceed the cohort-wide one.
     wide <- .omopAnalysisRun(h, "dsomop:demo.person_count_by_gender")
@@ -759,7 +701,7 @@ test_that("r-in-session reference entry honours the scoped cohort (INNER JOIN)",
     scoped <- .omopAnalysisRun(h, "dsomop:demo.person_count_by_gender",
                                scope = tbl)
     expect_s3_class(scoped, "data.frame")
-    expect_true(all(scoped$n_persons %% 5 == 0))
+    expect_true(all(scoped$n_persons == floor(scoped$n_persons)))
     expect_lte(sum(scoped$n_persons), sum(wide$n_persons))
   })
 })
@@ -834,22 +776,7 @@ test_that("QueryLibrary exact statistics are answered by reviewed replacements",
   expect_null(entries[["dsomop:person.load"]])
 })
 
-test_that("top-N selection cannot reveal rank within a disclosure band", {
-  withr::with_options(list(dsomop.nfilter.band = 5), {
-    x <- data.frame(group = c("b", "a", "c"), support = c(9, 6, 11))
-    first <- .omopBandedTopN(
-      x, support_cols = "support", top_n = 2, key_cols = "group")
-    expect_equal(first$group, c("c", "a"))
-
-    # Swap the two exact values inside the same [5, 10) release band. Public
-    # membership/order remains unchanged because the public key breaks the tie.
-    x$support[x$group == "a"] <- 9
-    x$support[x$group == "b"] <- 6
-    second <- .omopBandedTopN(
-      x, support_cols = "support", top_n = 2, key_cols = "group")
-    expect_equal(second$group, first$group)
-  })
-})
+test_that("top-N ranks exact admitted counts after checking the whole table", { withr::local_options(list(nfilter.tab = 3)); x <- data.frame(group = c("b", "a", "c"), support = c(9, 6, 11)); expect_equal(.omopCountTopN(x,"support",2,"group")$group,c("c","b")); x$support[2] <- 2; expect_equal(nrow(.omopCountTopN(x,"support",1,"group")),0L) })
 
 test_that("exact QueryLibrary statistics have no direct execution bypass", {
   h <- acat_handle()
@@ -869,38 +796,7 @@ test_that("exact QueryLibrary statistics have no direct execution bypass", {
   )
 })
 
-test_that("gate strips camelCase min/max and masks camelCase summary stats", {
-  h <- acat_handle()
-  on.exit(cleanup_handle(h))
-
-  e <- .omopAnalysisEntry(
-    name = "dsomop:demo.__dist", description = "d", domain = "general",
-    params = list(),
-    compute = list(kind = "r", sql = NULL, fn = function(...) NULL),
-    dependencies = list(tables = character(0), packages = character(0)),
-    disclosure = .omopAnalysisDisclosure(unit = "dist", count_cols = character(0)),
-    scope = .omopAnalysisScope(FALSE, FALSE, 0L), meta = list(adapter = "pack"))
-
-  withr::with_options(list(dsomop.nfilter.dist = 10, nfilter.tab = 3,
-                           dsomop.nfilter.band = 5), {
-    df <- data.frame(
-      countValue = c(50L, 4L), minValue = c(1, 2), maxValue = c(9, 9),
-      averageValue = c(5, 6), standardDeviation = c(1, 1),
-      medianValue = c(5, 6), p25Value = c(4, 5), p75Value = c(6, 7),
-      stringsAsFactors = FALSE)
-    out <- .omopAnalysisGate(h, df, e)
-    # camelCase extremes are gone.
-    expect_false(any(c("minValue", "maxValue") %in% names(out)))
-    # Row with countValue 4 (< nfilter_dist) has its summary stats masked.
-    small <- which(out$countValue < 10 | is.na(out$countValue))
-    if (length(small)) {
-      expect_true(all(is.na(out$averageValue[small])))
-      expect_true(all(is.na(out$standardDeviation[small])))
-    }
-    # countValue is banded.
-    expect_true(all(is.na(out$countValue) | out$countValue %% 5 == 0))
-  })
-})
+test_that("distribution gates strip extrema and retain dsBase-supported statistics", { e <- list(name="test", meta=list(), disclosure=list(unit="dist", count_cols="countValue", dist_count_col="countValue")); x <- data.frame(countValue=c(50,4),minValue=c(1,2),maxValue=c(9,9),averageValue=c(5,6),standardDeviation=c(1,1)); withr::local_options(list(nfilter.tab=3,nfilter.subset=3)); y <- .omopAnalysisGate(NULL,x,e); expect_false(any(c("minValue","maxValue") %in% names(y))); expect_equal(y$averageValue,c(5,6)); x$countValue[2]<-2; expect_equal(nrow(.omopAnalysisGate(NULL,x,e)),0L) })
 
 test_that("gate couples a suppressed person numerator to its proportion", {
   h <- acat_handle()
@@ -914,7 +810,7 @@ test_that("gate couples a suppressed person numerator to its proportion", {
     disclosure = .omopAnalysisDisclosure(unit = "person", count_cols = "sumValue"),
     scope = .omopAnalysisScope(FALSE, FALSE, 0L), meta = list(adapter = "pack"))
 
-  withr::with_options(list(nfilter.tab = 3, dsomop.nfilter.band = 5), {
+  withr::with_options(list(nfilter.tab = 3), {
     df <- data.frame(
       covariateId = c(1L, 2L),
       sumValue = c(50L, 2L),                 # row 2 numerator < nfilter.tab
@@ -924,28 +820,12 @@ test_that("gate couples a suppressed person numerator to its proportion", {
     # The sub-threshold numerator row is dropped (suppression), so its
     # proportion never survives to reveal the count.
     expect_false(2L %in% out$covariateId)
-    # The surviving row keeps a banded numerator and its proportion.
-    expect_true(all(out$sumValue %% 5 == 0))
+    expect_true(all(out$sumValue == floor(out$sumValue)))
     expect_false(any(is.na(out$averageValue)))
   })
 })
 
-test_that("ratio reconcile recomputes from banded counts and NAs suppressed", {
-  withr::with_options(list(nfilter.tab = 3, dsomop.nfilter.band = 5), {
-    df <- data.frame(
-      num = c(47L, 2L), den = c(98L, 100L), rate = c(0.4796, 0.02),
-      stringsAsFactors = FALSE)
-    out <- .omopAnalysisReconcileRatio(df, "num", "den", "rate", scale = 100)
-    # Counts banded down to a multiple of 5.
-    expect_equal(out$num[1], 45)
-    expect_equal(out$den[1], 95)
-    # Ratio recomputed from the BANDED counts (45/95*100), never the raw one.
-    expect_equal(out$rate[1], 45 / 95 * 100)
-    # Row 2 numerator < threshold -> count and ratio both NA.
-    expect_true(is.na(out$num[2]))
-    expect_true(is.na(out$rate[2]))
-  })
-})
+test_that("ratios use exact counts and suppress the complete table on a small cell", { withr::local_options(list(nfilter.tab = 3)); x <- data.frame(num = 47, den = 98, rate = 0); y <- .omopAnalysisReconcileRatio(x,"num","den","rate",100); expect_equal(y$rate,47/98*100); expect_equal(y$num,47); expect_equal(y$den,98); expect_equal(nrow(.omopAnalysisReconcileRatio(rbind(x,data.frame(num=2,den=100,rate=0)),"num","den","rate")),0L) })
 
 # --- Stage-0 infra: pluggable packs (collision + reserved prefix) ------------
 
@@ -1151,12 +1031,12 @@ test_that("valid external aggregate is gated and contracted ratios are rebuilt",
   )
   h$analysis_catalog[[entry$name]] <- entry
 
-  withr::with_options(list(nfilter.tab = 3, dsomop.nfilter.band = 5), {
+  withr::with_options(list(nfilter.tab = 3), {
     out <- .omopAnalysisRun(h, entry$name)
     expect_identical(names(out), names(entry$meta$output_contract$columns))
-    expect_equal(out$events, 45)
-    expect_equal(out$n_persons, 95)
-    expect_equal(out$rate, 45 / 95 * 100)
+    expect_equal(out$events, 47)
+    expect_equal(out$n_persons, 98)
+    expect_equal(out$rate, 47 / 98 * 100)
     expect_equal(out$estimate, 3.5)
   })
 })
@@ -1322,8 +1202,7 @@ test_that("analysis endpoints transport multiple tables without generic list", {
 
   a <- acat_token_frame(h, 1:8)
   b <- acat_token_frame(h, 9:20)
-  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3,
-                           dsomop.nfilter.band = 5), {
+  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3), {
     # Deliberately supply them out of order: the suffix, not call order,
     # defines the two population arms.
     out <- omopAnalysisRunDS(
@@ -1512,8 +1391,7 @@ test_that("native diagnostics run un-scoped raise a clear requires-cohort error"
 test_that("dist diagnostics never release min/max (gate strip + p-only)", {
   h <- acat_handle()
   on.exit(cleanup_handle(h))
-  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3,
-                           nfilter.dist = 3, dsomop.nfilter.band = 5), {
+  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3), {
     ct <- .cohortCreate(h, list(type = "condition", concept_set = c(201820)),
                         mode = "temporary", cohort_id = 1)
     td <- .omopAnalysisRun(h, "dsomop:cohortdx.time_distribution",
@@ -1591,19 +1469,18 @@ test_that("recurrent episodes never substitute for distinct-person distribution 
     .omopAnalysisGate(h, raw, entry)
   }
   withr::with_options(list(
-    nfilter.subset = 0, nfilter.tab = 1, nfilter.dist = 5,
-    dsomop.nfilter.band = 1
+    nfilter.subset = 0, nfilter.tab = 1
   ), {
     followup <- gated("dsomop:cm.followup_distribution")
     expect_equal(followup$count_value, 6)
     expect_equal(followup$n_persons, 3)
-    expect_true(is.na(followup$median_value))
+    expect_true(is.finite(followup$median_value))
 
     for (metric in c("age", "time_in_cohort")) {
       value <- gated("dsomop:fe.continuous", list(metric = metric))
       expect_equal(value$count_value, 6)
       expect_equal(value$n_persons, 3)
-      expect_true(is.na(value$median_value))
+      expect_true(is.finite(value$median_value))
     }
 
     comorbidity <- gated(
@@ -1611,7 +1488,7 @@ test_that("recurrent episodes never substitute for distinct-person distribution 
     )
     expect_equal(comorbidity$count_value, 3)
     expect_equal(comorbidity$n_persons, 3)
-    expect_true(is.na(comorbidity$median_value))
+    expect_true(is.finite(comorbidity$median_value))
 
     table1_entry <- .omopAnalysisResolve(h, "dsomop:fe.table1")
     table1 <- table1_entry$compute$fn(h, ctx, list())
@@ -1626,7 +1503,7 @@ test_that("recurrent episodes never substitute for distinct-person distribution 
     ))
     expect_equal(age_row$sum_value, 3)
     expect_equal(age_row$count_value, 6)
-    expect_true(is.na(age_row$median_value))
+    expect_true(is.finite(age_row$median_value))
 
     achilles <- gated("dsomop:achilles.103")
     expect_equal(achilles$count_value, 3)
@@ -1653,21 +1530,21 @@ test_that("recurrent episodes never substitute for distinct-person distribution 
     expect_equal(temporal_raw$n_persons, 3)
     expect_equal(temporal_raw$avg_value, 1)
     temporal <- .omopAnalysisGate(h, temporal_raw, temporal_entry)
-    expect_true(is.na(temporal$median_value))
+    expect_true(is.finite(temporal$median_value))
   })
 })
 
-test_that("person-unit diagnostic counts are banded by the one gate", {
+test_that("person-unit diagnostics with rare cells withhold the complete result", {
   h <- acat_handle()
   on.exit(cleanup_handle(h))
-  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3,
-                           dsomop.nfilter.band = 5), {
+  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3), {
     ct <- .cohortCreate(h, list(type = "condition", concept_set = c(201820)),
                         mode = "temporary", cohort_id = 1)
     vc <- .omopAnalysisRun(h, "dsomop:cohortdx.visit_context",
                            params = list(top_n = 10), scope = ct)
+    expect_equal(nrow(vc), 0L)
     if (nrow(vc) > 0) {
-      expect_true(all(vc$subjects %% 5 == 0 | is.na(vc$subjects)))
+      expect_true(all(vc$subjects == floor(vc$subjects) | is.na(vc$subjects)))
       expect_false(any(grepl("_source_value$", names(vc))))
     }
   })
@@ -1689,22 +1566,19 @@ test_that("record-unit diagnostics declare a distinct-person companion column", 
   }
 })
 
-test_that("incidence.rate reconciles rate/proportion over banded counts", {
+test_that("incidence.rate reconciles rate/proportion over exact counts", {
   h <- acat_handle(n_persons = 60)
   on.exit(cleanup_handle(h))
-  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3,
-                           dsomop.nfilter.band = 5), {
+  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3), {
     ct <- .cohortCreate(h, list(type = "condition", concept_set = c(201820)),
                         mode = "temporary", cohort_id = 1)
     df <- .omopAnalysisRun(h, "dsomop:incidence.rate",
                            params = list(outcome_concept_id = "4000002"),
                            scope = ct)
-    # Whatever survives, the derived ratios rest on banded counts: a non-NA rate
-    # implies a banded (multiple-of-5) person_outcomes and person_days.
     expect_true(all(c("rate", "proportion", "persons_at_risk", "person_outcomes",
                       "person_days") %in% names(df)))
     if (nrow(df) > 0) {
-      ok <- is.na(df$person_outcomes) | df$person_outcomes %% 5 == 0
+      ok <- is.na(df$person_outcomes) | df$person_outcomes == floor(df$person_outcomes)
       expect_true(all(ok))
       live <- !is.na(df$rate)
       if (any(live)) {
@@ -1818,11 +1692,10 @@ test_that("two-population ports run un-scoped raise a clear requires-cohort erro
   }
 })
 
-test_that("cohort_overlap releases only the disjoint regions, each banded", {
+test_that("cohort_overlap releases only the disjoint regions, with exact counts", {
   h <- acat_handle()
   on.exit(cleanup_handle(h))
-  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3,
-                           dsomop.nfilter.band = 5), {
+  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3), {
     # Arm A = diabetes (persons 1,3,5,7,9,11); arm B = COPD (persons 5,7,9,13).
     # both = {5,7,9} = 3; A-only = {1,3,11} = 3; B-only = {13} = 1.
     a <- .cohortCreate(h, list(type = "condition", concept_set = c(201820)),
@@ -1832,9 +1705,7 @@ test_that("cohort_overlap releases only the disjoint regions, each banded", {
     df <- .omopAnalysisRun(h, "dsomop:cohortdx.cohort_overlap",
                            scope = list(a, b))
     expect_true(all(c("category", "n") %in% names(df)))
-    # Long format: one (suppressed + banded) count per surviving region — each
-    # region independently gated (differencing defence).
-    expect_true(all(df$n %% 5 == 0 | is.na(df$n)))
+    expect_true(all(df$n == floor(df$n) | is.na(df$n)))
     # The redundant union ('either') is never released next to its parts.
     expect_true(all(df$category %in% c("both", "a_only", "b_only")))
     expect_false("either" %in% df$category)
@@ -1843,14 +1714,13 @@ test_that("cohort_overlap releases only the disjoint regions, each banded", {
   })
 })
 
-test_that("risk_factor_smd gates both arms; SMD rests on banded inputs", {
+test_that("risk_factor_smd gates both arms; SMD rests on released counts", {
   h <- acat_handle()
   on.exit(cleanup_handle(h))
-  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3,
-                           dsomop.nfilter.band = 5), {
+  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3), {
     # Cases = diabetes (6 persons); non-cases = COPD (4 persons). Both arms clear
     # nfilter, so the pair resolves; the gate then drops any covariate whose
-    # either arm is below threshold and the SMD rests on banded counts.
+    # either arm is below threshold and the SMD rests on exact counts.
     cases    <- .cohortCreate(h, list(type = "condition", concept_set = c(201820)),
                               mode = "temporary", cohort_id = 1)
     noncases <- .cohortCreate(h, list(type = "condition", concept_set = c(255573)),
@@ -1860,10 +1730,8 @@ test_that("risk_factor_smd gates both arms; SMD rests on banded inputs", {
     expect_true(all(c("covariate_id", "case_sum_value", "non_case_sum_value",
                       "case_average", "non_case_average", "smd") %in% names(df)))
     if (nrow(df) > 0) {
-      # Every surviving covariate carries BOTH banded arm counts (the gate
-      # dropped rows whose either arm was below threshold).
-      expect_true(all(df$case_sum_value %% 5 == 0 | is.na(df$case_sum_value)))
-      expect_true(all(df$non_case_sum_value %% 5 == 0 |
+      expect_true(all(df$case_sum_value == floor(df$case_sum_value) | is.na(df$case_sum_value)))
+      expect_true(all(df$non_case_sum_value == floor(df$non_case_sum_value) |
                       is.na(df$non_case_sum_value)))
       live <- !is.na(df$smd)
       if (any(live)) {
@@ -1885,11 +1753,10 @@ test_that("the SMD is suppressed whenever one arm is suppressed (kernel)", {
   expect_false(is.na(.omopBinarySmd(0.6, 0.2))) # both arms present -> defined
 })
 
-test_that("covariate_balance recomputes SMD from banded target/comparator", {
+test_that("covariate_balance recomputes SMD from released target/comparator", {
   h <- acat_handle()
   on.exit(cleanup_handle(h))
-  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3,
-                           dsomop.nfilter.band = 5), {
+  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3), {
     # CohortMethod arms are treatment populations and therefore disjoint after
     # the OHDSI first-treatment rule. Use an unambiguous fixture here; overlap
     # itself is tested by the dedicated diagnostic immediately above.
@@ -1912,9 +1779,9 @@ test_that("covariate_balance recomputes SMD from banded target/comparator", {
                       "target_average", "comparator_average",
                       "std_mean_diff") %in% names(df)))
     if (nrow(df) > 0) {
-      expect_true(all(df$target_sum_value %% 5 == 0 |
+      expect_true(all(df$target_sum_value == floor(df$target_sum_value) |
                       is.na(df$target_sum_value)))
-      expect_true(all(df$comparator_sum_value %% 5 == 0 |
+      expect_true(all(df$comparator_sum_value == floor(df$comparator_sum_value) |
                       is.na(df$comparator_sum_value)))
       expect_false(any(grepl("_source_value$", names(df))))
     }

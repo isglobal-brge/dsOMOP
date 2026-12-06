@@ -11,7 +11,7 @@
 #   (b) es_cm_result produces the SAME per-site estimate as cm.effect_estimate;
 #   (c) es_sccs_result produces the SAME per-site IRR as
 #       sccs.incidence_rate_ratio;
-#   (d) the per-site estimate is gated (banded counts) and carries the meta-
+#   (d) the per-site estimate is gated (exact counts) and carries the meta-
 #       analysis sufficient statistics (log-estimate + SE) the client pools.
 # ==============================================================================
 
@@ -25,8 +25,7 @@ es_handle <- function(n_persons = 40) {
 }
 
 es_opts <- function() {
-  list(nfilter.subset = 3, nfilter.tab = 3,
-       dsomop.nfilter.dist = 10, dsomop.nfilter.band = 5)
+  list(nfilter.subset = 3, nfilter.tab = 3)
 }
 
 # Reuse the CohortMethod two-arm setup (target outcome elevated) for es_cm_result.
@@ -124,8 +123,7 @@ test_that("(b) es_cm_result computes the per-site cm.effect_estimate", {
     expect_equal(es, canon)
     # Carries the meta-analysis sufficient statistics the client pools.
     expect_true(all(c("log_estimate", "se_log_estimate") %in% names(es)))
-    # Counts are banded.
-    expect_true(all(es$outcomes %% 5 == 0 | is.na(es$outcomes)))
+    expect_true(all(es$outcomes == floor(es$outcomes) | is.na(es$outcomes)))
   })
 })
 

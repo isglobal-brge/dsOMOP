@@ -168,6 +168,7 @@ test_that("index-derived age preserves recurrent cohort episodes", {
     "(3, '2020-01-01', '2020-12-31')"
   ))
 
+  register_test_temp(handle, cohort)
   specs <- list(
     list(kind = "age", name = "age", reference = "index"),
     list(kind = "sex_mf", name = "sex")
@@ -582,6 +583,7 @@ test_that("unscoped and alternate-concept features keep independent scopes", {
   )
   DBI::dbWriteTable(handle$conn, "episode_identity_cohort", cohort,
                     temporary = TRUE)
+  register_test_temp(handle, "episode_identity_cohort")
 
   events <- data.frame(
     condition_occurrence_id = 9001:9006,

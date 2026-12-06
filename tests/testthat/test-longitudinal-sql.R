@@ -8,6 +8,7 @@ seed_longitudinal_intervals <- function(handle) {
   DBI::dbWriteTable(
     handle$conn, "longitudinal_interval_cohort", cohort, temporary = TRUE
   )
+  register_test_temp(handle, "longitudinal_interval_cohort")
   events <- do.call(rbind, lapply(1:3, function(person) {
     data.frame(
       condition_occurrence_id = 9900000L + person * 100L + 1:4,
@@ -39,6 +40,7 @@ seed_overlapping_longitudinal_records <- function(handle) {
   DBI::dbWriteTable(
     handle$conn, "overlapping_longitudinal_cohort", cohort, temporary = TRUE
   )
+  register_test_temp(handle, "overlapping_longitudinal_cohort")
 
   conditions <- do.call(rbind, lapply(1:3, function(person) {
     data.frame(
@@ -301,7 +303,7 @@ test_that("streamed interval plans publish one chunked Parquet file", {
   expect_gte(nrow(landed), descriptor$metadata$n_rows)
   expect_lt(
     nrow(landed) - descriptor$metadata$n_rows,
-    .omopDisclosureSettings()$nfilter_band
+    1L
   )
   expect_true(all(grepl("^p2", landed$subject_id)))
   expect_false(any(grepl("occurrence_id|_date$", names(landed))))

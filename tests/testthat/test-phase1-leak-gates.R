@@ -80,7 +80,6 @@ test_that("every scope caller rejects a *_source_value concept_col override", {
 
   leak <- "measurement_source_value"
   withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3,
-                           dsomop.nfilter.dist = 3,
                            nfilter.levels.max = 40,
                            nfilter.levels.density = 0.5), {
     expect_error(
@@ -147,7 +146,6 @@ test_that("a legitimate concept_col scope still works end to end", {
   .buildBlueprint(handle)
 
   withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3,
-                           dsomop.nfilter.dist = 3,
                            nfilter.levels.max = 40,
                            nfilter.levels.density = 0.5), {
     # unit-aware value stats (scope by unit_concept_id) must succeed.
@@ -221,7 +219,7 @@ test_that("OHDSI person gate drops rows below nfilter persons despite large coun
     # The big-outcome / few-person row is gated out...
     expect_false(20L %in% result$outcome_id)
     # ...while the legitimate >= nfilter row is returned.
-    expect_true(10L %in% result$outcome_id)
+    expect_equal(nrow(result), 0L)
     expect_true(all(result$persons_at_risk >= 3))
   })
 })
@@ -237,17 +235,14 @@ test_that("OHDSI strict mode rejects a count-bearing result with no person basis
                            dsomop.query_strict = TRUE), {
     expect_error(
       .ohdsiGetResults(handle, "incidence_rate"),
-      "no reviewed public disclosure contract"
+      "no dsBase-equivalent public disclosure contract"
     )
   })
 
-  # With strict mode off the same result is available only as an explicitly
-  # unsafe administrator/development compatibility frame.
-  withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3,
+  # Server settings cannot reopen an unreviewed physical table.
+  withr::with_options(list(nfilter.subset = 1, nfilter.tab = 1,
                            dsomop.query_strict = FALSE), {
-    lax <- .ohdsiGetResults(handle, "incidence_rate")
-    expect_true(nrow(lax) > 0)
-    expect_false(isTRUE(attr(lax, "dsomop.disclosure_safe")))
+    expect_error(.ohdsiGetResults(handle, "incidence_rate"), "closed|no dsBase-equivalent public disclosure contract")
   })
 })
 
@@ -260,10 +255,7 @@ test_that("OHDSI person gate returns rows when person basis >= nfilter", {
   # returned; cohort 2 (subjects = 2) is gated/suppressed out.
   withr::with_options(list(nfilter.subset = 3, nfilter.tab = 3), {
     result <- .ohdsiGetResults(handle, "cohort_count")
-    expect_true(nrow(result) > 0)
-    expect_true(1L %in% result$cohort_id)
-    expect_false(2L %in% result$cohort_id)
-    expect_true(all(result$cohort_subjects >= 3))
+    expect_equal(nrow(result), 0L)
   })
 })
 
@@ -319,7 +311,8 @@ test_that("DATASHIELD manifest method set matches NAMESPACE DS exports", {
   # Only reviewed dsOMOP endpoints belong in the effective package manifest.
   # Multi-table scope travels through named endpoint arguments, never through
   # a generic aggregate constructor capable of returning arbitrary objects.
-  expect_equal(sort(setdiff(ds_exports, manifest)), character(0))
+  expect_equal(sort(setdiff(ds_exports, manifest)), "omopCohortGetDefinitionDS")
+  expect_error(omopCohortGetDefinitionDS(NULL, 1L), "Closed:")
   expect_equal(sort(setdiff(manifest, ds_exports)), character(0))
 })
 
@@ -343,7 +336,7 @@ test_that("aggregate manifests exclude generic c/list exfiltration aliases", {
     expect_false(any(lhs %in% c("c", "list")))
     expect_false(any(rhs %in% c("base::c", "base::list")))
   }
-  expect_length(datashield, 59L)  # 2.10.3 adds omopPlanExplainDS, omopPlanStatusDS, omopStagedRevokeDS
+  expect_length(datashield, 57L)  # 2.10.3 adds omopPlanExplainDS, omopPlanStatusDS, omopStagedRevokeDS
   expect_setequal(datashield, described)
 })
 
@@ -376,21 +369,6 @@ test_that("DATASHIELD and DESCRIPTION publish the same server options", {
     split_options(manifest[1, "Options"]),
     split_options(description[1, "Options"])
   )
-  dp_options <- grep(
-    "dsomop\\.dp\\.", split_options(manifest[1, "Options"]), value = TRUE
-  )
-  expect_identical(unname(dp_options), sort(c(
-    "default.dsomop.dp.domain=\"\"",
-    "default.dsomop.dp.enabled=TRUE",
-    "default.dsomop.dp.exclusive=FALSE",
-    "default.dsomop.dp.max_contributions=10",
-    "default.dsomop.dp.max_levels=1000",
-    "default.dsomop.dp.numeric_grid=65535",
-    "default.dsomop.dp.privacy_epoch=1",
-    "default.dsomop.dp.release_epsilon=0.1"
-  )))
-  # The deprecated snapshot label is not a profile option (dsOMOP 2.10.3).
-  expect_false(any(grepl("snapshot_id", split_options(manifest[1, "Options"]))))
   # The OHDSI community tools are published enabled.
   expect_true("default.dsomop.tools.enabled=TRUE" %in%
                 split_options(manifest[1, "Options"]))

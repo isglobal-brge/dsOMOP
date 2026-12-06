@@ -959,6 +959,7 @@ test_that("intervals_long without cohort fails closed", {
   )
   DBI::dbWriteTable(handle$conn, "multi_episode_cohort", cohort,
                     temporary = TRUE)
+  register_test_temp(handle, "multi_episode_cohort")
 
   make_event <- function(ids, concept_id, offsets) {
     data.frame(

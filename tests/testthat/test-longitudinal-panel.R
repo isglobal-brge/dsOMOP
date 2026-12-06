@@ -8,6 +8,7 @@
   )
   DBI::dbWriteTable(handle$conn, "overlap_panel_cohort", cohort,
                     temporary = TRUE)
+  register_test_temp(handle, "overlap_panel_cohort")
 
   people <- rep(1:3, each = 3L)
   event_dates <- rep(c("2020-01-06", "2020-01-08", "2020-01-08"), 3L)

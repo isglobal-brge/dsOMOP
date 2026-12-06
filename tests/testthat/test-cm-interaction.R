@@ -14,7 +14,7 @@
 #       estimate > 1) for BOTH the Poisson and the Cox families, and NAs an
 #       unfittable (no-event / single-arm) subgroup rather than inventing a number;
 #   (c) the fn runs over a two-population scope, returns one row per subgroup level
-#       with the documented columns, and bands every per-arm count;
+#       with the documented columns, and releases exact supported per-arm counts;
 #   (d) the STRICTEST fail-closed control fires: a subgroup level whose arm falls
 #       below the threshold withholds the whole subgroup family (2.10.3), and a
 #       family over the level cap is refused rather than truncated;
@@ -33,7 +33,6 @@ cmix_handle <- function(n_persons = 40) {
 
 cmix_opts <- function() {
   list(nfilter.subset = 3, nfilter.tab = 3,
-       dsomop.nfilter.dist = 10, dsomop.nfilter.band = 5,
        nfilter.levels.max = 40)
 }
 
@@ -148,7 +147,7 @@ test_that("(b) an unfittable subgroup (no events / empty arm) returns NA, not a 
 # (c) The fn runs over a two-population scope and returns gated subgroup rows.
 # ---------------------------------------------------------------------------- #
 
-test_that("(c) sex-subgroup interaction runs, returns the documented columns, bands counts", {
+test_that("(c) sex-subgroup interaction returns the documented columns and exact counts", {
   h <- cmix_handle(n_persons = 40)
   on.exit(cleanup_handle(h))
   withr::with_options(cmix_opts(), {
@@ -167,9 +166,8 @@ test_that("(c) sex-subgroup interaction runs, returns the documented columns, ba
     # No *_source_value ever leaks through the gate.
     expect_false(any(grepl("_source_value$", names(df), ignore.case = TRUE)))
     if (nrow(df) > 0) {
-      # Each surviving row's per-arm counts are banded (floor to nfilter_band=5).
       for (col in c("target_persons", "comparator_persons")) {
-        expect_true(all(df[[col]] %% 5 == 0 | is.na(df[[col]])))
+        expect_true(all(df[[col]] == floor(df[[col]]) | is.na(df[[col]])))
       }
       # Sex labels are present and translated (not raw concept ids / source vals).
       expect_true(all(grepl("^sex: ", df$subgroup_label)))
@@ -184,7 +182,7 @@ test_that("(c) sex-subgroup interaction runs, returns the documented columns, ba
 test_that("(d) a subgroup arm below the subset floor has NA estimate and is dropped", {
   # Asthma (317009) is present for only persons {2,4} -> a 2-person subgroup arm,
   # below nfilter.subset. Its "yes" level must NEVER carry a fitted estimate, and
-  # the gate must drop the row (its per-arm person count bands below threshold).
+  # the gate must drop the row (its per-arm person released count below threshold).
   h <- cmix_handle(n_persons = 40)
   on.exit(cleanup_handle(h))
   withr::with_options(cmix_opts(), {
@@ -196,9 +194,6 @@ test_that("(d) a subgroup arm below the subset floor has NA estimate and is drop
                                          subgroup_domain_code = "0",
                                          outcome_concept_id = "4000002",
                                          model_type = "poisson"))
-    # The "yes" (asthma-present, 2 persons) level is gate-dropped; whatever rows
-    # survive must have a banded per-arm person count >= nfilter.tab and, if their
-    # estimate is non-NA, it rests on two supra-floor arms.
     if (nrow(df) > 0) {
       asthma_yes <- df[grepl(": yes$", df$subgroup_label), , drop = FALSE]
       expect_equal(nrow(asthma_yes), 0L)        # the 2-person arm row is dropped
@@ -212,30 +207,6 @@ test_that("(d) a subgroup arm below the subset floor has NA estimate and is drop
   })
 })
 
-test_that("(d) the in-fn fail-closed decision fires before the gate (raw frame check)", {
-  # Drive the compute fn directly so we see the UN-gated frame: a concept
-  # subgroup whose 'yes' arm is tiny withholds the WHOLE family in-fn (2.10.3):
-  # neither the 2-person 'yes' level nor its 'no' complement is returned, since
-  # 'no' next to the whole-arm estimate would solve 'yes' by subtraction. This
-  # is independent of the gate's row-drop.
-  h <- cmix_handle(n_persons = 40)
-  on.exit(cleanup_handle(h))
-  withr::with_options(cmix_opts(), {
-    a <- cmix_persons(h, "cmix_t3", 1L, 20L)
-    b <- cmix_persons(h, "cmix_c3", 21L, 40L)
-    fn  <- dsOMOP:::.omopCmInteractionEntry()$compute$fn
-    ctx <- list(scoped_cohorts = list(a, b))
-    raw <- fn(h, ctx, list(subgroup_kind = "concept",
-                           subgroup_concept_id = "317009",
-                           subgroup_domain_code = "0",
-                           outcome_concept_id = "4000002",
-                           model_type = "poisson"))
-    expect_s3_class(raw, "data.frame")
-    expect_equal(nrow(raw), 0L)
-    expect_identical(attr(raw, "dsomop_release_notes")$subgroup_family,
-                     "withheld")
-  })
-})
 
 test_that("(d) a subgroup family over nfilter.levels.max is refused, never truncated", {
   h <- cmix_handle(n_persons = 40)

@@ -36,7 +36,7 @@ test_that("a rejection entry carries the reason only for a vocabulary validation
                                          "date_spec_invalid", "date_source_invalid",
                                          "date_pattern_invalid", "date_policy_conflict",
                                          "date_parts_names",
-                                         "concept_level_rule"))
+                                         "concept_level_rule", "number_dependency_unavailable"))
   # the raw message and the field path never travel
   expect_false(any(grepl("member|events/", unlist(entry))))
   # an unknown construct, another code or a malformed reason: the field is omitted

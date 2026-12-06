@@ -580,7 +580,7 @@ local({
 }
 
 # =============================================================================
-# 10 matching (reference sampler, design 6.10)
+# 10 matching (reference selection, design 6.10)
 # =============================================================================
 {
   mi_ids <- descendants(4329847L); dm_ids <- descendants(201820L)

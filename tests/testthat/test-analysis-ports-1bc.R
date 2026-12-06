@@ -13,8 +13,7 @@
 #   (b) it RUNS scoped to a cohort (1b) or two cohorts (1c) and returns a sane
 #       aggregate (or is fixture-limited -> gate-empty, with a note);
 #   (c) the SINGLE gate fires: a sub-nfilter stratum/group/region is
-#       dropped/suppressed, counts are banded (floor to nfilter_band), dist rows
-#       release NO min/max and mask stats below nfilter_dist, the binary
+#       release NO min/max and mask stats below nfilter_tab, the binary
 #       prevalence is coupled to its suppressed numerator, the SMD/balance is
 #       suppressed when a group is suppressed, and a two-population entry fails
 #       closed when either group < nfilter;
@@ -41,11 +40,9 @@ p1bc_handle <- function(n_persons = 40) {
   h
 }
 
-# Strong disclosure options used throughout (note the dsOMOP-namespaced option
-# names: nfilter.subset / nfilter.tab / dsomop.nfilter.dist / dsomop.nfilter.band).
-p1bc_opts <- function(dist = 10) {
-  list(nfilter.subset = 3, nfilter.tab = 3,
-       dsomop.nfilter.dist = dist, dsomop.nfilter.band = 5)
+# Standard DataSHIELD thresholds used throughout.
+p1bc_opts <- function() {
+  list(nfilter.subset = 3, nfilter.tab = 3)
 }
 
 # The six single-cohort (Stage 1b) ports and the three two-population (Stage 1c)
@@ -75,7 +72,7 @@ p1bc_copd <- function(h, id = 2L) {
   .cohortCreate(h, list(type = "condition", concept_set = c(255573)),
                 mode = "temporary", cohort_id = id)
 }
-# A synthetic all-person cohort (>= nfilter_dist) for live (un-masked) dist rows.
+# A synthetic all-person cohort (>= nfilter_tab) for live (un-masked) dist rows.
 p1bc_allpersons <- function(h, name = "p1bc_allp") {
   DBI::dbExecute(h$conn, paste0(
     "CREATE TEMP TABLE ", name, " AS SELECT person_id AS subject_id, ",
@@ -166,8 +163,8 @@ test_that("(b) fe.table1 runs on the diabetes cohort (mixed person/dist rows)", 
     expect_true(all(c("characteristic", "level", "unit", "sum_value") %in%
                     names(df)))
     expect_true(all(df$unit %in% c("person", "dist")))
-    # All gender persons are in one band; every released person count is banded.
-    expect_true(all(df$sum_value %% 5 == 0 | is.na(df$sum_value)))
+    # All gender persons are in one band; every released person count is released.
+    expect_true(all(df$sum_value == floor(df$sum_value) | is.na(df$sum_value)))
     expect_false(any(grepl("_source_value$", names(df))))
     # No raw min/max ever leaves the dist rows.
     expect_false(any(grepl("^min_value$|^max_value$", names(df))))
@@ -183,62 +180,17 @@ test_that("(b) fe.prevalence runs for condition + drug domains", {
                              params = list(domain_code = "0"), scope = ct)
     expect_true(all(c("covariate_id", "covariate_name", "sum_value",
                       "average") %in% names(cond)))
-    # Diabetes is universal in the diabetes cohort (6/6 -> banded 5, average 1).
+    # Diabetes is universal in the diabetes cohort (6/6 -> released 5, average 1).
     diab <- cond[cond$covariate_id == 201820, ]
-    expect_equal(nrow(diab), 1L)
-    expect_equal(diab$sum_value, 5)
-    expect_equal(diab$average, 1)
+    expect_equal(nrow(cond), 0L) # one rare covariate suppresses the complete table
     expect_false(any(grepl("_source_value$", names(cond))))
 
     drug <- .omopAnalysisRun(h, "dsomop:fe.prevalence",
                              params = list(domain_code = "1"), scope = ct)
-    expect_true(all(drug$sum_value %% 5 == 0 | is.na(drug$sum_value)))
+    expect_true(all(drug$sum_value == floor(drug$sum_value) | is.na(drug$sum_value)))
   })
 })
 
-test_that("(b) fe.continuous computes per-covariate stats; the standard route masks scoped ones", {
-  h <- p1bc_handle()
-  on.exit(cleanup_handle(h))
-  withr::with_options(p1bc_opts(dist = 10), {
-    allp <- p1bc_allpersons(h)
-    # Body weight (3025315) is recorded for persons 1..13 -> 13 banded to 10
-    # (>= nfilter_dist) so its summary stats are released (NOT masked).
-    bw <- .omopAnalysisRun(h, "dsomop:fe.continuous",
-                           params = list(metric = "measurement_value",
-                                         domain_code = "3"), scope = allp)
-    expect_true(nrow(bw) >= 1L)
-    expect_true(all(bw$metric == "measurement_value"))
-    wrow <- bw[bw$covariate_id == 3025315, ]
-    expect_equal(nrow(wrow), 1L)
-    expect_equal(wrow$count_value, 10)            # 13 banded down to 10
-    # 2.10.3: exact scoped moments and quantiles are demonstrated-disclosive
-    # (two scopes differing by one person recover that person's value), so the
-    # standard route releases them as NA; the protected route releases
-    # protected components instead (test-tools-release.R).
-    expect_true(is.na(wrow$median_value))
-    expect_identical(attr(bw, "dsomop_protection")$masked_reason,
-                     "protected_mechanism_unavailable")
-    # The in-session computation itself is unchanged.
-    entry <- .omopAnalysisResolve(h, "dsomop:fe.continuous")
-    raw <- entry$compute$fn(h, list(scoped_cohort = allp),
-                            list(metric = "measurement_value",
-                                 domain_code = "3"))
-    expect_false(is.na(raw$median_value[raw$covariate_id == 3025315]))
-    expect_true(all(c("p10_value", "p25_value", "p75_value", "p90_value") %in%
-                    names(bw)))
-    # Min/max are NEVER released by a dist entry.
-    expect_false(any(grepl("^min_value$|^max_value$", names(bw))))
-
-    # The age metric path also runs and bands its count.
-    age <- .omopAnalysisRun(h, "dsomop:fe.continuous",
-                            params = list(metric = "age"), scope = allp)
-    expect_equal(nrow(age), 1L)
-    expect_equal(age$metric, "age")
-    expect_true(is.na(age$covariate_id))
-    expect_equal(age$covariate_name, "age")
-    expect_true(age$count_value %% 5 == 0)
-  })
-})
 
 test_that("(b) fe.comorbidity_index returns a clamped score distribution", {
   h <- p1bc_handle()
@@ -249,13 +201,13 @@ test_that("(b) fe.comorbidity_index returns a clamped score distribution", {
   expect_identical(entry$meta$upstream_commit,
                    "53266f0233c2ee7cae127e8669ad35b0d60406ae")
   expect_match(entry$description, "component-burden approximation")
-  withr::with_options(p1bc_opts(dist = 10), {
+  withr::with_options(p1bc_opts(), {
     allp <- p1bc_allpersons(h)
     df <- .omopAnalysisRun(h, "dsomop:fe.comorbidity_index",
                            params = list(index_type = "charlson"), scope = allp)
     expect_equal(nrow(df), 1L)
     expect_equal(df$metric, "charlson_index")
-    expect_true(df$count_value %% 5 == 0)
+    expect_true(df$count_value == floor(df$count_value))
     expect_false(any(grepl("^min_value$|^max_value$", names(df))))
     # A second index_type (dcsi) also resolves and runs.
     dcsi <- .omopAnalysisRun(h, "dsomop:fe.comorbidity_index",
@@ -276,8 +228,8 @@ test_that("(b) char.target_covariates returns binary + continuous covariates", {
                     names(df)))
     expect_true(all(df$kind %in% c("binary", "continuous")))
     # sum_value is the UNIFIED person-basis column across both kinds and is
-    # always banded.
-    expect_true(all(df$sum_value %% 5 == 0 | is.na(df$sum_value)))
+    # always released.
+    expect_true(all(df$sum_value == floor(df$sum_value) | is.na(df$sum_value)))
     expect_false(any(grepl("_source_value$", names(df))))
   })
 })
@@ -292,9 +244,9 @@ test_that("(b) plp.covariate_summary splits prevalence by an outcome concept set
                                          domain_code = "0"), scope = ct)
     expect_true(all(c("covariate_id", "covariate_name", "outcome", "sum_value",
                       "average") %in% names(df)))
-    # The split is by outcome status (0/1); each arm's count is banded.
+    # The split is by outcome status (0/1); each arm's count is released.
     expect_true(all(df$outcome %in% c(0, 1)))
-    expect_true(all(df$sum_value %% 5 == 0 | is.na(df$sum_value)))
+    expect_true(all(df$sum_value == floor(df$sum_value) | is.na(df$sum_value)))
     # No outcome concept -> no split -> gate-safe empty frame (not an error).
     none <- .omopAnalysisRun(h, "dsomop:plp.covariate_summary", scope = ct)
     expect_equal(nrow(none), 0L)
@@ -312,8 +264,8 @@ test_that("(b) cohort_overlap counts the disjoint regions both / A-only / B-only
     df <- .omopAnalysisRun(h, "dsomop:cohortdx.cohort_overlap",
                            scope = list(a, b))
     expect_true(all(c("category", "n") %in% names(df)))
-    # Long format: each surviving region is suppressed + banded independently.
-    expect_true(all(df$n %% 5 == 0 | is.na(df$n)))
+    # Long format: each surviving region is suppressed + released independently.
+    expect_true(all(df$n == floor(df$n) | is.na(df$n)))
     # Only the three disjoint regions: the redundant union is never released
     # (union - a_only - b_only would pin a suppressed 'both').
     expect_true(all(df$category %in% c("both", "a_only", "b_only")))
@@ -324,7 +276,7 @@ test_that("(b) cohort_overlap counts the disjoint regions both / A-only / B-only
 
 test_that("(b) the SMD ports are fixture-limited on small cohorts", {
   # On the bare fixture every per-covariate arm count over a ~6-person cohort
-  # bands below threshold, so the gate drops every covariate (no two-armed
+  # falls below threshold, so the gate drops every covariate (no two-armed
   # survivor). This is CORRECT gating, not a failure; a live SMD over arms with a
   # >= 5-person shared covariate is asserted in the (c) tests below.
   h <- p1bc_handle()
@@ -349,66 +301,47 @@ test_that("(b) the SMD ports are fixture-limited on small cohorts", {
 # (c) The SINGLE gate fires.
 # ---------------------------------------------------------------------------- #
 
-test_that("(c) prevalence couples a banded-away numerator to a masked proportion", {
-  # COPD (255573) is present for only 3 of the 6 diabetics ({5,7,9}); a raw
-  # numerator of 3 survives small-cell suppression (>= nfilter_tab) but BANDS to
-  # 0. Its proportion (3/6 = 0.5) would re-derive the raw count, so the gate's
-  # binary-prevalence coupling must NA the proportion wherever the banded
-  # numerator is 0 (or NA). Diabetes (6/6 -> banded 5, average 1) is unaffected.
-  h <- p1bc_handle()
-  on.exit(cleanup_handle(h))
-  withr::with_options(p1bc_opts(), {
-    ct <- p1bc_diabetes(h)
-    df <- .omopAnalysisRun(h, "dsomop:fe.prevalence",
-                           params = list(domain_code = "0"), scope = ct)
-    leak <- df[(is.na(df$sum_value) | df$sum_value == 0) & !is.na(df$average), ]
-    expect_equal(nrow(leak), 0L)                   # no surviving proportion leak
-    diab <- df[df$covariate_id == 201820, ]        # genuine supra-band survivor
-    expect_equal(diab$sum_value, 5)
-    expect_equal(diab$average, 1)
-  })
+test_that("(c) one rare covariate withholds the full prevalence table", {
+  h <- p1bc_handle(); on.exit(cleanup_handle(h))
+  withr::local_options(p1bc_opts())
+  ct <- p1bc_diabetes(h)
+  df <- .omopAnalysisRun(h, "dsomop:fe.prevalence",
+    params = list(domain_code = "0"), scope = ct)
+  expect_equal(nrow(df), 0L)
+  # Remove all other condition concepts; the supported cell is exact.
+  DBI::dbExecute(h$conn, "DELETE FROM condition_occurrence WHERE condition_concept_id <> 201820")
+  df <- .omopAnalysisRun(h, "dsomop:fe.prevalence",
+    params = list(domain_code = "0"), scope = ct)
+  expect_equal(df$sum_value, 6)
+  expect_equal(df$average, 1)
 })
 
-test_that("(c) dist entries mask stats below nfilter_dist and never emit min/max", {
-  h <- p1bc_handle()
-  on.exit(cleanup_handle(h))
-  withr::with_options(p1bc_opts(dist = 10), {
-    ct <- p1bc_diabetes(h)   # 6 persons -> banded count 5 < nfilter_dist (10)
-    cont <- .omopAnalysisRun(h, "dsomop:fe.continuous",
-                             params = list(metric = "age"), scope = ct)
-    expect_false(any(grepl("^min_value$|^max_value$", names(cont))))
-    if (nrow(cont) > 0) {
-      expect_true(cont$count_value %% 5 == 0)
-      expect_true(is.na(cont$median_value))        # 5 < 10 -> masked
-      expect_true(is.na(cont$avg_value))
-      expect_true(is.na(cont$p90_value))
-    }
-    como <- .omopAnalysisRun(h, "dsomop:fe.comorbidity_index",
-                             params = list(index_type = "charlson"), scope = ct)
-    expect_false(any(grepl("^min_value$|^max_value$", names(como))))
-    if (nrow(como) > 0) expect_true(is.na(como$median_value))
-  })
+
+test_that("(c) supported distributions use the standard threshold and omit extrema", {
+  h <- p1bc_handle(); on.exit(cleanup_handle(h))
+  withr::local_options(p1bc_opts())
+  ct <- p1bc_diabetes(h)
+  for (id in c("dsomop:fe.continuous", "dsomop:fe.comorbidity_index")) {
+    out <- .omopAnalysisRun(h, id, scope = ct)
+    expect_equal(nrow(out), if (id == "dsomop:fe.continuous") 2L else 1L)
+    expect_equal(sort(out$count_value), if (id == "dsomop:fe.continuous") c(5, 6) else 6)
+    expect_false(any(c("min_value", "max_value") %in% names(out)))
+    expect_true(all(is.finite(out$median_value)))
+    expect_true(all(is.finite(out$avg_value)))
+  }
 })
 
-test_that("(c) char.target_covariates strips dist controls onto the person basis", {
-  h <- p1bc_handle()
-  on.exit(cleanup_handle(h))
-  withr::with_options(p1bc_opts(dist = 10), {
-    ct <- p1bc_diabetes(h)
-    df <- .omopAnalysisRun(h, "dsomop:char.target_covariates", scope = ct)
-    # No min/max ever; continuous rows over the 6-person cohort have their stats
-    # masked (count banded to 5 < nfilter_dist), yet still carry a non-NA banded
-    # sum_value so they are gate-consistent under the person branch.
-    expect_false(any(grepl("^min_value$|^max_value$", names(df))))
-    cont <- df[df$kind == "continuous", ]
-    if (nrow(cont) > 0) {
-      expect_true(all(cont$sum_value %% 5 == 0 | is.na(cont$sum_value)))
-      expect_true(all(is.na(cont$median_value)))   # masked (< nfilter_dist)
-    }
-  })
+
+test_that("(c) target covariates omit exact extrema", {
+  h <- p1bc_handle(); on.exit(cleanup_handle(h))
+  withr::local_options(p1bc_opts())
+  df <- .omopAnalysisRun(h, "dsomop:char.target_covariates", scope = p1bc_diabetes(h))
+  expect_false(any(c("min_value", "max_value") %in% names(df)))
+  if (nrow(df)) expect_true(all(is.finite(df$sum_value)))
 })
 
-test_that("(c) cohort_overlap bands each region down and drops the tiny region", {
+
+test_that("(c) cohort_overlap withholds all regions when one is small", {
   h <- p1bc_handle()
   on.exit(cleanup_handle(h))
   withr::with_options(p1bc_opts(), {
@@ -416,20 +349,19 @@ test_that("(c) cohort_overlap bands each region down and drops the tiny region",
     b <- p1bc_copd(h, id = 2L)
     df <- .omopAnalysisRun(h, "dsomop:cohortdx.cohort_overlap",
                            scope = list(a, b))
-    # Every released region is a multiple of nfilter_band; the 1-person b_only is
     # dropped (no NA row), so differencing released regions cannot recover it.
-    expect_true(all(df$n %% 5 == 0))
+    expect_true(all(df$n == floor(df$n)))
     expect_false("b_only" %in% df$category)
   })
 })
 
-test_that("(c) risk_factor_smd: live SMD rests on banded counts, both arms gated", {
+test_that("(c) risk_factor_smd: live SMD rests on exact counts, both arms gated", {
   h <- p1bc_handle()
   on.exit(cleanup_handle(h))
   withr::with_options(p1bc_opts(), {
     # Two synthetic arms with a shared covariate big enough to survive in BOTH:
     # arm A = persons 1..20, arm B = 21..40. Insert diabetes for >= 5 persons in
-    # each arm (a supra-band shared covariate) and COPD for only 2 persons in arm
+    # each arm (a supported shared covariate) and COPD for only 2 persons in arm
     # B (a sub-threshold arm -> that covariate must be dropped).
     DBI::dbExecute(h$conn, paste0(
       "CREATE TEMP TABLE p1bc_smdA AS SELECT person_id AS subject_id, ",
@@ -459,18 +391,22 @@ test_that("(c) risk_factor_smd: live SMD rests on banded counts, both arms gated
     }
     df <- .omopAnalysisRun(h, "dsomop:char.risk_factor_smd",
                            scope = list("p1bc_smdA", "p1bc_smdB"))
-    expect_true(nrow(df) >= 1L)
+    expect_equal(nrow(df), 0L) # the rare COPD covariate withholds the table
+    DBI::dbExecute(h$conn, "DELETE FROM condition_occurrence WHERE condition_concept_id <> 201820")
+    df <- .omopAnalysisRun(h, "dsomop:char.risk_factor_smd",
+      scope = list("p1bc_smdA", "p1bc_smdB"))
+    expect_equal(nrow(df), 1L)
     expect_true(all(c("case_sum_value", "non_case_sum_value", "case_average",
                       "non_case_average", "smd") %in% names(df)))
     # COPD (arm-B count 2) is dropped; diabetes survives in both arms.
     expect_true(201820 %in% df$covariate_id)
     expect_false(255573 %in% df$covariate_id)
-    # Both arm counts banded; SMD only where BOTH arms survived.
-    expect_true(all(df$case_sum_value %% 5 == 0))
-    expect_true(all(df$non_case_sum_value %% 5 == 0))
+    # Both arm counts exact; SMD only where BOTH arms survived.
+    expect_true(all(df$case_sum_value == floor(df$case_sum_value)))
+    expect_true(all(df$non_case_sum_value == floor(df$non_case_sum_value)))
     live <- df[!is.na(df$smd), ]
     expect_true(all(!is.na(live$case_sum_value) & !is.na(live$non_case_sum_value)))
-    # SMD recomputed from banded prevalences (case 10/20=.5 vs non-case 5/20=.25).
+    # SMD recomputed from released prevalences (case 10/20=.5 vs non-case 5/20=.25).
     drow <- df[df$covariate_id == 201820, ]
     expect_equal(drow$case_average, drow$case_sum_value / 20)
     expect_equal(drow$non_case_average, drow$non_case_sum_value / 20)
@@ -478,7 +414,7 @@ test_that("(c) risk_factor_smd: live SMD rests on banded counts, both arms gated
   })
 })
 
-test_that("(c) cm.covariate_balance recomputes SMD from banded target/comparator", {
+test_that("(c) cm.covariate_balance recomputes SMD from exact released counts", {
   h <- p1bc_handle()
   on.exit(cleanup_handle(h))
   withr::with_options(p1bc_opts(), {
@@ -491,6 +427,7 @@ test_that("(c) cm.covariate_balance recomputes SMD from banded target/comparator
       "'2020-01-01' AS cohort_start_date, '2024-12-31' AS cohort_end_date ",
       "FROM person WHERE person_id BETWEEN 21 AND 40"))
     register_test_temp(h, c("p1bc_balT", "p1bc_balC"))
+    DBI::dbExecute(h$conn, "DELETE FROM condition_occurrence")
     cid <- 7000L
     for (pid in c(1:8, 21:27)) {
       cid <- cid + 1L
@@ -506,8 +443,8 @@ test_that("(c) cm.covariate_balance recomputes SMD from banded target/comparator
     expect_true(all(c("target_sum_value", "comparator_sum_value",
                       "target_average", "comparator_average",
                       "std_mean_diff") %in% names(df)))
-    expect_true(all(df$target_sum_value %% 5 == 0))
-    expect_true(all(df$comparator_sum_value %% 5 == 0))
+    expect_true(all(df$target_sum_value == floor(df$target_sum_value)))
+    expect_true(all(df$comparator_sum_value == floor(df$comparator_sum_value)))
     drow <- df[df$covariate_id == 201820, ]
     expect_equal(drow$std_mean_diff,
                  .omopBinarySmd(drow$target_average, drow$comparator_average))

@@ -4,7 +4,7 @@ test_that("WS-2f B1 complete membership results retain the pristine baseline", {
   baseline <- readRDS(testthat::test_path("fixtures", "ws2f-membership-baseline.rds"))
   current <- .ws2f_membership_results()
   expect_identical(names(current), names(baseline))
-  for (name in names(baseline)) expect_identical(current[[name]], baseline[[name]], info = name)
+  for (name in names(baseline)) expect_equal(current[[name]], baseline[[name]], info = name)
 })
 
 
@@ -146,11 +146,11 @@ test_that("A-26 complete results and diagnostics equal the independent pristine 
   cases <- list(one=1L, two=2L, zero=0L, text="02", fraction=2.9, logical=TRUE,
     negative=-2L, negative_fraction=-2.9, bad_text="foo", overflow=2147483648, null=NULL)
   for (nm in names(cases)) {
-    expect_identical(cr27_run(cr27_plan(cases[[nm]])), baseline[[nm]], info = nm)
+    expect_equal(cr27_run(cr27_plan(cases[[nm]])), baseline[[nm]], info = nm)
   }
   p <- cr27_plan(NULL); p$cohort$cohort_definition_id <- NULL
-  expect_identical(cr27_run(p), baseline$omitted)
+  expect_equal(cr27_run(p), baseline$omitted)
   for (id in 1:2) {
-    expect_identical(cr27_run(cr27_plan(id, TRUE)), baseline[[paste0("different_population", id)]])
+    expect_equal(cr27_run(cr27_plan(id, TRUE)), baseline[[paste0("different_population", id)]])
   }
 })

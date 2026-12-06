@@ -1,14 +1,20 @@
-test_that("public attrition steps preserve suppression for zero and small support", {
-  withr::local_options(list(nfilter.tab = 5L, dsomop.nfilter.band = 5L))
+test_that("attrition withholds the full sequence when a cell or a difference is small", {
+  withr::local_options(list(nfilter.tab = 5L))
   entry <- .derivedCatalogEntries(NULL)[["dsomop:derived.attrition"]]
   raw <- data.frame(step = 0:4, inclusion = c("initial", paste0("inclusion_", 1:4)),
                     person_count = c(23, 12, 4, 1, 0))
   released <- .omopAnalysisGate(NULL, raw, entry)
-  expect_equal(released$person_count, c(20, 10, NA, NA, NA))
-  expect_equal(released$status, c("released", "released", rep("suppressed", 3)))
+  expect_true(all(is.na(released$person_count)))
+  expect_equal(released$status, rep("suppressed", 5))
   expect_identical(released$inclusion, raw$inclusion)
   expect_identical(names(released), c("step", "inclusion", "person_count", "status"))
   expect_null(attr(released, "raw_counts"))
+  raw$person_count <- c(30, 20, 10, 5, 0)
+  released <- .omopAnalysisGate(NULL, raw, entry)
+  expect_equal(released$person_count, raw$person_count)
+  expect_true(all(released$status == "released"))
+  raw$person_count <- c(30, 28, 20, 10, 0)
+  expect_true(all(is.na(.omopAnalysisGate(NULL, raw, entry)$person_count)))
 })
 
 test_that("only closed native structured parameters bypass scalar sanitization", {

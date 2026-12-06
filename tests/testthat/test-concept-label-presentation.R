@@ -137,38 +137,6 @@ test_that('A27 effective variable names override recipe maps before component va
   expect_error(.conceptPresent(ctx,raw,cols),'explicit name')
 })
 
-test_that('A27 protected factor reconciliation verifies and preserves its seal', {
-  base <- withr::local_tempdir(); Sys.chmod(base,'0700')
-  withr::local_envvar(c(DSOMOP_STATE_DIR=base,DSOMOP_DP_ENABLED=NA_character_,DSOMOP_TEST_ALLOW_EPHEMERAL_STATE='1'))
-  withr::local_options(list(dsomop.state_dir=base,dsomop.dp.enabled=TRUE,dsomop.dp.domain='labels-test',
-    dsomop.dp.snapshot_id='2026-11-13',dsomop.dp.privacy_epoch=1L,nfilter.tab=1,nfilter.levels.density=1))
-  old <- .pkg_state$dp_runtime; .pkg_state$dp_runtime <- NULL
-  withr::defer(.pkg_state$dp_runtime <- old)
-  suppressMessages(.dsomopDpNoiseRoot())
-  ctx <- list(handle=.cl_backends$sqlite$handle,ir=list(options=list(),variables=list()))
-  df <- .conceptPresent(ctx,data.frame(person_id=1:6,education=rep(c(45000123L,45000124L),each=3),measure=1:6),
-    list(education=.fragmentColumn('integer',TRUE,'concept')))
-  df <- .testPseudonymize(df)
-  df <- .dsomopDpSealPersonLocal(df,'test/labels',dataset_identity=list(resource_identity='labels',target_dialect='sqlite',cdm_schema='main',vocabulary_schema='main',results_schema='main'))
-  expect_silent(.dsomopDpVerifyPersonLocal(df))
-  spec <- list(concept_protocol=1L,columns=list(education=list(ids=c('45000123','45000124'),labels=c('education','cause'),levels=c('education','cause'))))
-  result <- .conceptRelevel(df,spec)
-  expect_silent(.dsomopDpVerifyPersonLocal(result))
-  expect_identical(result$person_id,df$person_id)
-  expect_identical(result$measure,df$measure)
-  expect_identical(levels(result$education),c('education','cause'))
-  analysis <- omopAsFactorColumnsDS(df, spec, 'education')
-  expect_silent(.dsomopDpVerifyPersonLocal(analysis))
-  expect_identical(analysis$person_id, df$person_id)
-  expect_identical(analysis$measure, df$measure)
-  expect_identical(levels(analysis$education), c('C1','C2'))
-  expect_identical(as.integer(analysis$education), as.integer(result$education))
-  expect_error(omopAsFactorColumnsDS(df, spec, 'person_id'), 'published concept column')
-  expect_error(omopAsFactorColumnsDS(df, spec, c('education','measure')), 'published concept column')
-  corrupt <- df; corrupt$measure[[1L]] <- 100
-  expect_error(.conceptRelevel(corrupt,spec),'provenance|authentic|changed|integrity')
-  expect_error(omopAsFactorColumnsDS(corrupt,spec,'education'),'provenance|authentic|changed|integrity')
-})
 
 test_that('A27 absent vocabulary gives exact ID factors, zero and real missingness', {
   original <- .buildBlueprint

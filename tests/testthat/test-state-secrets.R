@@ -342,22 +342,11 @@ test_that("pseudonymization fails without a stable resource identity", {
   expect_error(dsOMOP:::.resourceIdentity(resource), "stable OMOP resource")
 })
 
-test_that("configure prepares state only and contains no entropy generation", {
-  configure_path <- testthat::test_path("..", "..", "configure")
-  skip_if_not(
-    file.exists(configure_path),
-    "source-only configure script is unavailable in the installed test tree"
-  )
-  configure <- paste(readLines(configure_path, warn = FALSE), collapse = "\n")
-  expect_false(grepl(
-    "rand_bytes|/dev/urandom|openssl[[:space:]]+rand|sample\\.int|runif|rnorm",
-    configure, perl = TRUE
-  ))
-  expect_match(configure, "first real[[:space:]]+dsOMOP service use")
-  expect_false(grepl(
-    "apt-get|install\\.packages|curl|wget|packagemanager|cloud\\.r-project",
-    configure, ignore.case = TRUE, perl = TRUE
-  ))
+test_that("installation has no state preparation script or native sources", {
+  root <- testthat::test_path("..", "..")
+  expect_false(file.exists(file.path(root, "configure")))
+  expect_false(file.exists(file.path(root, "cleanup")))
+  expect_false(dir.exists(file.path(root, "src")))
 })
 
 test_that("pseudonym lifecycle settings are strict and conflicts fail closed", {
@@ -538,6 +527,7 @@ test_that("independent processes share one file identity across restart", {
                                 winslash = "/", mustWork = TRUE)
   script <- tempfile(pattern = "dsomop-key-worker-", fileext = ".R")
   writeLines(c(
+    paste0(".libPaths(", paste(deparse(.libPaths()), collapse = ""), ")"),
     "args <- commandArgs(TRUE)",
     "state <- args[[1L]]",
     "package_root <- args[[2L]]",

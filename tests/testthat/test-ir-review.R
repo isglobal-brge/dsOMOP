@@ -547,33 +547,6 @@ test_that("native sources meet the compilers' own metadata rules (WS-4 .eventSit
 
 # --- the execution context carries the validated IR (WS-1) ----------------------
 
-test_that("the context of a language 2.0 plan carries its validated IR, a v1 plan's its plan", {
-  v1 <- .rv_v1()
-  ir1 <- .irPrepare(v1)
-  expect_identical(.planContextIr(list(ir = ir1, wire = .irJsonForm(v1)), v1), v1)
-  v2 <- .rv_v2()
-  ir2 <- .irPrepare(v2)
-  got <- .planContextIr(list(ir = ir2, wire = .irJsonForm(v2)), v2)
-  expect_s3_class(got, "dsomop_ir")
-  expect_true(.dsomopDpIsV2(got))
-  expect_identical(got$outputs$o$options, ir2$outputs$o$options)
-  expect_identical(.planContextIr(list(error = simpleError("refused")), v2), v2)
-  # omopPlanExecuteDS creates the context after validation, with that IR
-  handle <- create_test_handle()
-  on.exit(cleanup_handle(handle), add = TRUE)
-  .setHandle("rv_context_ir", handle)
-  on.exit(.removeHandle("rv_context_ir"), add = TRUE)
-  seen <- new.env()
-  local_mocked_bindings(.planExecute = function(handle, plan, out_symbols, output_mode, ctx) {
-    seen$ir <- ctx$ir
-    seen$validated <- ctx$validation$ir
-    .irReject("stops after the context checks")
-  })
-  status <- .omopPlanExecuteDS("rv_context_ir", v1, list(p = "A"), target_env = new.env(parent = emptyenv()))
-  expect_identical(status$status, "refused")
-  expect_identical(seen$ir$outputs, v1$outputs)
-  expect_identical(attr(seen$validated, "source_version"), 1L)
-})
 
 test_that("A-10: a v1 plan without outputs has no IR and publishes nothing", {
   h <- create_test_handle()

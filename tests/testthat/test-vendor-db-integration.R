@@ -192,8 +192,7 @@
 
   withr::local_options(list(
     nfilter.subset = 1,
-    nfilter.tab = 1,
-    dsomop.nfilter.band = 1
+    nfilter.tab = 1
   ))
 
   longitudinal_cohort <- paste0(

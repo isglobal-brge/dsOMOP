@@ -248,23 +248,6 @@ test_that("A-25 tiny owned cohorts remain private while final support stays enfo
   }
 })
 
-test_that("A-25 owned names do not prove DP locality through descendants or joins", {
-  for (index in c(FALSE, TRUE)) {
-    ir <- .irDocument(.irPrepare(.a25_plan("Owned", index, siblings = TRUE)))
-    locality <- .dsomopDpIrLocality(ir, list())
-    expect_false(locality[["demo"]])
-    expect_true(locality[["sibling"]])
-    ir$populations$child <- list(kind = "criteria", parent = "p")
-    ir$outputs$child <- ir$outputs$demo
-    ir$outputs$child$rows <- "child"
-    ir$outputs$joined <- list(rows = "everyone", format = "joined",
-      options = list(from = list(list(output = "demo"), list(output = "sibling"))))
-    expect_true(.jsonSchemaValidate(.irSchema("ir-v2"), ir)$valid)
-    expect_true(.dsomopDpIrLocality(ir, list())[["sibling"]])
-    expect_false(.dsomopDpIrLocality(ir, list())[["child"]])
-    expect_false(.dsomopDpIrLocality(ir, list())[["joined"]])
-  }
-})
 
 
 test_that("A-25 public validation and explain reject before metadata discovery", {
@@ -286,43 +269,4 @@ test_that("A-25 public validation and explain reject before metadata discovery",
   err <- .a25_error(.irPrepare(outputless, h))
   expect_s3_class(err, "dsomop_ir_validation_error")
   expect_identical(err$field, "/populations/p/cohort_definition_id")
-})
-
-test_that("A-25 final DP preparation refuses unauthenticated owned names atomically", {
-  state <- withr::local_tempdir(pattern = "dsomop-a25-dp-")
-  Sys.chmod(state, "0700")
-  withr::local_envvar(c(DSOMOP_STATE_DIR = state, DSOMOP_MARKER_DIR = NA_character_,
-    DSOMOP_TEST_ALLOW_EPHEMERAL_STATE = "1", DSOMOP_DP_ENABLED = NA_character_,
-    DSOMOP_DP_NOISE_ROOT = NA_character_, DSOMOP_DP_DOMAIN = NA_character_,
-    DSOMOP_DP_SNAPSHOT_ID = NA_character_))
-  withr::local_options(list(dsomop.state_dir = state, dsomop.dp.enabled = TRUE,
-    dsomop.dp.domain = "dsomop-a25-test", dsomop.dp.snapshot_id = "a25-fixture",
-    dsomop.dp.noise_root = as.raw(0:31), nfilter.subset = 3, nfilter.tab = 1))
-  previous <- list(status = .pkg_state$dp_status, runtime = .pkg_state$dp_runtime,
-                   in_progress = .pkg_state$dp_bootstrap_in_progress)
-  on.exit({
-    .pkg_state$dp_status <- previous$status
-    .pkg_state$dp_runtime <- previous$runtime
-    .pkg_state$dp_bootstrap_in_progress <- previous$in_progress
-  }, add = TRUE)
-  .pkg_state$dp_status <- NULL
-  .pkg_state$dp_runtime <- NULL
-  .pkg_state$dp_bootstrap_in_progress <- FALSE
-  h <- create_test_handle()
-  on.exit(cleanup_handle(h), add = TRUE)
-  .setLegacyTestPersonKey(h, "a25-dp", environment())
-  .setHandle("a25_dp", h)
-  on.exit(.removeHandle("a25_dp"), add = TRUE)
-  .a25_events(h)
-  ref <- .a25_ref(h)
-  session <- new.env(parent = environment())
-  for (index in c(FALSE, TRUE)) {
-    session$plan <- .a25_plan(ref, index)
-    err <- .a25_error(eval(quote(omopDpPlanExecuteDS("a25_dp", plan,
-                                                   list(demo = "DP_a25"))), session))
-    expect_s3_class(err, "dsomop_dp_rejection")
-    expect_identical(err$code, "not_person_local")
-    expect_false(exists("DP_a25", session, inherits = FALSE))
-    expect_true(ref %in% h$temp_tables)
-  }
 })

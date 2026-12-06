@@ -18,5 +18,4 @@
   wrapper
 }
 omopPlanExecuteDS <- .with_concept_protocol("omopPlanExecuteDS")
-omopDpPlanExecuteDS <- .with_concept_protocol("omopDpPlanExecuteDS")
 omopAnalysisRunAssignDS <- .with_concept_protocol("omopAnalysisRunAssignDS")
