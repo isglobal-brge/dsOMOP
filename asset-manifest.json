@@ -1,17 +1,17 @@
 {
   "files": {
     "main.css": "/dsOMOP/static/css/main.7355e0cb.css",
-    "main.js": "/dsOMOP/static/js/main.4c65eaea.js",
+    "main.js": "/dsOMOP/static/js/main.e2582dd4.js",
     "static/js/453.aa434637.chunk.js": "/dsOMOP/static/js/453.aa434637.chunk.js",
     "static/media/logo.png": "/dsOMOP/static/media/logo.471583bd516a8db546f2.png",
     "static/media/ciencia.png": "/dsOMOP/static/media/ciencia.95f42f386eb8bb4f4c8a.png",
     "index.html": "/dsOMOP/index.html",
     "main.7355e0cb.css.map": "/dsOMOP/static/css/main.7355e0cb.css.map",
-    "main.4c65eaea.js.map": "/dsOMOP/static/js/main.4c65eaea.js.map",
+    "main.e2582dd4.js.map": "/dsOMOP/static/js/main.e2582dd4.js.map",
     "453.aa434637.chunk.js.map": "/dsOMOP/static/js/453.aa434637.chunk.js.map"
   },
   "entrypoints": [
     "static/css/main.7355e0cb.css",
-    "static/js/main.4c65eaea.js"
+    "static/js/main.e2582dd4.js"
   ]
 }
