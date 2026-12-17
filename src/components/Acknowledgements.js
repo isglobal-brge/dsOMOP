@@ -14,6 +14,13 @@ function Acknowledgements() {
         <div className="acknowledgement-card">
           <div className="card-content">
             <p style={justifiedTextStyle}>
+              We acknowledge the support of the <strong>Wellcome Trust</strong> pilot and of the project <strong>“Piloting Federated Learning to Re-design Health Data Systems in Africa”</strong>.
+            </p>
+          </div>
+        </div>
+        <div className="acknowledgement-card">
+          <div className="card-content">
+            <p style={justifiedTextStyle}>
               The development of dsOMOP has been supported by the <strong><a href="https://github.com/isglobal-brge/RadGen4COPD" className="highlight-link">RadGen4COPD</a></strong>, <strong><a href="https://www.clinicbarcelona.org/en/projects-and-clinical-assays/detail/p4copd-prediction-prevention-personalized-and-precision-management-of-copd-in-young-adults" className="highlight-link">P4COPD</a></strong>, <strong><a href="https://www.ersnet.org/science-and-research/clinical-research-collaboration-application-programme/cadset-chronic-airway-diseases-early-stratification/" className="highlight-link">CADSET</a></strong>, and <strong><a href="https://datos-cat.github.io/LandingPage" className="highlight-link">DATOS-CAT</a></strong> projects. These collaborations have not only provided essential financial backing but have also affirmed the project's relevance and application in significant research endeavors.
             </p>
           </div>
