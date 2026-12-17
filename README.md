@@ -116,3 +116,11 @@ licences listed above. Generate the citation for your installed version with
 Report reproducible problems or feature requests in
 [GitHub issues](https://github.com/isglobal-brge/dsOMOP/issues), including package
 versions and a synthetic example without credentials or patient records.
+
+## Authors
+
+David Sarrat González, Xavier Escribà-Montagut and Juan R González (Bioinformatics Research Group in Epidemiology, ISGlobal).
+
+## Acknowledgements
+
+We acknowledge the support of the Wellcome Trust pilot and of the project “Piloting Federated Learning to Re-design Health Data Systems in Africa”.
